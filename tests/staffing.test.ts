@@ -262,10 +262,12 @@ describe("the ceiling's cost, by kind (Step095)", () => {
     workplaceRow(starved, ["farm", "well", "workshop"]);
     starved.population = 3;
     starved.resources.wood = 0;
-    expect(getStaffingOverview(starved).entries.map((e) => [e.state, e.activity])).toEqual([
-      ["staffed", "operational"],
-      ["staffed", "operational"],
-      ["idle", "insufficient_input"],
+    // Step096: the reason reads the ASSIGNMENT's own rejection, so the two
+    // answers a surface can ask for agree — `no-input`, not `no-workers`.
+    expect(getStaffingOverview(starved).entries.map((e) => [e.state, e.reason, e.activity])).toEqual([
+      ["staffed", null, "operational"],
+      ["staffed", null, "operational"],
+      ["idle", "no-input", "insufficient_input"],
     ]);
     expect(getColonyStats(starved).idleWorkplaces).toEqual([]);
   });

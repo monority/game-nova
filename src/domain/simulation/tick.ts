@@ -47,6 +47,11 @@ export interface TickFlows {
   woodConsumed: number;
   /** Planks really produced this tick (what producePlanks returned). */
   planksProduced: number;
+  /** Tools really added this tick (phase 4 stock delta). D7: the workshops
+   *  fill the tool reserve before they make planks, so this is the quantity
+   *  that decides whether the next bill can be paid — read as a delta, never
+   *  re-derived from the recipe. */
+  toolsProduced: number;
 }
 
 export function emptyTickFlows(): TickFlows {
@@ -59,6 +64,7 @@ export function emptyTickFlows(): TickFlows {
     woodProduced: 0,
     woodConsumed: 0,
     planksProduced: 0,
+    toolsProduced: 0,
   };
 }
 
@@ -125,7 +131,9 @@ export function stepSimulation(
   produceStone(state);
   const woodProduced = flows ? depositsBeforeExtraction - totalWoodRemaining(state) : 0;
   const woodBeforeTransformation = state.resources.wood;
+  const toolsBeforeTransformation = state.resources.tools;
   const planksProduced = producePlanks(state);
+  const toolsProduced = state.resources.tools - toolsBeforeTransformation;
   const woodConsumed = flows ? woodBeforeTransformation - state.resources.wood : 0;
 
   const foodSpoiled = applyFoodSpoilage(state);
@@ -179,6 +187,7 @@ export function stepSimulation(
     flows.woodProduced = woodProduced;
     flows.woodConsumed = woodConsumed;
     flows.planksProduced = planksProduced;
+    flows.toolsProduced = toolsProduced;
   }
 
   return state;

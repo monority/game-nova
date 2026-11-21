@@ -4,6 +4,7 @@ import { applyCommand } from "@/domain/simulation/commands.js";
 import { createRenderer, type Renderer } from "@/renderer/renderer.js";
 import type { OverlayMode } from "@/renderer/overlay.js";
 import { getColonyStats } from "@/application/queries/stats.js";
+import { getStaffingOverview } from "@/application/queries/staffing.js";
 import { getResourceSummaries, getAlerts, getResourceContributors } from "@/application/queries/analysis.js";
 import { evaluateMilestones, canAdvanceAge, hasTech } from "@/domain/progression/progression.js";
 import { TECH_DEFINITIONS } from "@/content/techs.js";
@@ -79,7 +80,10 @@ export function boot(root: HTMLElement): { stop(): void } {
 
   function refreshStats(): void {
     if (!ui) return;
-    ui.updateStats(getColonyStats(state, flows));
+    // One assignment per refresh (Step096): the stats and the alert stream read
+    // the same verdict, so the two surfaces cannot disagree about a post.
+    const staffing = getStaffingOverview(state);
+    ui.updateStats(getColonyStats(state, flows, staffing));
     ui.setAvailableBuildings(
       PALETTE_TYPES.filter((t) => (BUILDING_DEFINITIONS[t].requiredAge ?? 1) <= state.age),
     );
@@ -90,7 +94,7 @@ export function boot(root: HTMLElement): { stop(): void } {
     // and getAlerts share them (was computed twice).
     const summaries = getResourceSummaries(state);
     ui.updateForecast(Object.values(summaries));
-    ui.setAlerts(getAlerts(state, summaries));
+    ui.setAlerts(getAlerts(state, summaries, staffing));
     ui.setEventsConfig(state.eventsEnabled, state.eventFrequency);
     const milestones = evaluateMilestones(state, state.age);
     ui.updateProgression({

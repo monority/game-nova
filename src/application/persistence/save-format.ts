@@ -1,0 +1,124 @@
+import type { Building } from "@/domain/building/building.js";
+import type { Road } from "@/domain/road/road.js";
+import type { Deposits } from "@/domain/world/deposits.js";
+import type { ResourceStock } from "@/domain/resource/resource.js";
+import type { ActiveEvent, EventFrequency } from "@/domain/events/events.js";
+import type { GameState } from "@/domain/simulation/state.js";
+
+/**
+ * The save format and its writer (Step097 split). Saves contain canonical
+ * state only: world CONFIGURATION (terrain is deterministically regenerated
+ * from the seed, ADR-005), current deposit amounts, resources, population,
+ * buildings, roads, counters. Never renderer/UI/derived data
+ * (docs/SAVE-FORMAT.md §3).
+ *
+ * Versioned persistence (ADR-006). This rebuild starts fresh at v13 — no
+ * legacy migration chain (user decision; no legacy saves exist).
+ */
+
+export const SAVE_VERSION = 23;
+/** Oldest save version this build can migrate forward. */
+export const MIGRATABLE_SAVE_VERSION = 13;
+/**
+ * Sanity bound on a loaded map, in cells — NOT a design limit (the shipped
+ * worlds are 16×16). Terrain is regenerated from the config before any other
+ * field is validated, so a corrupt document asking for a 100000×100000 world
+ * would spend the whole budget seeding obstacles before a single field could be
+ * rejected. A map this large is corrupt data, never a colony.
+ */
+export const MAX_SAVE_CELLS = 65_536;
+/** Same reasoning for a list a corrupt document could inflate without bound. */
+export const MAX_SAVE_EVENTS = 1_024;
+/** The single localStorage slot this game reads and writes. */
+export const SAVE_STORAGE_KEY = "nova-save";
+
+export interface SaveDocument {
+  formatVersion: number;
+  world: {
+    seed: string;
+    width: number;
+    height: number;
+    blockedCells: string[];
+    woodDeposits: Array<{ x: number; y: number; amount: number }>;
+    stoneDeposits: Array<{ x: number; y: number; amount: number }>;
+  };
+  deposits: { wood: Deposits; stone: Deposits };
+  pollution: number;
+  /** Hydric pressure gauge, 0–100 integer (Step078). */
+  waterPressure: number;
+  /** Consecutive critical ticks, 0–10 (Step081). */
+  waterCrisisTicks: number;
+  /** Hydric reserve latch (Step082b). */
+  waterReserveLatched: boolean;
+  age: number;
+  researchedTechs: string[];
+  tick: number;
+  resources: ResourceStock;
+  /** Fractional remainder of the food conservation loss (Step067). */
+  foodSpoilCarry: number;
+  population: number;
+  buildings: Building[];
+  roads: Road[];
+  buildingCounter: number;
+  roadCounter: number;
+  events: ActiveEvent[];
+  eventsEnabled: boolean;
+  eventFrequency: EventFrequency;
+  eventsDrawn: number;
+  nextEventTick: number;
+  /** v23: whether tools wear out. Absent in older saves: the shipped law. */
+  wearEnabled?: boolean;
+}
+
+/**
+ * Invalid saves are rejected explicitly — never loaded as plausible state
+ * (docs/ERROR-HANDLING.md §4). The class lives with the format because every
+ * module of this folder throws it.
+ */
+export class SaveValidationError extends Error {}
+
+export function serialize(state: GameState): SaveDocument {
+  return {
+    formatVersion: SAVE_VERSION,
+    world: {
+      seed: state.worldConfig.seed,
+      width: state.worldConfig.width,
+      height: state.worldConfig.height,
+      blockedCells: [...(state.worldConfig.blockedCells ?? [])],
+      woodDeposits: (state.worldConfig.woodDeposits ?? []).map((d) => ({ ...d })),
+      stoneDeposits: (state.worldConfig.stoneDeposits ?? []).map((d) => ({ ...d })),
+    },
+    deposits: {
+      wood: Object.fromEntries(
+        Object.entries(state.woodDeposits).map(([key, cell]) => [key, { ...cell }]),
+      ),
+      stone: Object.fromEntries(
+        Object.entries(state.stoneDeposits).map(([key, cell]) => [key, { ...cell }]),
+      ),
+    },
+    pollution: state.pollution,
+    waterPressure: state.waterPressure,
+    waterCrisisTicks: state.waterCrisisTicks,
+    waterReserveLatched: state.waterReserveLatched,
+    age: state.age,
+    researchedTechs: [...state.researchedTechs],
+    tick: state.tick,
+    resources: { ...state.resources },
+    foodSpoilCarry: state.foodSpoilCarry,
+    population: state.population,
+    buildings: Object.values(state.buildings).map((b) => ({ ...b })),
+    roads: Object.values(state.roads).map((r) => ({ id: r.id, cells: [...r.cells] })),
+    buildingCounter: state.buildingCounter,
+    roadCounter: state.roadCounter,
+    events: state.events.map((event) => ({ ...event })),
+    eventsEnabled: state.eventsEnabled,
+    eventFrequency: state.eventFrequency,
+    eventsDrawn: state.eventsDrawn,
+    nextEventTick: state.nextEventTick,
+    wearEnabled: state.wearEnabled,
+  };
+}
+
+export function saveToString(state: GameState): string {
+  return JSON.stringify(serialize(state));
+}

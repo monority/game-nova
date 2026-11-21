@@ -46,7 +46,21 @@ const ACTIVITY_LABEL: Record<BuildingActivityReason, string> = {
 
 type StaffingState = "staffed" | "idle" | "mothballed" | "no-road" | "under-construction";
 
-type IdleReason = "no-workers" | "no-road" | "mothballed" | "under-construction" | null;
+/**
+ * Why a workplace is not staffed, in the ASSIGNMENT's own vocabulary: the two
+ * reasons a rank can fail (no hands left in the bucket, no wood for the batch)
+ * come from `staffingDecision().rejected`, the other three from the building's
+ * own state. They used to be hardcoded to `no-workers`, which read a workshop
+ * skipped by the wood budget as a shortage of colonists — the same post then had
+ * two answers depending on the surface asked (Step096).
+ */
+type IdleReason =
+  | "no-workers"
+  | "no-input"
+  | "no-road"
+  | "mothballed"
+  | "under-construction"
+  | null;
 
 interface StaffingEntry {
   id: string;
@@ -65,7 +79,7 @@ interface StaffingEntry {
   activityLine: string;
 }
 
-interface StaffingOverview {
+export interface StaffingOverview {
   /** Colonists available to work (population). */
   workers: number;
   /** Workplaces competing for workers (matches assignJobs eligibility). */
@@ -105,7 +119,7 @@ export function getStaffingOverview(state: GameState): StaffingOverview {
       }
       return {
         id: building.id, type: building.type, x: building.x, y: building.y,
-        order, state: "idle", reason: "no-workers",
+        order, state: "idle", reason: decision.rejected.get(building.id) ?? "no-workers",
         staffingLine: `staffing ${order}/${eligibleTotal} · idle`,
         activity, activityLine,
       };

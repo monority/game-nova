@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { GameState } from "@/domain/simulation/state.js";
 import { applyCommand } from "@/domain/simulation/commands.js";
-import { stepTicks } from "@/domain/simulation/tick.js";
+import { emptyTickFlows, stepTicks } from "@/domain/simulation/tick.js";
 import { saveToString, parseSaveString } from "@/application/persistence/save.js";
 import { buildingActivity } from "@/domain/building/activity.js";
 import { getColonyStats } from "@/application/queries/stats.js";
@@ -201,16 +201,25 @@ describe("the tool reserve", () => {
   it("fills one bill's worth of tools before it makes planks, then stops", () => {
     const state = workshopColony();
     const toolsBefore = state.resources.tools;
-    stepTicks(state, 1);
+    // Step096: the tick now reports the tool batch it really added. Before it,
+    // every surface that wanted "tools per tick" had to re-derive the recipe
+    // and could not see the reserve policy that decides it.
+    const filling = emptyTickFlows();
+    stepTicks(state, 1, filling);
     // One workshop batch yields TOOLS_PER_WORKSHOP_BATCH, capped by the reserve
     // it is filling: the bill is the number of staffed workplaces (farm + shop).
     expect(toolReserveTarget(state)).toBe(2);
     expect(state.resources.tools).toBe(toolsBefore + TOOLS_PER_WORKSHOP_BATCH);
+    expect(filling.toolsProduced).toBe(TOOLS_PER_WORKSHOP_BATCH);
 
     const planksBefore = state.resources.planks;
-    stepTicks(state, 1);
+    const funded = emptyTickFlows();
+    stepTicks(state, 1, funded);
     expect(state.resources.planks).toBeGreaterThan(planksBefore);
     expect(state.resources.tools).toBe(TOOLS_PER_WORKSHOP_BATCH);
+    // The reserve is full, so the same batch went to planks: the delta says so.
+    expect(funded.toolsProduced).toBe(0);
+    expect(funded.planksProduced).toBeGreaterThan(0);
   });
 
   it("reserves nothing while the wear law is off", () => {

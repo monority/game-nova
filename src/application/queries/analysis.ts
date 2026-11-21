@@ -37,7 +37,7 @@ import {
   ticksUntilToolBill,
   toolReserveTarget,
 } from "@/domain/building/tools.js";
-import { getStaffingOverview } from "./staffing.js";
+import { getStaffingOverview, type StaffingOverview } from "./staffing.js";
 import { getForestOverview } from "./forest.js";
 
 /**
@@ -222,6 +222,9 @@ function eventAlertSeverity(kind: ActiveEvent["kind"]): AlertSeverity {
 export function getAlerts(
   state: GameState,
   summaries: Record<SurvivalResource, ResourceForecast> = getResourceSummaries(state),
+  // Step096: optional, like `summaries` — the caller that already has this
+  // tick's assignment passes it instead of paying for a second derivation.
+  staffing?: StaffingOverview,
 ): Alert[] {
   const alerts: Alert[] = [];
 
@@ -452,7 +455,7 @@ export function getAlerts(
   // fixable defect: an operational workplace that no road reaches. Idle by
   // workforce alone has no state-only remedy and stays out of the alerts
   // (per-building staffing rank remains inspectable).
-  const unconnected = getStaffingOverview(state).unconnected;
+  const unconnected = (staffing ?? getStaffingOverview(state)).unconnected;
   if (unconnected > 0) {
     alerts.push({
       severity: "info",
