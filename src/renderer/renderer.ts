@@ -1,15 +1,15 @@
 import * as THREE from "three";
 import type { GameState } from "@/domain/simulation/state.js";
-import { parseCellKey } from "@/domain/shared/cells.js";
-import { computeOverlay, type OverlayMode, type OverlayTint } from "./overlay.js";
-import { ageAtmosphere, type AgeAtmosphere } from "./atmosphere.js";
-import {
-  createBuildingMeshes,
-  BUILDING_PALETTE,
-  isCachedMaterial,
-  type BuildingMaterialCache,
-} from "./shapes.js";
+import type { OverlayMode } from "./overlay.js";
+import { ageAtmosphere } from "./atmosphere.js";
+import type { BuildingMaterialCache } from "./shapes.js";
 import { createOrbitControls, syncCameraToOrbit } from "./orbit.js";
+import { TILE } from "./scene/grid.js";
+import { disposeGroup, rebuildGroup } from "./scene/groups.js";
+import { buildTerrain } from "./scene/terrain.js";
+import { buildDeposits } from "./scene/deposits.js";
+import { buildRoads } from "./scene/roads.js";
+import { buildBuildings } from "./scene/buildings.js";
 
 /**
  * Presentation layer (ADR-001): the renderer consumes simulation state
@@ -59,8 +59,6 @@ export interface Renderer {
   cameraView(): CameraView;
   dispose(): void;
 }
-
-const TILE = 1;
 
 export function createRenderer(container: HTMLElement, state: GameState): Renderer {
   const scene = new THREE.Scene();
@@ -241,182 +239,3 @@ export function createRenderer(container: HTMLElement, state: GameState): Render
   return { update, setOverlay, currentOverlay: () => overlayMode, pickCell, setHover, dispose, perfStats, cameraView };
 }
 
-// --- scene builders --------------------------------------------------------
-
-function buildTerrain(state: GameState): THREE.Group {
-  const group = new THREE.Group();
-  const ground = new THREE.Mesh(
-    new THREE.BoxGeometry(state.world.width * TILE, 0.1, state.world.height * TILE),
-    new THREE.MeshLambertMaterial({ color: 0x22352c }),
-  );
-  ground.position.set((state.world.width * TILE) / 2, -0.05, (state.world.height * TILE) / 2);
-  group.add(ground);
-
-  // subtle checker variation for tile readability (deterministic)
-  const lightTile = new THREE.MeshLambertMaterial({ color: 0x273b30 });
-  const darkTile = new THREE.MeshLambertMaterial({ color: 0x1f2f27 });
-  for (let y = 0; y < state.world.height; y++) {
-    for (let x = 0; x < state.world.width; x++) {
-      const plate = new THREE.Mesh(
-        new THREE.BoxGeometry(TILE * 0.98, 0.02, TILE * 0.98),
-        (x + y) % 2 === 0 ? lightTile : darkTile,
-      );
-      plate.position.set((x + 0.5) * TILE, 0.015, (y + 0.5) * TILE);
-      group.add(plate);
-    }
-  }
-
-  const blockedMaterial = new THREE.MeshLambertMaterial({ color: 0x39424d });
-  for (const key of Object.keys(state.world.blockedCells)) {
-    const { x, y } = parseCellKey(key);
-    const rock = new THREE.Mesh(
-      new THREE.BoxGeometry(TILE, 0.45, TILE),
-      blockedMaterial,
-    );
-    rock.position.set((x + 0.5) * TILE, 0.22, (y + 0.5) * TILE);
-    group.add(rock);
-  }
-  return group;
-}
-
-function buildDeposits(state: GameState): THREE.Group {
-  const group = new THREE.Group();
-  const woodMaterial = new THREE.MeshLambertMaterial({ color: 0x2e7d32 });
-  const stoneMaterial = new THREE.MeshLambertMaterial({ color: 0x616161 });
-  for (const [key, deposit] of Object.entries(state.woodDeposits)) {
-    if (deposit.remaining <= 0) continue;
-    const { x, y } = parseCellKey(key);
-    const marker = new THREE.Mesh(
-      new THREE.ConeGeometry(0.3, 0.3 + Math.min(deposit.remaining, 20) * 0.03, 6),
-      woodMaterial,
-    );
-    marker.position.set((x + 0.5) * TILE, 0.35, (y + 0.5) * TILE);
-    group.add(marker);
-  }
-  for (const [key, deposit] of Object.entries(state.stoneDeposits)) {
-    if (deposit.remaining <= 0) continue;
-    const { x, y } = parseCellKey(key);
-    const marker = new THREE.Mesh(
-      new THREE.DodecahedronGeometry(0.28 + Math.min(deposit.remaining, 20) * 0.02),
-      stoneMaterial,
-    );
-    marker.position.set((x + 0.5) * TILE, 0.35, (y + 0.5) * TILE);
-    group.add(marker);
-  }
-  return group;
-}
-
-/**
- * Road network rendering (Step043): full-tile plates read as one
- * connected network (no inter-cell gaps), a raised lane stripe adds
- * hierarchy, and colors derive from the age atmosphere — roads join the
- * age's visual chapter (10-VISUAL-DIRECTION §2/§4 readable roads).
- * Two geometries are shared across the whole network per rebuild;
- * disposeGroup's per-mesh dispose is idempotent, so sharing is safe.
- */
-function buildRoads(state: GameState, atmosphere: AgeAtmosphere): THREE.Group {
-  const group = new THREE.Group();
-  const plateMaterial = new THREE.MeshLambertMaterial({ color: atmosphere.road });
-  const laneMaterial = new THREE.MeshLambertMaterial({ color: atmosphere.roadLane });
-  const plateGeometry = new THREE.BoxGeometry(TILE, 0.08, TILE);
-  const laneGeometry = new THREE.BoxGeometry(TILE * 0.9, 0.02, 0.18);
-  for (const road of Object.values(state.roads)) {
-    for (const key of road.cells) {
-      const { x, y } = parseCellKey(key);
-      const plate = new THREE.Mesh(plateGeometry, plateMaterial);
-      plate.position.set((x + 0.5) * TILE, 0.04, (y + 0.5) * TILE);
-      group.add(plate);
-      const lane = new THREE.Mesh(laneGeometry, laneMaterial);
-      lane.position.set((x + 0.5) * TILE, 0.09, (y + 0.5) * TILE);
-      group.add(lane);
-    }
-  }
-  return group;
-}
-
-const OVERLAY_TINTS: Record<OverlayTint, number> = {
-  ok: 0x51cf66,
-  warn: 0xd9a44a,
-  off: 0x555b66,
-};
-
-function buildBuildings(
-  state: GameState,
-  overlayMode: OverlayMode,
-  cache: BuildingMaterialCache,
-): THREE.Group {
-  const group = new THREE.Group();
-  const tints = new Map(computeOverlay(state, overlayMode).map((c) => [c.key, c.tint]));
-  for (const building of Object.values(state.buildings)) {
-    const key = `${building.x},${building.y}`;
-    const tint = tints.get(key);
-    const underConstruction = building.status === "underConstruction";
-    const palette = BUILDING_PALETTE[building.type];
-    // Tier2: materials mutate for tints/transparency — those buildings
-    // keep fresh instances; plain ones share the cache.
-    const meshes = createBuildingMeshes(
-      building.type,
-      palette,
-      tint === undefined && !underConstruction ? cache : undefined,
-    );
-    meshes.position.set((building.x + 0.5) * TILE, 0, (building.y + 0.5) * TILE);
-
-    if (tint !== undefined) {
-      // overlay tint replaces the palette on every material of the building
-      const tinted = OVERLAY_TINTS[tint];
-      meshes.traverse((object) => {
-        if (object instanceof THREE.Mesh) {
-          (object.material as THREE.MeshLambertMaterial).color.setHex(tinted);
-        }
-      });
-    }
-    if (underConstruction) {
-      meshes.traverse((object) => {
-        if (object instanceof THREE.Mesh) {
-          const material = object.material as THREE.MeshLambertMaterial;
-          material.transparent = true;
-          material.opacity = 0.4;
-        }
-      });
-    }
-    group.add(meshes);
-  }
-  return group;
-}
-
-function rebuildGroup(
-  group: THREE.Group,
-  state: GameState,
-  build: (state: GameState) => THREE.Group,
-): void {
-  disposeGroup(group);
-  const rebuilt = build(state);
-  for (const child of rebuilt.children) {
-    group.add(child);
-  }
-  rebuilt.clear();
-}
-
-function disposeGroup(group: THREE.Group): void {
-  // Step027: dispose BEFORE detaching — traversing after group.remove()
-  // visits an empty group, which leaked every rebuilt mesh's geometry.
-  // Tier2: cached materials outlive rebuilds — skip them here (the
-  // renderer disposes the cache once, in dispose()).
-  for (const child of [...group.children]) {
-    child.traverse((object) => {
-      if (object instanceof THREE.Mesh) {
-        object.geometry.dispose();
-        const material = object.material;
-        if (Array.isArray(material)) {
-          material.forEach((m) => {
-            if (!isCachedMaterial(m)) m.dispose();
-          });
-        } else if (!isCachedMaterial(material)) {
-          material.dispose();
-        }
-      }
-    });
-    group.remove(child);
-  }
-  group.clear();
-}
