@@ -249,10 +249,14 @@ body {
 }
 
 .nova-alerts {
-  margin-top: 8px;
   display: flex;
   flex-direction: column;
   gap: 2px;
+}
+
+/* Separates the alert block from the rows it now precedes (D7, 2026-11-21). */
+.nova-alerts:not([hidden]) {
+  margin-bottom: 8px;
 }
 
 .nova-alerts[hidden] {

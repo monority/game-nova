@@ -294,7 +294,7 @@ avant les planches.
 - Persistence `v23` : `tools` + `wearEnabled` (absent d'une sauvegarde
 antérieure = la loi livrée, donc allumée ; l'âge 1-2 ne facture de toute façon
 rien). Le repos est dérivé chaque tick, jamais sauvegardé.
-- `tests/wear.test.ts` : 12 tests (facture au bon tick, un outil par poste, pas
+- `tests/wear.test.ts` : 17 tests (facture au bon tick, un outil par poste, pas
 de facture pour un poste vide, repos d'un seul tick, **rien avant l'âge 3**,
 réserve d'un lot, persistance, échéance qui repart après la facture, déficit
 nommé par la requête).
@@ -307,6 +307,20 @@ n'y figure pas : il ne dure **qu'un tick**, mesuré illisible dans le navigateur
 `0 resting` à 1161). La copie tient sur une ligne dans la colonne de 156 px
 (mesuré ; `22 tools in 16 ticks · 14 short` débordait sous le libellé, le défaut
 de Step075).
+- **Alerte (même jour)** : `Tools: 18 short of the bill in 4 ticks` (**warning**),
+mais seulement dans le **dernier quart** de l'intervalle (`WEAR_INTERVAL_TICKS /
+4`). Une prévision du réapprovisionnement a été écrite puis **jetée sur mesure** :
+sur la sauvegarde âge 3 réelle, le camp et l'atelier alternent leur ouvrier à
+chaque tick, donc tout taux instantané ment — 162 ticks sur 400 annonçaient
+« rien ne peut être fabriqué » alors que le stock se remplissait et qu'aucun
+poste ne reposait. La règle livrée ne lit que le stock : la réserve vaut une
+facture, rien d'autre ne dépense un outil, et la colonie de référence remplit ses
+22 outils en ~11 ticks — elle n'est **jamais** en défaut à moins de 8 ticks de
+l'échéance (400 ticks : 0 alerte, 0 repos). Le déficit reste dans le panneau
+(`next bill`) tout l'intervalle ; le bloc d'alertes est passé en **tête** du
+panneau, où il restait sinon sous le pli d'un panneau qui défile à 60vh (mesuré
+dans le navigateur : présent dans le DOM, hors de la vue). `tests/wear.test.ts` :
+17 tests.
 
 ### Déjà livré le 2026-11-21 (le système du bois, avant l'usure)
 

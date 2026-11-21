@@ -32,6 +32,11 @@ import { foodCapacity, waterCapacity } from "@/domain/storage/storage.js";
 import { foodTicksRemaining, projectFoodTick } from "@/domain/storage/spoilage.js";
 import { forecastFoodReserve, type FoodReserveForecast } from "@/domain/storage/reserve.js";
 import type { ActiveEvent } from "@/domain/events/events.js";
+import {
+  WEAR_INTERVAL_TICKS,
+  ticksUntilToolBill,
+  toolReserveTarget,
+} from "@/domain/building/tools.js";
 import { getStaffingOverview } from "./staffing.js";
 import { getForestOverview } from "./forest.js";
 
@@ -338,6 +343,31 @@ export function getAlerts(
       severity: "info",
       message: `Wood: ${forest.netPerTick}/tick · ${forest.remaining} in the ground → ${forest.ticksToEmpty} ticks`,
     });
+  }
+
+  // The tool bill, stated in its last quarter (D7, 2026-11-21). The panel's
+  // `next bill` row states the gap every tick; an alert that copied it would be
+  // red for the whole refill after every bill — the reason the water gauge only
+  // speaks from "tension" up (Step078). A forecast of the refill was tried and
+  // thrown away first: any instantaneous rate lies on the real lines. Measured
+  // on the Age-3 reference save (400 ticks): the camp and the workshop
+  // alternate their worker every tick, so a read of "what can still be made"
+  // promised zero on 162 of 400 ticks while the stock refilled fine and no
+  // workplace ever rested. What does not lie is the stock itself in the last
+  // quarter: the reserve is exactly one bill, nothing else spends a tool, and
+  // the reference colony refills its 22-tool bill in ~11 ticks — the healthy
+  // line is never short inside the final 5 (`WEAR_INTERVAL_TICKS / 4`), while a
+  // colony still short there has stalled for more than half the interval and
+  // pays the rest it cannot avoid. States the numbers, never the instruction.
+  const billAway = ticksUntilToolBill(state);
+  if (billAway !== null && billAway <= WEAR_INTERVAL_TICKS / 4) {
+    const short = Math.max(0, toolReserveTarget(state) - Math.floor(state.resources.tools));
+    if (short > 0) {
+      alerts.push({
+        severity: "warning",
+        message: `Tools: ${short} short of the bill in ${billAway} ticks`,
+      });
+    }
   }
 
   const waterCap = waterCapacity(state);

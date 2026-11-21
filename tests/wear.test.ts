@@ -5,6 +5,7 @@ import { stepTicks } from "@/domain/simulation/tick.js";
 import { saveToString, parseSaveString } from "@/application/persistence/save.js";
 import { buildingActivity } from "@/domain/building/activity.js";
 import { getColonyStats } from "@/application/queries/stats.js";
+import { getAlerts } from "@/application/queries/analysis.js";
 import {
   TOOLS_PER_WORKSHOP_BATCH,
   WEAR_INTERVAL_TICKS,
@@ -49,6 +50,22 @@ function stateWithFarm(tools: number): { state: GameState; id: string } {
   const id = Object.keys(state.buildings).find((key) => state.buildings[key]?.type === "farm");
   if (!id) throw new Error("missing farm");
   return { state, id };
+}
+
+/** A staffed farm (one bill) and a staffed workshop with wood to burn. */
+function workshopColony(): GameState {
+  const state = stockedState({ ...CONFIG, woodDeposits: [] });
+  stripToAnchor(state);
+  state.wearEnabled = true;
+  state.age = WEAR_START_AGE;
+  state.resources.wood = 40;
+  mustOk(applyCommand(state, { kind: "placeRoads", cells: [cellKey(4, 2)] }));
+  mustOk(applyCommand(state, { kind: "placeBuilding", type: "farm", x: 4, y: 3 }));
+  mustOk(applyCommand(state, { kind: "placeRoads", cells: [cellKey(6, 2)] }));
+  mustOk(applyCommand(state, { kind: "placeBuilding", type: "workshop", x: 6, y: 3 }));
+  state.population = 3;
+  stepTicks(state, 2);
+  return state;
 }
 
 describe("the wear bill", () => {
@@ -129,25 +146,60 @@ describe("the bill read before it lands", () => {
   });
 });
 
-describe("the tool reserve", () => {
-  /** A staffed farm (one bill) and a staffed workshop with wood to burn. */
-  function colony(): GameState {
-    const state = stockedState({ ...CONFIG, woodDeposits: [] });
-    stripToAnchor(state);
-    state.wearEnabled = true;
-    state.age = WEAR_START_AGE;
-    state.resources.wood = 40;
-    mustOk(applyCommand(state, { kind: "placeRoads", cells: [cellKey(4, 2)] }));
-    mustOk(applyCommand(state, { kind: "placeBuilding", type: "farm", x: 4, y: 3 }));
-    mustOk(applyCommand(state, { kind: "placeRoads", cells: [cellKey(6, 2)] }));
-    mustOk(applyCommand(state, { kind: "placeBuilding", type: "workshop", x: 6, y: 3 }));
-    state.population = 3;
-    stepTicks(state, 2);
-    return state;
+describe("the alert before the bill", () => {
+  /** The tool alert of a state, if it speaks at all. */
+  function toolAlert(state: GameState): string | undefined {
+    return getAlerts(state)
+      .map((alert) => alert.message)
+      .find((message) => message.startsWith("Tools:"));
   }
 
+  it("stays silent while the bill is far and the panel already states the gap", () => {
+    const state = workshopColony();
+    // The gap is real and the panel states it all interval; the alert waits for
+    // the last quarter, where a stalled stock is the bill's own failure.
+    expect(getColonyStats(state).toolBillShort).toBeGreaterThan(0);
+    expect(toolAlert(state)).toBeUndefined();
+  });
+
+  it("warns only inside the last quarter", () => {
+    const state = workshopColony();
+    state.resources.tools = 0;
+    state.tick = WEAR_INTERVAL_TICKS - (WEAR_INTERVAL_TICKS / 4 + 1);
+    expect(ticksUntilToolBill(state)).toBe(WEAR_INTERVAL_TICKS / 4 + 1);
+    expect(toolAlert(state)).toBeUndefined();
+
+    state.tick = WEAR_INTERVAL_TICKS - WEAR_INTERVAL_TICKS / 4;
+    const away = ticksUntilToolBill(state) ?? 0;
+    expect(away).toBe(WEAR_INTERVAL_TICKS / 4);
+    expect(toolAlert(state)).toBe(`Tools: 2 short of the bill in ${away} ticks`);
+  });
+
+  it("stays silent when the stock covers the bill on the last tick", () => {
+    const state = workshopColony();
+    state.tick = WEAR_INTERVAL_TICKS - 1;
+    state.resources.tools = toolReserveTarget(state);
+    expect(toolAlert(state)).toBeUndefined();
+  });
+
+  it("warns even with nothing that could make a tool", () => {
+    // No workshop at all: the window is the only signal, and it still arrives.
+    const { state } = stateWithFarm(0);
+    state.tick = WEAR_INTERVAL_TICKS - 1;
+    expect(toolAlert(state)).toBe("Tools: 1 short of the bill in 1 ticks");
+  });
+
+  it("says nothing while the law is off, even on the last tick", () => {
+    const { state } = stateWithFarm(0);
+    state.age = WEAR_START_AGE - 1;
+    state.tick = WEAR_INTERVAL_TICKS - 1;
+    expect(toolAlert(state)).toBeUndefined();
+  });
+});
+
+describe("the tool reserve", () => {
   it("fills one bill's worth of tools before it makes planks, then stops", () => {
-    const state = colony();
+    const state = workshopColony();
     const toolsBefore = state.resources.tools;
     stepTicks(state, 1);
     // One workshop batch yields TOOLS_PER_WORKSHOP_BATCH, capped by the reserve
@@ -162,7 +214,7 @@ describe("the tool reserve", () => {
   });
 
   it("reserves nothing while the wear law is off", () => {
-    const state = colony();
+    const state = workshopColony();
     state.wearEnabled = false;
     expect(toolReserveTarget(state)).toBe(0);
     const planksBefore = state.resources.planks;

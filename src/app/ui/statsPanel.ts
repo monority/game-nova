@@ -79,18 +79,22 @@ export function createStatsPanel(callbacks: {
     waterBill: liveStatRow("  water"),
     net: liveStatRow("Net money/tick"),
   };
+  // Alerts come FIRST (D7, 2026-11-21): the panel scrolls at 60vh and the block
+  // sat after every row, so the tool-bill warning was in the DOM and below the
+  // fold — measured in the browser, it was reachable only by scrolling. A
+  // warning that needs a scroll is not a warning; the rows read under it.
+  const alertsSection = document.createElement("div");
+  alertsSection.dataset.section = "alerts";
+  alertsSection.className = "nova-alerts";
+  alertsSection.hidden = true;
+  element.appendChild(alertsSection);
+
   for (const row of Object.values(statRows)) element.appendChild(row.element);
 
   const forecastSection = document.createElement("div");
   forecastSection.dataset.section = "forecast";
   forecastSection.appendChild(sectionHeader("Forecast", true));
   element.appendChild(forecastSection);
-
-  const alertsSection = document.createElement("div");
-  alertsSection.dataset.section = "alerts";
-  alertsSection.className = "nova-alerts";
-  alertsSection.hidden = true;
-  element.appendChild(alertsSection);
 
   // forecast rows persist; click listeners attach once (no per-tick rebind)
   const forecastRows = new Map<SurvivalResource, {
