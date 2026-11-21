@@ -35,10 +35,13 @@ Exact schema is an implementation decision.
 > mothball flag (v14), pollution (v15), age + techs (v16), deposit capacity
 > (v17), controlled events (v18), food spoilage carry (v19), water pressure
 > (v20), water crisis counter (v21), hydric reserve latch (v22). Each step is a
-> value-preserving default whose comment in `save.ts` says why the default is
-> the truthful one — v22, for instance, arms a reload saved in the grave band,
+> value-preserving default whose comment in `save-migrations.ts` says why the
+> default is the truthful one — v22, for instance, arms a reload saved in the grave band,
 > because before the latch that is exactly what the gauge did. Schema and
-> validation live in `src/application/persistence/save.ts`; test evidence in
+> validation live in `src/application/persistence/` since the Step097 split
+> (`save-format.ts` the format and writer, `save-guards.ts` the shape
+> vocabulary, `save-migrations.ts` the chain, `save.ts` the parse and the
+> folder's public exports); test evidence in
 > `tests/persistence.test.ts` (round trip, migrations, rejection, deterministic
 > continuation) and the `save v22` block of `tests/water-crisis.test.ts`.
 
