@@ -4,10 +4,12 @@ import { applyCommand } from "@/domain/simulation/commands.js";
 import { stepTicks } from "@/domain/simulation/tick.js";
 import { saveToString, parseSaveString } from "@/application/persistence/save.js";
 import { buildingActivity } from "@/domain/building/activity.js";
+import { getColonyStats } from "@/application/queries/stats.js";
 import {
   TOOLS_PER_WORKSHOP_BATCH,
   WEAR_INTERVAL_TICKS,
   WEAR_START_AGE,
+  ticksUntilToolBill,
   toolReserveTarget,
 } from "@/domain/building/tools.js";
 import { cellKey } from "@/domain/shared/cells.js";
@@ -19,8 +21,9 @@ import { mustOk, stockedState, stripToAnchor } from "./helpers.js";
  * The bill is on the tick number, so there is no per-building counter to save
  * and the penalty is a lost tick, never a fraction of an integer yield.
  *
- * The bill starts in Age 2 (`WEAR_START_AGE`): Age 1 cannot pay it — no wood,
- * no free worker — so the fixtures here are Age 2 unless the test says otherwise.
+ * The bill starts in Age 3 (`WEAR_START_AGE`): the two ages below cannot carry
+ * it (no wood and no free worker in Age 1, the growth ceiling in Age 2 — D7
+ * §7), so the fixtures put the colony at that age and one test steps back.
  */
 
 const CONFIG = {
@@ -71,7 +74,7 @@ describe("the wear bill", () => {
     expect(buildingActivity(state, state.buildings[id]!)).toBe("operational");
   });
 
-  it("charges nothing in Age 1: the bill is an Age-2 cost", () => {
+  it("charges nothing below Age 3: the bill is an Age-3 cost", () => {
     const { state, id } = stateWithFarm(0);
     state.age = WEAR_START_AGE - 1;
     stepTicks(state, WEAR_INTERVAL_TICKS - state.tick);
@@ -94,6 +97,35 @@ describe("the wear bill", () => {
     expect(state.restingWorkplaces[id]).toBe(true);
     stepTicks(state, 1);
     expect(state.restingWorkplaces[id]).toBeUndefined();
+  });
+});
+
+describe("the bill read before it lands", () => {
+  it("counts down to the charge and restarts the clock on it", () => {
+    const { state } = stateWithFarm(0);
+    // The stock the workshops keep for the bill is also its size.
+    expect(toolReserveTarget(state)).toBe(1);
+    expect(ticksUntilToolBill(state)).toBe(WEAR_INTERVAL_TICKS - state.tick);
+
+    stepTicks(state, WEAR_INTERVAL_TICKS - state.tick);
+    // Right after the charge, the next bill is a full interval away.
+    expect(ticksUntilToolBill(state)).toBe(WEAR_INTERVAL_TICKS);
+  });
+
+  it("has no deadline and no size while the law is off", () => {
+    const { state } = stateWithFarm(2);
+    state.age = WEAR_START_AGE - 1;
+    expect(ticksUntilToolBill(state)).toBeNull();
+    expect(toolReserveTarget(state)).toBe(0);
+  });
+
+  it("names the gap the stock leaves on the next bill", () => {
+    const { state } = stateWithFarm(0);
+    expect(getColonyStats(state).toolBill).toBe(1);
+    expect(getColonyStats(state).toolBillShort).toBe(1);
+    // Covered: no workplace is short of its tool.
+    state.resources.tools = TOOLS_PER_WORKSHOP_BATCH;
+    expect(getColonyStats(state).toolBillShort).toBe(0);
   });
 });
 

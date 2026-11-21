@@ -73,6 +73,9 @@ export function wearsTools(building: Building): boolean {
  * Tools the workshops try to keep in store before making planks: exactly one
  * bill, so the next wear tick can never be paid out of planks. Zero while the
  * law is off — by flag, or before `WEAR_START_AGE`.
+ *
+ * It is also the bill's SIZE read before it lands (the panel shows it): it
+ * counts the same workplaces the tick charges — active, staffed, one tool each.
  */
 export function toolReserveTarget(state: GameState): number {
   if (!wearActive(state)) return 0;
@@ -81,6 +84,17 @@ export function toolReserveTarget(state: GameState): number {
     if (isActive(building) && building.staffed && wearsTools(building)) workplaces += 1;
   }
   return workplaces;
+}
+
+/**
+ * Ticks until the next bill (D7 legibility, 2026-11-21): 1 the tick before it
+ * lands, `WEAR_INTERVAL_TICKS` right after it was paid. Null while the law is
+ * off — the panel then shows no deadline rather than a fake one.
+ */
+export function ticksUntilToolBill(state: GameState): number | null {
+  if (!wearActive(state)) return null;
+  const elapsed = state.tick % WEAR_INTERVAL_TICKS;
+  return elapsed === 0 ? WEAR_INTERVAL_TICKS : WEAR_INTERVAL_TICKS - elapsed;
 }
 
 /** True while this workplace is resting for want of a tool this tick. */
@@ -94,10 +108,10 @@ export function isRestingForTools(state: GameState, building: Building): boolean
  */
 export function maintainWorkplaces(state: GameState): number {
   state.restingWorkplaces = {};
-  // Ships ON from Age 2 (2026-11-21). Age 1 cannot pay the bill — no wood, no
-  // free worker — so charging it there is not a difficulty, it is a death
-  // sentence; the measurement is in docs/rebalance/v0.1/decisions/D7-tools-wear.md
-  // §7 and `WEAR_START_AGE` above.
+  // Ships ON from Age 3 (2026-11-21). The ages below cannot carry it: Age 1 has
+  // no wood and no free worker to pay with, and Age 2 pays it but loses the
+  // growth ceiling; both walls are measured in
+  // docs/rebalance/v0.1/decisions/D7-tools-wear.md §7 and `WEAR_START_AGE` above.
   if (!wearActive(state)) return 0;
   if (state.tick % WEAR_INTERVAL_TICKS !== 0) return 0;
 

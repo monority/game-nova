@@ -294,9 +294,19 @@ avant les planches.
 - Persistence `v23` : `tools` + `wearEnabled` (absent d'une sauvegarde
 antérieure = la loi livrée, donc allumée ; l'âge 1-2 ne facture de toute façon
 rien). Le repos est dérivé chaque tick, jamais sauvegardé.
-- `tests/wear.test.ts` : 9 tests (facture au bon tick, un outil par poste, pas
+- `tests/wear.test.ts` : 12 tests (facture au bon tick, un outil par poste, pas
 de facture pour un poste vide, repos d'un seul tick, **rien avant l'âge 3**,
-réserve d'un lot, persistance).
+réserve d'un lot, persistance, échéance qui repart après la facture, déficit
+nommé par la requête).
+- **Cockpit (même jour)** : la facture se lit — sous `Tools`, la ligne
+`next bill` porte la taille, l'échéance et le déficit (`22 in 17 ticks ·
+18 short`, rouge quand il manque des outils, `—` avant l'âge 3), lues sur la
+même loi (`toolReserveTarget`, `ticksUntilToolBill`, `toolBillShort`). Le repos
+n'y figure pas : il ne dure **qu'un tick**, mesuré illisible dans le navigateur
+(chargé à t=1159 avec 0 outil, le poste repose à 1160 et le panneau lit déjà
+`0 resting` à 1161). La copie tient sur une ligne dans la colonne de 156 px
+(mesuré ; `22 tools in 16 ticks · 14 short` débordait sous le libellé, le défaut
+de Step075).
 
 ### Déjà livré le 2026-11-21 (le système du bois, avant l'usure)
 

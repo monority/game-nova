@@ -59,6 +59,9 @@ export function createStatsPanel(callbacks: {
     planks: liveStatRow("Planks"),
     // D7: the workshop's other product, and the one the workplaces spend.
     tools: liveStatRow("Tools"),
+    // D7 legibility: the stock alone hides WHEN it is charged and how much
+    // the stock cannot cover — the two facts that explain a falling plank line.
+    nextBill: liveStatRow("  next bill"),
     pollution: liveStatRow("Pollution"),
     emitted: liveStatRow("  emitted/tick"),
     absorbed: liveStatRow("  absorbed/tick"),
@@ -145,6 +148,24 @@ export function createStatsPanel(callbacks: {
     statRows.stone.set(String(Math.floor(stats.resources.stone)));
     statRows.planks.set(String(Math.floor(stats.resources.planks)));
     statRows.tools.set(String(Math.floor(stats.resources.tools)));
+    // The rest itself lasts one tick (a lost tick, by design), so the row
+    // states what stays readable between bills: the size, the deadline, and
+    // the tools the stock cannot cover. Measured in the browser (2026-11-21):
+    // the value column is 156 px wide, so "22 tools in 16 ticks · 14 short"
+    // wrapped under the label (Step075's defect); this copy fits at 139 px.
+    const billTicksAway = stats.toolBillTicksAway;
+    statRows.nextBill.set(
+      billTicksAway === null
+        ? "—"
+        : `${stats.toolBill} in ${billTicksAway} ticks${
+            stats.toolBillShort > 0 ? ` · ${stats.toolBillShort} short` : ""
+          }`,
+      billTicksAway === null
+        ? ""
+        : stats.toolBillShort > 0
+          ? "nova-value--danger"
+          : "nova-value--ok",
+    );
     statRows.pollution.set(
       `${Math.round(stats.pollution)} · net ${stats.pollutionNetPerTick >= 0 ? "+" : ""}${stats.pollutionNetPerTick}/tick`,
       stats.pollutionNetPerTick > 0 ? "nova-value--danger" : "nova-value--ok",

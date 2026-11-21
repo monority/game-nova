@@ -19,6 +19,7 @@ import { foodCapacity, waterCapacity } from "@/domain/storage/storage.js";
 import { projectFoodTick } from "@/domain/storage/spoilage.js";
 import { currentSeason, ticksLeftInSeason } from "@/domain/season/season.js";
 import { waterProductionPerTick, workingFarms } from "@/domain/production/production.js";
+import { ticksUntilToolBill, toolReserveTarget } from "@/domain/building/tools.js";
 import {
   waterPressureLevel,
   waterServed,
@@ -93,6 +94,19 @@ export interface ColonyStats {
   /** Workforce fact (Step057 F5): replaces the former permanent alert. */
   staffedWorkplaces: number;
   eligibleWorkplaces: number;
+  /**
+   * D7 legibility: the tools the next bill will ask for, i.e. the workplaces
+   * the tick will charge (0 while the law is off, and then no deadline).
+   */
+  toolBill: number;
+  /** Ticks until the next tool bill lands; null while the law is off. */
+  toolBillTicksAway: number | null;
+  /**
+   * Tools the coming bill cannot pay with the stock on hand — the workplaces
+   * that would rest if nothing changed. Stable between bills, unlike the
+   * rest itself, which lasts exactly one tick (D7's lost tick).
+   */
+  toolBillShort: number;
   pollution: number;
   envQuality: number;
   pollutionEmissionsPerTick: number;
@@ -135,6 +149,8 @@ export function getColonyStats(state: GameState, flows?: TickFlows): ColonyStats
   const reserve = forecastFoodReserve(state);
   const season = currentSeason(state);
   const lean = forecastLeanSeason(state);
+  // One bill read: the panel states the size, the deadline and the gap.
+  const toolBill = toolReserveTarget(state);
   return {
     tick: state.tick,
     population: state.population,
@@ -166,6 +182,9 @@ export function getColonyStats(state: GameState, flows?: TickFlows): ColonyStats
     waterDepartureTicksAway: ticksUntilWaterDeparture(state),
     staffedWorkplaces: staffing.staffed,
     eligibleWorkplaces: staffing.eligible,
+    toolBill,
+    toolBillTicksAway: ticksUntilToolBill(state),
+    toolBillShort: Math.max(0, toolBill - Math.floor(state.resources.tools)),
     pollution: state.pollution,
     envQuality: environmentalQuality(state),
     pollutionEmissionsPerTick: pollution.emissions,
