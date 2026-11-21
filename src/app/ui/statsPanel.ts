@@ -38,6 +38,10 @@ export function createStatsPanel(callbacks: {
     // Step057 F5: the workforce ratio lives here permanently instead of
     // re-firing an alert every tick of a structural shortage.
     workforce: liveStatRow("Workforce"),
+    // Step095: the ratio says there is a ceiling; this says where it bites.
+    // The list comes from the assignment's own "idle" verdict, grouped by
+    // catalog name, so the panel never names a post the tick did staff.
+    workforceIdle: liveStatRow("  idle"),
     money: liveStatRow("Money"),
     food: liveStatRow("Food"),
     // Step067: conservation and storage-cap losses are permanent rows (0
@@ -122,6 +126,16 @@ export function createStatsPanel(callbacks: {
     );
     statRows.population.set(`${stats.population} / ${stats.housingCapacity}`);
     statRows.workforce.set(`${stats.staffedWorkplaces} / ${stats.eligibleWorkplaces} staffed`);
+    // Idle posts read as a short list ("2 Workshop · 1 Lumber camp"): the
+    // value column is 156 px, so the names come from the catalog and nothing
+    // is appended (Step095, same defect class as Step075).
+    const idleText = stats.idleWorkplaces
+      .map((idle) => `${idle.count} ${idle.name}`)
+      .join(" · ");
+    statRows.workforceIdle.set(
+      idleText === "" ? "none" : idleText,
+      idleText === "" ? "nova-value--ok" : "nova-value--warn",
+    );
     statRows.money.set(String(Math.floor(stats.resources.money)));
     statRows.food.set(`${Math.floor(stats.resources.food)} / ${stats.foodCapacity}`);
     // losses read as "-N", and a plain 0 when nothing was lost (never "-0")

@@ -207,3 +207,66 @@ describe("workforce alerts (Step025, reworked Step057 F5)", () => {
     expect(getAlerts(empty).some((a) => a.message.startsWith("Workplaces:"))).toBe(false);
   });
 });
+
+describe("the ceiling's cost, by kind (Step095)", () => {
+  it("names the posts the assignment left idle, with the catalog's own names", () => {
+    const short = bare();
+    workplaceRow(short, ["farm", "well", "workshop"]);
+    short.population = 1;
+    const stats = getColonyStats(short);
+    expect(stats).toMatchObject({ staffedWorkplaces: 1, eligibleWorkplaces: 3 });
+    // Both kinds are counted once, and the list is a group, not the entries:
+    // equal counts fall back to the catalog name so the row cannot reshuffle.
+    expect(stats.idleWorkplaces).toEqual([
+      { type: "well", name: "Well", count: 1 },
+      { type: "workshop", name: "Workshop", count: 1 },
+    ]);
+  });
+
+  it("groups a repeated kind and stays empty when every post is staffed", () => {
+    const two = bare();
+    two.resources.money = 500;
+    // Four road cells, so the second workshop is CONNECTED — an unconnected
+    // post is not idle for want of a worker and must not join this line.
+    mustOk(
+      applyCommand(two, {
+        kind: "placeRoads",
+        cells: [cellKey(0, 3), cellKey(1, 3), cellKey(2, 3), cellKey(3, 3)],
+      }),
+    );
+    for (const [type, x] of [
+      ["farm", 0],
+      ["well", 1],
+      ["workshop", 2],
+      ["workshop", 3],
+    ] as const) {
+      mustOk(applyCommand(two, { kind: "placeBuilding", type, x, y: 2 }));
+    }
+    stepTicks(two, 2);
+    two.population = 1;
+    expect(getColonyStats(two).idleWorkplaces).toEqual([
+      { type: "workshop", name: "Workshop", count: 2 },
+      { type: "well", name: "Well", count: 1 },
+    ]);
+
+    const full = bare();
+    workplaceRow(full, ["farm", "well", "workshop"]);
+    full.population = 3;
+    full.resources.wood = 8;
+    expect(getColonyStats(full).idleWorkplaces).toEqual([]);
+
+    // Same colony, no wood: the third post is unstaffed, but it is short of
+    // INPUT — the tick's own verdict — not of hands. Counting it here would
+    // make this line accuse the workforce for a workshop defect.
+    const starved = bare();
+    workplaceRow(starved, ["farm", "well", "workshop"]);
+    starved.population = 3;
+    starved.resources.wood = 0;
+    expect(getStaffingOverview(starved).entries.map((e) => [e.state, e.activity])).toEqual([
+      ["staffed", "operational"],
+      ["staffed", "operational"],
+      ["idle", "insufficient_input"],
+    ]);
+    expect(getColonyStats(starved).idleWorkplaces).toEqual([]);
+  });
+});

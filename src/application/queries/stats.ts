@@ -31,9 +31,18 @@ import {
   type FoodReserveStatus,
 } from "@/domain/storage/reserve.js";
 import type { TickFlows } from "@/domain/simulation/tick.js";
+import { BUILDING_DEFINITIONS, type BuildingType } from "@/content/buildings.js";
 import { getStaffingOverview } from "./staffing.js";
 
 /** Derived read-only view for the UI (queries never mutate state). */
+
+/** One kind of workplace the assignment left idle — a count, never a list. */
+export interface IdleWorkplace {
+  type: BuildingType;
+  /** Player-facing name from the catalog (`displayName`), never a re-label. */
+  name: string;
+  count: number;
+}
 
 export interface ColonyStats {
   tick: number;
@@ -95,6 +104,13 @@ export interface ColonyStats {
   staffedWorkplaces: number;
   eligibleWorkplaces: number;
   /**
+   * The ceiling's cost, by kind (Step095): eligible workplaces the assignment
+   * left without a worker, counted from its OWN verdict (`state: "idle"`), so
+   * the panel cannot list a post the tick staffed. "22 / 25 staffed" says a
+   * ratio; this says 2 workshops and a camp are not producing.
+   */
+  idleWorkplaces: IdleWorkplace[];
+  /**
    * D7 legibility: the tools the next bill will ask for, i.e. the workplaces
    * the tick will charge (0 while the law is off, and then no deadline).
    */
@@ -151,6 +167,21 @@ export function getColonyStats(state: GameState, flows?: TickFlows): ColonyStats
   const lean = forecastLeanSeason(state);
   // One bill read: the panel states the size, the deadline and the gap.
   const toolBill = toolReserveTarget(state);
+  // The posts short of HANDS, grouped by kind, from the assignment's own
+  // verdicts: `state: "idle"` says the post got no worker, `activity`
+  // "no_workers" says that is WHY it is not producing. Both tests are needed —
+  // a workshop skipped by the conditional wood budget is idle too, but it is
+  // short of input, not of colonists (Step095, caught by a test asserting the
+  // list was empty). Biggest group first, then catalog name, so the row does
+  // not reshuffle while the player reads it.
+  const idleByType = new Map<BuildingType, number>();
+  for (const entry of staffing.entries) {
+    if (entry.state !== "idle" || entry.activity !== "no_workers") continue;
+    idleByType.set(entry.type, (idleByType.get(entry.type) ?? 0) + 1);
+  }
+  const idleWorkplaces: IdleWorkplace[] = [...idleByType]
+    .map(([type, count]) => ({ type, name: BUILDING_DEFINITIONS[type].displayName, count }))
+    .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
   return {
     tick: state.tick,
     population: state.population,
@@ -182,6 +213,7 @@ export function getColonyStats(state: GameState, flows?: TickFlows): ColonyStats
     waterDepartureTicksAway: ticksUntilWaterDeparture(state),
     staffedWorkplaces: staffing.staffed,
     eligibleWorkplaces: staffing.eligible,
+    idleWorkplaces,
     toolBill,
     toolBillTicksAway: ticksUntilToolBill(state),
     toolBillShort: Math.max(0, toolBill - Math.floor(state.resources.tools)),
