@@ -68,6 +68,9 @@ function strainedColony(): GameState {
   mustOk(applyCommand(state, { kind: "placeBuilding", type: "farm", x: 1, y: 0 }));
   mustOk(applyCommand(state, { kind: "placeBuilding", type: "lumberCamp", x: 3, y: 0 }));
   mustOk(applyCommand(state, { kind: "placeBuilding", type: "lumberCamp", x: 5, y: 0 }));
+  // A second farm no road reaches: the one defect the stream reports as the
+  // workforce line, and the only rule that speaks after the air rules.
+  mustOk(applyCommand(state, { kind: "placeBuilding", type: "farm", x: 8, y: 8 }));
   stepTicks(state, 4);
   state.age = 3;
   state.wearEnabled = true;
@@ -253,6 +256,7 @@ describe("alerts (states, not instructions)", () => {
       "tool bill",
       "money",
       "environment",
+      "workforce",
     ]);
 
     // Mothballing the farm turns the full granary into a draining one: the
@@ -270,14 +274,15 @@ describe("alerts (states, not instructions)", () => {
       "water pressure",
       "wood",
       "tool bill",
+      "money",
       "environment",
+      "workforce",
     ]);
 
-    // Three rules stay out of both readings, and are covered by their own
-    // tests rather than by this one: the reserve line (a population whose
-    // 5-tick target outgrows the granary), the water storage line (a surplus
-    // the wells of this colony do not produce) and the workforce line (an
-    // operational workplace no road reaches).
+    // Two rules stay out of both readings and are covered by their own tests
+    // instead: the reserve line (a population whose 5-tick target outgrows the
+    // granary) and the water storage line (a surplus the wells of this colony
+    // do not produce). Their place is declared in `getAlerts` all the same.
   });
 
 });
