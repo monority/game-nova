@@ -124,7 +124,11 @@ function stripComments(src) {
  */
 function blocks(src) {
   const found = [];
-  const re = /\b(describe|it|test)(\.\w+)?\s*\(/g;
+  // A member call is not a declaration: `pattern.test(message)` inside a
+  // helper used to be read as an anonymous `test(` — which reported the helper
+  // itself as a test that never asserts (measured 2026-11-22 on the alert-order
+  // test, whose only fault was a RegExp helper).
+  const re = /(?<![\w.$])(describe|it|test)(\.\w+)?\s*\(/g;
   let match;
   while ((match = re.exec(src))) {
     let openParen = src.indexOf("(", match.index);
@@ -336,6 +340,10 @@ function selftest() {
       'it.skipIf(flag)("conditionally skipped but real", () => {\n  expect(1).toBe(1);\n});',
     ],
     [null, 'it("clean", () => {\n  const all = load();\n  expect(all).toHaveLength(2);\n  if (a) {\n    expect(b).toBe(1);\n  } else {\n    expect(b).toBe(2);\n  }\n  for (const x of all) {\n    expect(x).toBe(1);\n  }\n});'],
+    [
+      null,
+      'const MATCHES = [/^a/];\n\nfunction ruleOf(message: string) {\n  for (const pattern of MATCHES) if (pattern.test(message)) return "a";\n  throw new Error("none");\n}\n\nit("uses a regex helper", () => {\n  expect(ruleOf("a")).toBe("a");\n});',
+    ],
   ];
   let failed = 0;
   for (const [expected, source] of cases) {

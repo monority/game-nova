@@ -8,6 +8,7 @@ import { consumeWater, waterProductionPerTick } from "@/domain/production/produc
 import { getResourceSummaries, getAlerts } from "@/application/queries/analysis.js";
 import { foodCapacity } from "@/domain/storage/storage.js";
 import { stockedState, mustOk, stripToAnchor } from "./helpers.js";
+import { WEAR_INTERVAL_TICKS } from "@/domain/building/tools.js";
 
 const CONFIG = { seed: "analysis-test", width: 16, height: 16 };
 
@@ -49,6 +50,66 @@ function wellColony(water: number): GameState {
   stepTicks(state, 3); // well staffed and operational: 2 water/tick
   state.resources.water = water;
   return state;
+}
+
+/**
+ * Every rule that can speak at once, speaking: 2 colonists, a farm, two camps
+ * whose forest is gone, a dry cistern under a drought, air at the gate and a
+ * bill two ticks away. Two readings come out of it (see the order test),
+ * because the countdown and the storage line are the two halves of one
+ * question and cannot both be true at the same time.
+ */
+function strainedColony(): GameState {
+  const state = stockedState(CONFIG);
+  stripToAnchor(state);
+  state.population = 2;
+  state.resources.money = 300;
+  mustOk(applyCommand(state, { kind: "placeRoads", cells: [cellKey(0, 0), cellKey(4, 0)] }));
+  mustOk(applyCommand(state, { kind: "placeBuilding", type: "farm", x: 1, y: 0 }));
+  mustOk(applyCommand(state, { kind: "placeBuilding", type: "lumberCamp", x: 3, y: 0 }));
+  mustOk(applyCommand(state, { kind: "placeBuilding", type: "lumberCamp", x: 5, y: 0 }));
+  stepTicks(state, 4);
+  state.age = 3;
+  state.wearEnabled = true;
+  state.tick = WEAR_INTERVAL_TICKS - 2;
+  state.resources.tools = 0;
+  state.resources.money = 0;
+  state.resources.water = 0;
+  state.waterPressure = 25;
+  state.pollution = 80;
+  state.events = [{ kind: "drought", ticksLeft: 4 }];
+  return state;
+}
+
+/**
+ * The order of the stream is behaviour (Step098): the cockpit renders the
+ * lines in the order it receives them, and before the rules moved into
+ * `queries/alerts/*` that order WAS the order of the statements in
+ * `analysis.ts`. Now `getAlerts` is the only place it is written, so it is the
+ * only place a reordering can happen without a rule's own test turning red.
+ *
+ * The reading is the rule that produced a line, never the sentence: copy and
+ * numbers may move, the sequence may not.
+ */
+const RULE_OF: ReadonlyArray<readonly [RegExp, string]> = [
+  [/^(Drought|Trade routes closed|Bountiful harvest):/, "events"],
+  [/^Food: /, "food countdown"],
+  [/^Water: /, "water served"],
+  [/^Water pressure: /, "water pressure"],
+  [/^Food storage full/, "food storage"],
+  [/^Food reserve: /, "food reserve"],
+  [/^Wood: /, "wood"],
+  [/^Tools: /, "tool bill"],
+  [/^Water storage full/, "water storage"],
+  [/^(Treasury|Budget): /, "money"],
+  [/^Environment: /, "environment"],
+  [/^Growth blocked: /, "growth gate"],
+  [/^Workplaces: /, "workforce"],
+];
+
+function ruleOf(message: string): string {
+  for (const [pattern, rule] of RULE_OF) if (pattern.test(message)) return rule;
+  throw new Error(`no rule for the alert line: ${message}`);
 }
 
 describe("resource summaries", () => {
@@ -178,6 +239,45 @@ describe("alerts (states, not instructions)", () => {
       severity: "info",
       message: `Food storage full (${foodCapacity(state)}/${foodCapacity(state)})`,
     });
+  });
+
+  it("renders the lines in the order the cockpit receives them (Step098 split)", () => {
+    const full = strainedColony();
+    full.resources.food = foodCapacity(full);
+    expect(getAlerts(full).map((alert) => ruleOf(alert.message))).toEqual([
+      "events",
+      "water served",
+      "water pressure",
+      "food storage",
+      "wood",
+      "tool bill",
+      "money",
+      "environment",
+    ]);
+
+    // Mothballing the farm turns the full granary into a draining one: the
+    // countdown takes the storage line's slot, and the money line falls away
+    // with the upkeep. Nothing else moves place.
+    const draining = strainedColony();
+    const farm = Object.values(draining.buildings).find((building) => building.type === "farm");
+    if (!farm) throw new Error("farm missing");
+    mustOk(applyCommand(draining, { kind: "setBuildingActive", id: farm.id, active: false }));
+    draining.resources.food = 10;
+    expect(getAlerts(draining).map((alert) => ruleOf(alert.message))).toEqual([
+      "events",
+      "food countdown",
+      "water served",
+      "water pressure",
+      "wood",
+      "tool bill",
+      "environment",
+    ]);
+
+    // Three rules stay out of both readings, and are covered by their own
+    // tests rather than by this one: the reserve line (a population whose
+    // 5-tick target outgrows the granary), the water storage line (a surplus
+    // the wells of this colony do not produce) and the workforce line (an
+    // operational workplace no road reaches).
   });
 
 });
