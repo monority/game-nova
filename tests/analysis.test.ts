@@ -257,7 +257,7 @@ describe("alerts (states, not instructions)", () => {
 
     // Mothballing the farm turns the full granary into a draining one: the
     // countdown takes the storage line's slot, and the money line falls away
-    // with the upkeep. Nothing else moves place.
+    // with the upkeep. No other line changes position.
     const draining = strainedColony();
     const farm = Object.values(draining.buildings).find((building) => building.type === "farm");
     if (!farm) throw new Error("farm missing");
