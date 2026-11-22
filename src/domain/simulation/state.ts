@@ -86,7 +86,19 @@ export interface GameState {
   restingWorkplaces: Record<string, true>;
 }
 
-export function createInitialState(config: WorldConfig): GameState {
+/** Opening choice: "d2" is the shipped day-0 colony (Step021); "empty" is the
+ * Colony Center alone, so the first move can be tested from nothing. */
+export type Opening = "d2" | "empty";
+
+export interface InitialStateOptions {
+  /** Which opening to compose. Defaults to the shipped D2 colony. */
+  opening?: Opening;
+}
+
+export function createInitialState(
+  config: WorldConfig,
+  options: InitialStateOptions = {},
+): GameState {
   const world = createWorld(config);
   const canonicalConfig = canonicalWorldConfig(config);
   const state: GameState = {
@@ -118,7 +130,8 @@ export function createInitialState(config: WorldConfig): GameState {
   };
 
   prePlaceColonyCenter(state);
-  composeD2Colony(state);
+  if (options.opening === "empty") grantEmptyOpening(state);
+  else composeD2Colony(state);
   return state;
 }
 
@@ -258,6 +271,22 @@ function composeD2Colony(state: GameState): void {
   // adjacency, so no road cell is spent on it.
   for (let i = 0; i < D2_PARKS; i++) place("park", false);
   state.population = D2_POPULATION;
+  state.resources.food = D2_FOOD;
+  state.resources.water = D2_WATER;
+  state.resources.planks = D2_PLANKS;
+}
+
+/**
+ * The empty opening (?empty=1): the anchor alone, no structures, no roads and
+ * no colonists — the admission law brings the first one as soon as a residence
+ * stands, so the opening teaches the loop instead of granting it.
+ *
+ * The stock is the D2 grant and must stay so: since D3 placement is paid in
+ * materials, starting at 0 planks closes the loop for good (no lumber camp, so
+ * no wood, so no plank), and an empty colony would be a dead colony rather than
+ * a hard start. What changes is the STRUCTURES, not the means.
+ */
+function grantEmptyOpening(state: GameState): void {
   state.resources.food = D2_FOOD;
   state.resources.water = D2_WATER;
   state.resources.planks = D2_PLANKS;

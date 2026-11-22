@@ -4,6 +4,8 @@ import { createInitialState, type GameState } from "@/domain/simulation/state.js
 import { stepTicks } from "@/domain/simulation/tick.js";
 import { createWorld, isBlocked } from "@/domain/world/world.js";
 import { addMoney } from "@/domain/resource/resource.js";
+import { applyCommand } from "@/domain/simulation/commands.js";
+import { freeCell } from "./helpers.js";
 
 const CONFIG = { seed: "test-seed", width: 24, height: 24 };
 
@@ -49,6 +51,54 @@ describe("canonical state", () => {
     }
   });
 
+});
+
+describe("empty opening (?empty=1)", () => {
+  it("ships the anchor alone and admits the first colonist from a residence", () => {
+    const state = createInitialState(CONFIG, { opening: "empty" });
+    const buildings = Object.values(state.buildings);
+    expect(buildings.map((b) => b.type)).toEqual(["colonyCenter"]);
+    expect(Object.keys(state.roads)).toHaveLength(0);
+    expect(state.population).toBe(0);
+    // The D3 grants stay: 0 planks would close the loop before the first move.
+    expect(state.resources.planks).toBe(12);
+    expect(state.resources.food).toBe(60);
+    expect(state.resources.water).toBe(40);
+    expect(state.resources.money).toBe(100);
+
+    // The admission law is the growth mechanism: one residence, one colonist.
+    const cell = freeCell(state);
+    expect(applyCommand(state, { kind: "placeBuilding", type: "residence", x: cell.x, y: cell.y }).ok).toBe(true);
+    stepTicks(state, 5);
+    expect(state.population).toBe(1);
+  });
+
+  it("holds at two colonists with one farm and one well", () => {
+    const state = createInitialState(CONFIG, { opening: "empty" });
+    const build = (command: Parameters<typeof applyCommand>[1]) => {
+      expect(applyCommand(state, command).ok).toBe(true);
+    };
+    build({ kind: "placeBuilding", type: "residence", x: 0, y: 0 });
+    build({ kind: "placeBuilding", type: "residence", x: 1, y: 0 });
+    build({ kind: "placeRoads", cells: ["3,0"] });
+    build({ kind: "placeBuilding", type: "farm", x: 2, y: 0 });
+    build({ kind: "placeRoads", cells: ["5,0"] });
+    build({ kind: "placeBuilding", type: "well", x: 4, y: 0 });
+
+    stepTicks(state, 60);
+    expect(state.population).toBe(2);
+    const settledFood = state.resources.food;
+    const settledWater = state.resources.water;
+    expect(settledFood).toBeGreaterThan(10);
+    expect(settledWater).toBeGreaterThan(10);
+
+    // The start is a plateau, not a slow death: two more minutes of play
+    // neither starve nor dehydrate the colony that kit was built on.
+    stepTicks(state, 240);
+    expect(state.population).toBe(2);
+    expect(state.resources.food).toBeGreaterThanOrEqual(settledFood - 10);
+    expect(state.resources.water).toBeGreaterThan(0);
+  });
 });
 
 describe("fixed tick (ADR-002)", () => {

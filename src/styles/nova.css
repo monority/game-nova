@@ -150,6 +150,10 @@ body {
   border-color: var(--nova-info);
 }
 
+#controls .nova-scenario-btn[data-active="true"] {
+  border-color: var(--nova-info);
+}
+
 /* --- layout rows ---------------------------------------------------------- */
 
 .nova-row {

@@ -3,6 +3,10 @@ import { BUILDING_DEFINITIONS } from "@/content/buildings.js";
 import type { OverlayMode } from "@/renderer/overlay.js";
 import { PALETTE_TYPES, SPEED_SETTINGS, panel, row, textButton } from "./kit.js";
 
+/** Openings the menu can start the game from. Mirrors the domain's Opening
+ * without importing a domain type into presentation (ADR-001). */
+export type ScenarioId = "d2" | "empty";
+
 /**
  * Controls panel: the bottom bar — build palette with age locks, road
  * mode, save/load, overlay toggles, time controls. Owns the placement
@@ -24,6 +28,8 @@ interface ControlsPanel {
   /** Clears the build selection (Step053 F8: after a successful placement).
    * No-op when nothing is selected; roads mode is untouched. */
   clearBuildSelection(): void;
+  /** Reflects the opening the running game was started from. */
+  setScenario(id: ScenarioId): void;
 }
 
 /** Overlay legend tooltips (states only). */
@@ -67,6 +73,7 @@ export function createControlsPanel(callbacks: {
   onSave(): void;
   onLoad(): void;
   onResetSave(): void;
+  onScenarioSelected(id: ScenarioId): void;
   onOverlayChanged(mode: OverlayMode): void;
   onEventsToggled(): void;
   onEventsFrequencyCycled(): void;
@@ -136,6 +143,39 @@ export function createControlsPanel(callbacks: {
     callbacks.onResetSave();
   });
 
+  // Scenario menu (openings): each entry restarts the game. Replacing the
+  // state is the same act as Load — no confirmation, so Save first to keep
+  // the colony you are leaving.
+  const scenarioRow = row("nova-row--gap");
+  const SCENARIOS: Array<[ScenarioId, string, string]> = [
+    [
+      "d2",
+      "Day-0 colony",
+      "New game: the shipped day-0 colony — 24 buildings, 12 roads, 10 colonists.",
+    ],
+    [
+      "empty",
+      "Empty board",
+      "New game: a bare board — the Colony Center alone, no roads, no colonists.",
+    ],
+  ];
+  const scenarioButtons = new Map<ScenarioId, HTMLButtonElement>();
+  for (const [id, label, title] of SCENARIOS) {
+    const button = textButton(label, "scenario-" + id, () => {
+      callbacks.onScenarioSelected(id);
+      setScenario(id);
+    });
+    button.classList.add("nova-scenario-btn");
+    button.title = title;
+    scenarioButtons.set(id, button);
+    scenarioRow.appendChild(button);
+  }
+
+  function setScenario(id: ScenarioId): void {
+    const active = scenarioButtons.get(id);
+    if (active) setActive(scenarioRow, active);
+  }
+
   const speedRow = row("nova-row--gap nova-row--mt");
   for (const setting of SPEED_SETTINGS) {
     const button = textButton(setting.id, `speed-${setting.id}`, () => {
@@ -181,7 +221,7 @@ export function createControlsPanel(callbacks: {
   });
   eventsRow.append(eventsToggle, eventsFrequency);
 
-  element.append(controlsRow, paletteRow, overlayRow, speedRow, eventsRow);
+  element.append(scenarioRow, controlsRow, paletteRow, overlayRow, speedRow, eventsRow);
 
   /**
    * One place that reconciles palette state: native hidden/disabled
@@ -292,5 +332,6 @@ export function createControlsPanel(callbacks: {
     setAgeLocked,
     setEventsConfig,
     clearBuildSelection,
+    setScenario,
   };
 }

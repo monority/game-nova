@@ -1,4 +1,8 @@
-import { createInitialState, type GameState } from "@/domain/simulation/state.js";
+import {
+  createInitialState,
+  type GameState,
+  type InitialStateOptions,
+} from "@/domain/simulation/state.js";
 import { emptyTickFlows, stepSimulation, type TickFlows } from "@/domain/simulation/tick.js";
 import { applyCommand } from "@/domain/simulation/commands.js";
 import { createRenderer, type Renderer } from "@/renderer/renderer.js";
@@ -10,7 +14,7 @@ import { evaluateMilestones, canAdvanceAge, hasTech } from "@/domain/progression
 import { TECH_DEFINITIONS } from "@/content/techs.js";
 import { BUILDING_DEFINITIONS } from "@/content/buildings.js";
 import { AGE_NAMES } from "@/content/progression.js";
-import { createUi, type Ui } from "./ui.js";
+import { createUi, type ScenarioId, type Ui } from "./ui.js";
 import { PALETTE_TYPES } from "./ui/kit.js";
 import {
   parseSaveString,
@@ -39,6 +43,21 @@ import { attachDiagnostics } from "./diagnostics.js";
 
 const BASE_TICK_MS = 500; // 1x speed — fixed simulation tick
 
+/** Mirror the running scenario in the URL, so a reload reopens the same board
+ * and the address bar can be shared. Keeps every other parameter. */
+function syncScenarioUrl(id: ScenarioId): void {
+  if (typeof window === "undefined") return;
+  const url = new URL(window.location.href);
+  if (id === "empty") url.searchParams.set("empty", "1");
+  else url.searchParams.delete("empty");
+  window.history.replaceState(null, "", url);
+}
+
+/** The empty board has no colony to read, so its first move is named: the kit
+ * that was measured to hold (2 colonists, food plateau, water covered). */
+const EMPTY_HINT =
+  "Empty colony — start: 2 residences, 1 farm, 1 well (each workplace needs a road cell and a worker).";
+
 const DEFAULT_CONFIG = {
   seed: "nova-default",
   width: 24,
@@ -53,8 +72,8 @@ const DEFAULT_CONFIG = {
 // Palette unlocks follow building ages (requiredAge on the content entries);
 // order comes from the single PALETTE_TYPES source in ui/kit.
 
-export function boot(root: HTMLElement): { stop(): void } {
-  let state: GameState = createInitialState(DEFAULT_CONFIG);
+export function boot(root: HTMLElement, options: InitialStateOptions = {}): { stop(): void } {
+  let state: GameState = createInitialState(DEFAULT_CONFIG, options);
   // Session reading of what the last tick moved (Step067). Presentation data,
   // not state: it is never saved and never feeds the simulation.
   let flows: TickFlows = emptyTickFlows();
@@ -64,6 +83,8 @@ export function boot(root: HTMLElement): { stop(): void } {
   let paused = false;
   let lastSpeedId = "1x";
   let overlayMode: OverlayMode = "none";
+  // The opening the running game was started from (menu reflects it).
+  let scenario: ScenarioId = options.opening ?? "d2";
 
   function swapState(next: GameState): void {
     state = next;
@@ -164,6 +185,18 @@ export function boot(root: HTMLElement): { stop(): void } {
             ? "No saved colony found."
             : "Reset failed: storage unavailable.",
       );
+    },
+    onScenarioSelected: (id) => {
+      if (!ui) return;
+      // Same act as Load: the running colony is replaced, not merged. No
+      // confirmation — Save first to keep the colony being left behind.
+      scenario = id;
+      swapState(createInitialState(DEFAULT_CONFIG, { opening: id }));
+      syncScenarioUrl(id);
+      ui.showInspection(null);
+      ui.clearBuildSelection();
+      refreshStats();
+      ui.setStatus(id === "empty" ? EMPTY_HINT : "New game — the shipped day-0 colony.");
     },
     onBuildTypeSelected: (type) => {
       if (!ui) return;
@@ -301,6 +334,11 @@ export function boot(root: HTMLElement): { stop(): void } {
   // game booted (or paused) at tick 0 showed the raw palette state, e.g. an
   // age-gated entry enabled in Age 1 until the first tick refreshed the UI.
   refreshStats();
+
+  // Menu: the opening this game was booted from; the empty board also names
+  // its first move, since it has no colony to read.
+  ui.setScenario(scenario);
+  if (scenario === "empty") ui.setStatus(EMPTY_HINT, false);
 
   attachDiagnostics({
     getState: () => state,

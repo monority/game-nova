@@ -3,7 +3,7 @@ import type { ColonyStats } from "@/application/queries/stats.js";
 import type { ResourceContributors, ResourceForecast, Alert, SurvivalResource } from "@/application/queries/analysis.js";
 import type { OverlayMode } from "@/renderer/overlay.js";
 import { createStatsPanel } from "@/app/ui/statsPanel.js";
-import { createControlsPanel } from "@/app/ui/controlsPanel.js";
+import { createControlsPanel, type ScenarioId } from "@/app/ui/controlsPanel.js";
 import { createInspectionPanel, type InspectionInfo, type RemoveBuildingInfo, type RemoveRoadInfo } from "@/app/ui/inspectionPanel.js";
 import { createProgressionPanel, type ProgressionInfo } from "@/app/ui/progressionPanel.js";
 
@@ -17,7 +17,7 @@ import { createProgressionPanel, type ProgressionInfo } from "@/app/ui/progressi
  * stable Ui facade used by the app entry (main.ts).
  */
 
-export type { InspectionInfo, RemoveBuildingInfo, RemoveRoadInfo };
+export type { InspectionInfo, RemoveBuildingInfo, RemoveRoadInfo, ScenarioId };
 
 export interface Ui {
   root: HTMLDivElement;
@@ -40,6 +40,8 @@ export interface Ui {
   setEventsConfig(enabled: boolean, frequency: string): void;
   /** Clears the build selection after a successful placement (Step053 F8). */
   clearBuildSelection(): void;
+  /** Marks the opening the running game was started from. */
+  setScenario(id: ScenarioId): void;
 }
 
 export interface UiCallbacks {
@@ -48,6 +50,7 @@ export interface UiCallbacks {
   onSave(): void;
   onLoad(): void;
   onResetSave(): void;
+  onScenarioSelected(id: ScenarioId): void;
   onRemoveBuilding(id: string): void;
   onRemoveRoadCell(cell: string): void;
   onSetBuildingActive(id: string, active: boolean): void;
@@ -71,6 +74,7 @@ export function createUi(container: HTMLElement, callbacks: UiCallbacks): Ui {
     onSave: callbacks.onSave,
     onLoad: callbacks.onLoad,
     onResetSave: callbacks.onResetSave,
+    onScenarioSelected: callbacks.onScenarioSelected,
     onOverlayChanged: callbacks.onOverlayChanged,
     onEventsToggled: callbacks.onEventsToggled,
     onEventsFrequencyCycled: callbacks.onEventsFrequencyCycled,
@@ -148,6 +152,7 @@ export function createUi(container: HTMLElement, callbacks: UiCallbacks): Ui {
     setAgeLocked: controls.setAgeLocked,
     setEventsConfig: controls.setEventsConfig,
     clearBuildSelection: controls.clearBuildSelection,
+    setScenario: controls.setScenario,
     setStatus(message: string, announce = true) {
       status.textContent = message;
       if (announce) statusAnnouncer.textContent = message;
