@@ -270,12 +270,12 @@ describe("self-play verifier", () => {
     });
 
     expect(ticksSeen).toBe(SELFPLAY_TICK_BUDGET);
-    expect(marks.workshopWake).toBe(1346);
+    expect(marks.workshopWake).toBe(1357);
     expect(last.workshopWake).toBe(1500);
     expect(marks.wellRest).toBe(1);
-    expect(last.wellRest).toBe(344);
-    expect(marks.parkWake).toBe(443);
-    expect(last.parkWake).toBe(1496);
+    expect(last.wellRest).toBe(343);
+    expect(marks.parkWake).toBe(446);
+    expect(last.parkWake).toBe(1498);
     // The posture those bands produce. Step085 measured "industry asleep long
     // before the cap" (0 of 4 workshops awake): without a wood-funded call, the
     // tail class ate the last worker and the shops never paid for themselves.

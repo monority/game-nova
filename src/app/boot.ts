@@ -32,7 +32,7 @@ import {
 import { attachInput } from "./input.js";
 import { refusalLine } from "./refusals.js";
 import { nextEventFrequency } from "@/domain/events/events.js";
-import { startFixedTimestepLoop } from "./loop.js";
+import { startFixedTimestepLoop, tickIntervalMs } from "./loop.js";
 import { attachDiagnostics } from "./diagnostics.js";
 
 /**
@@ -40,8 +40,6 @@ import { attachDiagnostics } from "./diagnostics.js";
  * refreshStats and the fixed-timestep loop. Simulation rules live
  * in domain; rendering and UI are presentation (ADR-001, ADR-002).
  */
-
-const BASE_TICK_MS = 500; // 1x speed — fixed simulation tick
 
 /** Mirror the running scenario in the URL, so a reload reopens the same board
  * and the address bar can be shared. Keeps every other parameter. */
@@ -86,6 +84,15 @@ export function boot(root: HTMLElement, options: InitialStateOptions = {}): { st
   // The opening the running game was started from (menu reflects it).
   let scenario: ScenarioId = options.opening ?? "d2";
 
+  /** Pixels of chrome the control bar takes at the bottom of the canvas: the
+   * camera frames the board into what is left, so the near edge of the map is
+   * not parked under it. Measured, not assumed: the bar wraps to five rows. */
+  function bottomChrome(): number {
+    const rect = root.querySelector<HTMLElement>("#controls")?.getBoundingClientRect();
+    if (!rect || rect.height === 0) return 0;
+    return Math.max(0, root.clientHeight - rect.top);
+  }
+
   function swapState(next: GameState): void {
     state = next;
     // A loaded colony has not run a tick in this session: its losses are
@@ -93,6 +100,7 @@ export function boot(root: HTMLElement, options: InitialStateOptions = {}): { st
     flows = emptyTickFlows();
     renderer.dispose();
     renderer = createRenderer(root, state);
+    renderer.frameBoard(bottomChrome());
     // Keep the scene and the UI consistent: a fresh renderer starts with no
     // overlay, while the UI still shows the active one (Step039 fix — the
     // overlay used to silently reset on load).
@@ -116,6 +124,7 @@ export function boot(root: HTMLElement, options: InitialStateOptions = {}): { st
     const summaries = getResourceSummaries(state);
     ui.updateForecast(Object.values(summaries));
     ui.setAlerts(getAlerts(state, summaries, staffing));
+    ui.setStartHint(scenario === "empty" && state.population === 0 ? EMPTY_HINT : null);
     ui.setEventsConfig(state.eventsEnabled, state.eventFrequency);
     const milestones = evaluateMilestones(state, state.age);
     ui.updateProgression({
@@ -285,6 +294,10 @@ export function boot(root: HTMLElement, options: InitialStateOptions = {}): { st
     },
   });
 
+  // The renderer is created before the UI, so its first fit had no chrome to
+  // avoid: re-frame now that the control bar has a measured height.
+  renderer.frameBoard(bottomChrome());
+
   // Restore UI preferences (Step033): click the real buttons so the
   // tested handlers run (speed state + active markers + overlay +
   // status). Valid saved values win; missing/invalid fall back to the
@@ -320,7 +333,7 @@ export function boot(root: HTMLElement, options: InitialStateOptions = {}): { st
       renderer.update(state);
       refreshStats();
     },
-    () => (paused ? Infinity : BASE_TICK_MS / ticksPerSecond),
+    () => (paused ? Infinity : tickIntervalMs(ticksPerSecond)),
     (error) => {
       paused = true;
       ui?.setStatus(
@@ -338,7 +351,6 @@ export function boot(root: HTMLElement, options: InitialStateOptions = {}): { st
   // Menu: the opening this game was booted from; the empty board also names
   // its first move, since it has no colony to read.
   ui.setScenario(scenario);
-  if (scenario === "empty") ui.setStatus(EMPTY_HINT, false);
 
   attachDiagnostics({
     getState: () => state,

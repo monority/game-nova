@@ -17,6 +17,8 @@ interface StatsPanel {
   updateStats(stats: ColonyStats): void;
   updateForecast(forecasts: ResourceForecast[]): void;
   setAlerts(alerts: Alert[]): void;
+  /** Durable first-move note for the empty opening (null hides it). */
+  setStartHint(text: string | null): void;
 }
 
 export function createStatsPanel(callbacks: {
@@ -92,6 +94,14 @@ export function createStatsPanel(callbacks: {
   alertsSection.className = "nova-alerts";
   alertsSection.hidden = true;
   element.appendChild(alertsSection);
+
+  // The empty opening has no colony to read, so its first move is named here,
+  // not only on the transient status line: the line is replaced by the first
+  // placement, and the note must survive until a colonist exists.
+  const startHint = document.createElement("div");
+  startHint.className = "nova-note";
+  startHint.hidden = true;
+  element.appendChild(startHint);
 
   for (const row of Object.values(statRows)) element.appendChild(row.element);
 
@@ -277,5 +287,13 @@ export function createStatsPanel(callbacks: {
     alertsSection.hidden = alerts.length === 0;
   }
 
-  return { element, updateStats, updateForecast, setAlerts };
+  let lastStartHint: string | null = null;
+  function setStartHint(text: string | null): void {
+    if (text === lastStartHint) return;
+    lastStartHint = text;
+    startHint.textContent = text ?? "";
+    startHint.hidden = text === null;
+  }
+
+  return { element, updateStats, updateForecast, setAlerts, setStartHint };
 }

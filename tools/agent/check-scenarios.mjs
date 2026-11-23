@@ -88,7 +88,10 @@ scenario("idle-hold", (() => {
 
 /**
  * Labour is the first ceiling: a colony at its worker limit that adds a well
- * gains a building and no water, and the game says so (`staffed: false`).
+ * gains a building but not a worker. WHICH post waits is not the promise —
+ * ADR-016 ranks wells before everything but farms, so the new well may take a
+ * job from a workshop. The promise is that the colony staffs exactly its
+ * population and one post is left idle, however the colony is laid out.
  */
 scenario("labour-ceiling", [
   { cmd: "init" },
@@ -103,13 +106,14 @@ scenario("labour-ceiling", [
   const built = Object.values(state.buildings).find((b) => b.type === "well" && b.x === 3 && b.y === 2);
   check(Boolean(built), "the well is in the state", notes);
   if (!built) return;
-  const jobs = Object.values(state.buildings).reduce((sum, b) => sum + (b.type === "residence" ? 0 : 1), 0);
-  check(
-    built.staffed === false || state.population >= jobs,
-    `a well added at the worker ceiling stays unstaffed (staffed=${built.staffed}, pop ${state.population}, ~${jobs} job slots)`,
-    notes,
+  const workplaces = Object.values(state.buildings).filter(
+    (b) => b.type !== "residence" && b.type !== "park" && b.type !== "colonyCenter",
   );
-  notes.facts.push(`well at 3,2 staffed=${built.staffed} · water ${num(state, "resources", "water")} · pop ${state.population}`);
+  const staffed = workplaces.filter((b) => b.staffed).length;
+  check(state.population < workplaces.length, `the colony is at its worker ceiling (${state.population} workers, ${workplaces.length} posts)`, notes);
+  check(staffed === state.population, `the colony staffs exactly its population (staffed=${staffed}, pop ${state.population})`, notes);
+  check(workplaces.some((b) => !b.staffed), "one post is left idle at the ceiling", notes);
+  notes.facts.push(`well at 3,2 staffed=${built.staffed} · staffed ${staffed}/${workplaces.length} posts · water ${num(state, "resources", "water")} · pop ${state.population}`);
 });
 
 /**

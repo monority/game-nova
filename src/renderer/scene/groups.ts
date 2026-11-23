@@ -9,7 +9,10 @@ export function rebuildGroup(
 ): void {
   disposeGroup(group);
   const rebuilt = build(state);
-  for (const child of rebuilt.children) {
+  // Snapshot the list: `add` detaches the child from `rebuilt` before moving
+  // it, so iterating the live array skipped every other building (half the
+  // placed ones were never drawn).
+  for (const child of [...rebuilt.children]) {
     group.add(child);
   }
   rebuilt.clear();

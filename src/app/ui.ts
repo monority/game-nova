@@ -25,6 +25,8 @@ export interface Ui {
   updateProgression(info: ProgressionInfo): void;
   updateForecast(forecasts: ResourceForecast[]): void;
   setAlerts(alerts: Alert[]): void;
+  /** Durable first-move note for the empty opening (null hides it). */
+  setStartHint(text: string | null): void;
   /** Writes the status line; `announce` (default true) mirrors into the
    * polite live region — hover validation passes false to avoid spam. */
   setStatus(message: string, announce?: boolean): void;
@@ -129,6 +131,7 @@ export function createUi(container: HTMLElement, callbacks: UiCallbacks): Ui {
     root,
     updateStats: stats.updateStats,
     updateForecast: stats.updateForecast,
+    setStartHint: stats.setStartHint,
     setAlerts(alerts: Alert[]) {
       stats.setAlerts(alerts);
       // announce only when the alert *kinds* change (not every tick)

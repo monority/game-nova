@@ -14,6 +14,19 @@ const OVERLAY_TINTS: Record<OverlayTint, number> = {
   off: 0x555b66,
 };
 
+/** Flat amber plot under a construction site: unlit, so it reads on the dark
+ * board at any zoom. Lives only as long as the site (rebuilt each tick). */
+const PLOT_COLOR = 0xd9a44a;
+
+function plotMarker(): THREE.Mesh {
+  const plot = new THREE.Mesh(
+    new THREE.BoxGeometry(TILE * 0.92, 0.04, TILE * 0.92),
+    new THREE.MeshBasicMaterial({ color: PLOT_COLOR }),
+  );
+  plot.position.y = 0.02;
+  return plot;
+}
+
 export function buildBuildings(
   state: GameState,
   overlayMode: OverlayMode,
@@ -45,13 +58,18 @@ export function buildBuildings(
       });
     }
     if (underConstruction) {
+      // A site, not a building: the body keeps its type colour but turns into a
+      // ghost (40 % sank into the dark ground and read as "the building did not
+      // appear"), and the plot underneath is marked in scaffold amber — the cue
+      // that survives at any zoom, where opacity alone did not.
       meshes.traverse((object) => {
         if (object instanceof THREE.Mesh) {
           const material = object.material as THREE.MeshLambertMaterial;
           material.transparent = true;
-          material.opacity = 0.4;
+          material.opacity = 0.55;
         }
       });
+      meshes.add(plotMarker());
     }
     group.add(meshes);
   }

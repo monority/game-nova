@@ -4,6 +4,20 @@
  * suspension never fast-forwards on resume.
  */
 
+/** One simulation tick at 1× — 500 ms, i.e. 2 ticks/s. */
+export const BASE_TICK_MS = 500;
+
+/**
+ * Milliseconds between simulation ticks at an ABSOLUTE rate.
+ * `SPEED_SETTINGS` carries ticks per second (2 at 1×, 16 at 8×), so the
+ * interval is the reciprocal. The old `BASE_TICK_MS / ticksPerSecond`
+ * halved the interval again at 1× (250 ms) and ran every speed at twice the
+ * labelled pace.
+ */
+export function tickIntervalMs(ticksPerSecond: number): number {
+  return 1000 / ticksPerSecond;
+}
+
 export function startFixedTimestepLoop(
   onTick: () => void,
   tickMs: () => number,

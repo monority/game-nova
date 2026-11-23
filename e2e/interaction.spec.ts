@@ -14,7 +14,7 @@ test.describe("NOVA interaction flows", () => {
     });
     const money = await page.evaluate(() => window.__nova!.getState().resources.money);
     await page.locator("button[data-build-type='quarry']").click();
-    await page.locator("#app canvas").click({ position: { x: 300, y: 400 } });
+    await page.locator("#app canvas").click({ position: { x: 600, y: 160 } });
     const quarry = await page.evaluate(() => {
       const s = window.__nova!.getState();
       return {
@@ -37,7 +37,7 @@ test.describe("NOVA interaction flows", () => {
         planks: window.__nova!.getState().resources.planks,
       }));
     const before = await stock();
-    await page.locator("#app canvas").click({ position: { x: 700, y: 300 } });
+    await page.locator("#app canvas").click({ position: { x: 680, y: 160 } });
     await expect(page.locator(".nova-status")).toHaveText("Farm placed.");
     await expect(farm).not.toHaveAttribute("data-selected", "true");
     const placed = await stock();
@@ -46,8 +46,8 @@ test.describe("NOVA interaction flows", () => {
 
     // an invalid cell states the reason and keeps the selection armed
     await farm.click();
-    await page.locator("#app canvas").click({ position: { x: 700, y: 300 } });
-    await expect(page.locator(".nova-status")).toContainText("Cannot place: occupied");
+    await page.locator("#app canvas").click({ position: { x: 680, y: 160 } });
+    await expect(page.locator(".nova-status")).toContainText("Cannot place — that cell is already taken.");
     await expect(farm).toHaveAttribute("data-selected", "true");
   });
 
@@ -71,7 +71,7 @@ test.describe("NOVA interaction flows", () => {
 
     // place and mature a farm so it really pays upkeep
     await page.locator("button[data-build-type='farm']").click();
-    await page.locator("#app canvas").click({ position: { x: 300, y: 400 } });
+    await page.locator("#app canvas").click({ position: { x: 600, y: 160 } });
     const farmsBefore = await farms();
     await page.getByRole("button", { name: "8x", exact: true }).click();
     await expect
@@ -80,7 +80,7 @@ test.describe("NOVA interaction flows", () => {
     await pause(page);
 
     // the palette auto-deselected, so this click inspects the building
-    await page.locator("#app canvas").click({ position: { x: 300, y: 400 } });
+    await page.locator("#app canvas").click({ position: { x: 600, y: 160 } });
     const remove = page.locator("button[data-action='remove-building']");
     await expect(remove).toBeVisible();
     // the inspection states the farm's staffing rank and state
@@ -104,7 +104,7 @@ test.describe("NOVA interaction flows", () => {
 
     // the cell is reusable: same spot, same price
     await page.locator("button[data-build-type='farm']").click();
-    await page.locator("#app canvas").click({ position: { x: 300, y: 400 } });
+    await page.locator("#app canvas").click({ position: { x: 600, y: 160 } });
     const again = await page.evaluate(() => ({
       money: window.__nova!.getState().resources.money,
       planks: window.__nova!.getState().resources.planks,
@@ -119,7 +119,7 @@ test.describe("NOVA interaction flows", () => {
       .poll(() => page.evaluate(() => window.__nova!.stats().maintenancePerTick))
       .toBe(base + 1);
     await pause(page);
-    await page.locator("#app canvas").click({ position: { x: 300, y: 400 } });
+    await page.locator("#app canvas").click({ position: { x: 600, y: 160 } });
     const mothball = page.locator("button[data-action='deactivate-building']");
     await expect(mothball).toBeVisible();
     await mothball.click();
@@ -250,7 +250,7 @@ test.describe("NOVA interaction flows", () => {
 
     // a player change, saved, then reverted by a second placement
     await page.locator("button[data-build-type='residence']").click();
-    await page.locator("#app canvas").click({ position: { x: 300, y: 400 } });
+    await page.locator("#app canvas").click({ position: { x: 600, y: 160 } });
     await page.locator("button[data-action='save']").click();
     await expect(page.locator(".nova-status")).toHaveText("Colony saved.");
     const saved = await page.evaluate(() => {
@@ -262,7 +262,7 @@ test.describe("NOVA interaction flows", () => {
       };
     });
     await page.locator("button[data-build-type='farm']").click();
-    await page.locator("#app canvas").click({ position: { x: 700, y: 300 } });
+    await page.locator("#app canvas").click({ position: { x: 680, y: 160 } });
     const afterPlacement = await page.evaluate(() => {
       const s = window.__nova!.getState();
       return { money: s.resources.money, planks: s.resources.planks };
@@ -351,8 +351,8 @@ test.describe("W1 inactivity reason in the inspector", () => {
 
     // Place a workshop through the real palette, then inspect the same cell.
     await page.locator("button[data-build-type='workshop']").click();
-    await page.locator("#app canvas").click({ position: { x: 300, y: 400 } });
-    await page.locator("#app canvas").click({ position: { x: 300, y: 400 } });
+    await page.locator("#app canvas").click({ position: { x: 600, y: 160 } });
+    await page.locator("#app canvas").click({ position: { x: 600, y: 160 } });
 
     const activity = page.locator("#inspection [data-activity]");
     await expect(activity).toHaveText("En construction");
@@ -402,7 +402,7 @@ test.describe("W1 inactivity reason in the inspector", () => {
     await pause(page);
 
     // No wood: the panel names the INPUT, not the workforce.
-    await page.locator("#app canvas").click({ position: { x: 300, y: 400 } });
+    await page.locator("#app canvas").click({ position: { x: 600, y: 160 } });
     await expect(activity).toHaveText("Matière première insuffisante");
 
     // The wood arrives: the same building is staffed, then transforms on the
@@ -417,12 +417,12 @@ test.describe("W1 inactivity reason in the inspector", () => {
     await page.getByRole("button", { name: "1x", exact: true }).click();
     await waitForTick(page, tickBefore + 2);
     await pause(page);
-    await page.locator("#app canvas").click({ position: { x: 300, y: 400 } });
+    await page.locator("#app canvas").click({ position: { x: 600, y: 160 } });
     await expect(activity).toHaveText("Opérationnel");
 
     // Resting is a decision, not a shortage: the panel says so.
     await page.locator("button[data-action='deactivate-building']").click();
-    await page.locator("#app canvas").click({ position: { x: 300, y: 400 } });
+    await page.locator("#app canvas").click({ position: { x: 600, y: 160 } });
     await expect(activity).toHaveText("Bâtiment au repos");
   });
 });

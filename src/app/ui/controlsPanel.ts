@@ -2,6 +2,7 @@ import type { BuildingType } from "@/content/buildings.js";
 import { BUILDING_DEFINITIONS } from "@/content/buildings.js";
 import type { OverlayMode } from "@/renderer/overlay.js";
 import { PALETTE_TYPES, SPEED_SETTINGS, panel, row, textButton } from "./kit.js";
+import { BUILDING_DETAIL } from "../details.js";
 
 /** Openings the menu can start the game from. Mirrors the domain's Opening
  * without importing a domain type into presentation (ADR-001). */
@@ -94,6 +95,7 @@ export function createControlsPanel(callbacks: {
     button.dataset.buildType = type;
     button.textContent = paletteLabel(type);
     button.className = "nova-btn";
+    button.title = BUILDING_DETAIL[type];
     button.addEventListener("click", () => {
       selectedType = selectedType === type ? null : type;
       if (selectedType) setRoads(false);
@@ -245,7 +247,7 @@ export function createControlsPanel(callbacks: {
       } else if (availableTypes.includes(type)) {
         const label = paletteLabel(type);
         if (button.textContent !== label) button.textContent = label;
-        if (button.title !== "") button.title = "";
+        if (button.title !== BUILDING_DETAIL[type]) button.title = BUILDING_DETAIL[type];
         delete button.dataset.locked;
         button.disabled = false;
         button.hidden = false;

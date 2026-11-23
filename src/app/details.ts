@@ -3,7 +3,7 @@ import type { BuildingType } from "@/content/buildings.js";
 /** Per-type inspection detail (presentation copy, no simulation rules). */
 
 export const BUILDING_DETAIL: Record<BuildingType, string> = {
-  residence: "Houses 1 colonist",
+  residence: "Houses 1 colonist · that colonist needs 1 food and 1 water/tick",
   farm: "+2 food/tick when staffed (tech adds more)",
   well: "+2 water/tick when staffed",
   workshop: "+2 commerce/tick when connected (works without workers) · +2/tick while producing planks · 2 Wood → 2 Planks · emits 1 pollution/tick",

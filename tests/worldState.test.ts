@@ -6,6 +6,7 @@ import { createWorld, isBlocked } from "@/domain/world/world.js";
 import { addMoney } from "@/domain/resource/resource.js";
 import { applyCommand } from "@/domain/simulation/commands.js";
 import { freeCell } from "./helpers.js";
+import { BUILDING_DEFINITIONS } from "@/content/buildings.js";
 
 const CONFIG = { seed: "test-seed", width: 24, height: 24 };
 
@@ -51,6 +52,33 @@ describe("canonical state", () => {
     }
   });
 
+  it("grows the day-0 settlement around its Colony Center", () => {
+    // Fixed 2026-11-22: the colony used to scan from the board's top-left
+    // corner, which put every building in the two top rows, 24 cells from the
+    // anchor. With the whole board framed, that read as a far-off strip.
+    const state = freshState();
+    const center = Object.values(state.buildings).find((b) => b.type === "colonyCenter");
+    if (!center) throw new Error("day 0 has no Colony Center");
+    const others = Object.values(state.buildings).filter((b) => b.type !== "colonyCenter");
+    expect(others).toHaveLength(23);
+    for (const b of others) {
+      const ring = Math.max(Math.abs(b.x - center.x), Math.abs(b.y - center.y));
+      expect(ring).toBeLessThanOrEqual(5);
+    }
+    // The compact block must still leave every workplace a road cell to stand on.
+    const roads = new Set(Object.values(state.roads).flatMap((r) => r.cells));
+    const workplaces = others.filter((b) => BUILDING_DEFINITIONS[b.type].jobCapacity > 0);
+    expect(workplaces).toHaveLength(12);
+    for (const b of workplaces) {
+      const adjacent = [
+        [1, 0],
+        [-1, 0],
+        [0, 1],
+        [0, -1],
+      ].some(([dx, dy]) => roads.has(cellKey(b.x + (dx ?? 0), b.y + (dy ?? 0))));
+      expect(adjacent).toBe(true);
+    }
+  });
 });
 
 describe("empty opening (?empty=1)", () => {

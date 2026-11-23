@@ -37,6 +37,7 @@ test.describe("NOVA onboarding", () => {
       return {
         population: state.population,
         money: state.resources.money,
+        planks: state.resources.planks,
         housing: window.__nova!.stats().housingCapacity,
       };
     });
@@ -47,19 +48,20 @@ test.describe("NOVA onboarding", () => {
     // step one — a home, the purchase the palette offers and the status line names
     await page.locator("button[data-build-type='residence']").click();
     await expect(page.locator(".nova-status")).toHaveText("Placing Residence — click a free cell");
-    await canvas.click({ position: { x: 300, y: 400 } });
+    await canvas.click({ position: { x: 600, y: 160 } });
     await expect(page.locator(".nova-status")).toHaveText("Residence placed.");
 
     // step two — the well that keeps the newcomer, on the same terms
     await page.locator("button[data-build-type='well']").click();
     await expect(page.locator(".nova-status")).toHaveText("Placing Well — click a free cell");
-    await canvas.click({ position: { x: 700, y: 300 } });
+    await canvas.click({ position: { x: 680, y: 160 } });
     await expect(page.locator(".nova-status")).toHaveText("Well placed.");
 
     const placed = await page.evaluate(() => {
       const state = window.__nova!.getState();
       return {
         money: state.resources.money,
+        planks: state.resources.planks,
         residences: Object.values(state.buildings).filter((b) => b.type === "residence").length,
         wells: Object.values(state.buildings).filter((b) => b.type === "well").length,
         housing: window.__nova!.stats().housingCapacity,
@@ -67,7 +69,9 @@ test.describe("NOVA onboarding", () => {
     });
     expect(placed.residences).toBe(11);
     expect(placed.wells).toBe(6);
-    expect(placed.money).toBe(start.money - 50); // 25 for each, no refund path anywhere
+    // D3: the home is paid in planks, the well in money — 25 $ and one plank.
+    expect(placed.money).toBe(start.money - 25);
+    expect(placed.planks).toBe(start.planks - 1);
     // both are still under construction, so neither houses nor waters anyone yet
     expect(placed.housing).toBe(10);
 

@@ -217,27 +217,49 @@ function composeD2Colony(state: GameState): void {
   for (const building of Object.values(state.buildings)) {
     taken.add(cellKey(building.x, building.y));
   }
-  const freeSpot = (): { x: number; y: number } => {
-    for (let y = 0; y < state.world.height; y++) {
-      for (let x = 0; x < state.world.width; x++) {
-        const key = cellKey(x, y);
-        if (taken.has(key)) continue;
-        if (isBlocked(state.world, x, y)) continue;
-        if (state.woodDeposits[key] || state.stoneDeposits[key]) continue;
-        taken.add(key);
-        return { x, y };
-      }
-    }
-    throw new Error("world has no room for the D2 colony");
-  };
   const neighbors = [
     { x: 1, y: 0 },
     { x: -1, y: 0 },
     { x: 0, y: 1 },
     { x: 0, y: -1 },
   ];
+  /**
+   * The day-0 settlement grows AROUND its Colony Center, not from the board's
+   * top-left corner (fixed 2026-11-22). With the whole board framed, a
+   * corner-born colony read as a two-row strip at the horizon, 24 cells from
+   * its own anchor; the first screen showed an empty field and a far colony.
+   * Cells are taken by Chebyshev ring around the anchor (row-major tie-break,
+   * so the composition stays deterministic). A workplace only takes a spot
+   * that still has a free orthogonal neighbour: its road is placed there just
+   * after, and a dense block could otherwise leave no room for it.
+   */
+  function freeSpot(withRoad: boolean): { x: number; y: number } {
+    const anchor = state.buildings[COLONY_CENTER_ID];
+    if (!anchor) throw new Error("D2 colony has no Colony Center");
+    const free = (x: number, y: number): boolean => {
+      if (x < 0 || y < 0 || x >= state.world.width || y >= state.world.height) return false;
+      const key = cellKey(x, y);
+      if (taken.has(key) || isBlocked(state.world, x, y)) return false;
+      return !state.woodDeposits[key] && !state.stoneDeposits[key];
+    };
+    let best: { x: number; y: number; ring: number; order: number } | null = null;
+    for (let y = 0; y < state.world.height; y++) {
+      for (let x = 0; x < state.world.width; x++) {
+        if (!free(x, y)) continue;
+        if (withRoad && !neighbors.some((d) => free(x + d.x, y + d.y))) continue;
+        const ring = Math.max(Math.abs(x - anchor.x), Math.abs(y - anchor.y));
+        const order = y * state.world.width + x;
+        if (!best || ring < best.ring || (ring === best.ring && order < best.order)) {
+          best = { x, y, ring, order };
+        }
+      }
+    }
+    if (!best) throw new Error("world has no room for the D2 colony");
+    taken.add(cellKey(best.x, best.y));
+    return { x: best.x, y: best.y };
+  }
   const place = (type: "residence" | "farm" | "well" | "workshop" | "park", withRoad: boolean): void => {
-    const spot = freeSpot();
+    const spot = freeSpot(withRoad);
     if (withRoad) {
       const road = neighbors
         .map((d) => ({ x: spot.x + d.x, y: spot.y + d.y }))

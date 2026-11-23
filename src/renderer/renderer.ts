@@ -41,6 +41,9 @@ export interface CameraView {
   theta: number;
   fov: number;
   aspect: number;
+  /** Pixels the frustum is lifted for the chrome (frameBoard): a screen-space
+   * shift, so diagnostics can rebuild the projection the player sees. */
+  offsetY: number;
 }
 
 export interface Renderer {
@@ -55,6 +58,8 @@ export interface Renderer {
   setHover(cell: { x: number; y: number } | null, valid: boolean): void;
   /** Profiling counters (Step027): render cost + allocation steady-state. */
   perfStats(): PerfStats;
+  /** Re-frame the whole board above `bottomInset` px of chrome (control bar). */
+  frameBoard(bottomInset: number): void;
   /** Orbit camera facts (Step060): lets diagnostics judge framing without pixels. */
   cameraView(): CameraView;
   dispose(): void;
@@ -233,9 +238,15 @@ export function createRenderer(container: HTMLElement, state: GameState): Render
       theta: orbit.theta,
       fov: camera.fov,
       aspect: camera.aspect,
+      offsetY: camera.view?.offsetY ?? 0,
     };
   }
 
-  return { update, setOverlay, currentOverlay: () => overlayMode, pickCell, setHover, dispose, perfStats, cameraView };
+  function frameBoard(bottomInset: number): void {
+    orbit.frame(bottomInset);
+    orbit.apply();
+  }
+
+  return { update, frameBoard, setOverlay, currentOverlay: () => overlayMode, pickCell, setHover, dispose, perfStats, cameraView };
 }
 

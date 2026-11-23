@@ -1,5 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { startFixedTimestepLoop } from "@/app/loop.js";
+import {
+  BASE_TICK_MS,
+  startFixedTimestepLoop,
+  tickIntervalMs,
+} from "@/app/loop.js";
 
 /**
  * The fixed-timestep loop must never die silently: a throwing tick
@@ -33,6 +37,18 @@ function runNextFrame(t: number): void {
 function stepOnce(t0: number, n: number): void {
   runNextFrame(t0 + 1100 * n);
 }
+
+describe("speed law", () => {
+  it("pins the documented pace: 500 ms at 1×, 62.5 ms at 8×", () => {
+    // SPEED_SETTINGS is an absolute rate (2 ticks/s at 1×, 16 at 8×);
+    // dividing the 1× interval instead ran every speed twice as fast.
+    expect(tickIntervalMs(2)).toBe(BASE_TICK_MS);
+    expect(tickIntervalMs(4)).toBe(250);
+    expect(tickIntervalMs(8)).toBe(125);
+    expect(tickIntervalMs(16)).toBe(62.5);
+    expect(tickIntervalMs(0)).toBe(Infinity);
+  });
+});
 
 describe("fixed-timestep loop error guard", () => {
   it("stops and reports instead of dying silently when a tick throws", () => {
