@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { GameState } from "@/domain/simulation/state.js";
 import { applyCommand } from "@/domain/simulation/commands.js";
 import { housingCapacity } from "@/domain/population/population.js";
+import { evaluateMilestones } from "@/domain/progression/progression.js";
 import { freeCell, mustOk, stockedState } from "./helpers.js";
 import { parseSave, serialize } from "@/application/persistence/save.js";
 
@@ -49,7 +50,9 @@ describe("residence levels (the stone-and-tools spine)", () => {
 
     expect(houseOf(state, id).level).toBe(2);
     expect(housingCapacity(state)).toBe(beforeCapacity + 1);
-    expect(state.resources.planks).toBe(before.planks - 2);
+    // No planks: a slot bought with planks would lose to a new house (1 plank
+    // for the same bed), so the rung is paid in its own tier's material.
+    expect(state.resources.planks).toBe(before.planks);
     expect(state.resources.stone).toBe(before.stone - 4);
   });
 
@@ -89,6 +92,27 @@ describe("residence levels (the stone-and-tools spine)", () => {
     expect(houseOf(state, id).level).toBe(3);
     expect(state.resources.tools).toBe(1);
     expect(housingCapacity(state)).toBe(beforeCapacity + 2);
+  });
+
+  it("counts slots, not houses, for the Age-3 gate", () => {
+    const state = stockedState(CONFIG);
+    const gate = () =>
+      evaluateMilestones(state, 3).find((milestone) => milestone.id === "housing20");
+
+    // the shipped opening: ten houses, ten beds — the old "20 residences" row
+    // would have been just as false, and this one asks the same question
+    expect(gate()?.value).toBe(10);
+    expect(gate()?.done).toBe(false);
+
+    for (const building of Object.values(state.buildings)) {
+      if (building.type !== "residence") continue;
+      building.level = 2;
+    }
+
+    // ten level-2 houses are twenty beds: upgrading must open the age as
+    // surely as building ten more houses used to
+    expect(gate()?.value).toBe(20);
+    expect(gate()?.done).toBe(true);
   });
 
   it("keeps the level across a save, and loads a document without one as level 1", () => {

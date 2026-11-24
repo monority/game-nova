@@ -145,7 +145,7 @@ All entries of an age are required; each reads a canonical fact.
 | --- | --- |
 | 1 — Founding | population 8; 8 operational buildings; food 30; 3 technologies researched |
 | 2 — Expansion | population 15; 14 operational buildings; food 60; 5 technologies researched |
-| 3 — Prosperity | population 20; food 75; 30 operational buildings; 20 residences |
+| 3 — Prosperity | population 20; food 75; 30 operational buildings; 20 housing slots |
 
 What this table is meant to be read as:
 
@@ -159,6 +159,11 @@ What this table is meant to be read as:
 - **Age 3 has no technology dimension** (Age 2 already requires 5 of the 8
   technologies) and **no warehouse milestone** (plank-starved endgames cannot
   guarantee one), by deliberate calibration.
+- **The Age-3 housing row counts slots, not houses** (Step104). It asked for
+  twenty residences while a house held one colonist; with the residence ladder
+  a colony that upgrades has fewer houses for the same people, so the same
+  question — do you house twenty? — is now read from the slots themselves
+  (`housingCapacity`), threshold unchanged.
 - **Age 3 is terminal.** `AGE_MILESTONES` has no entry for age 4, so no transition
   is offered. The command handler increments the age without an explicit guard
   (`applyAdvanceAge`); this is a known technical limit, not a design statement,

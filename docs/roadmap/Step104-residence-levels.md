@@ -20,14 +20,20 @@ ajoute une place d'habitation, celle contre laquelle la phase de population adme
 | Niveau | Place | Prix | Âge | Ce que ça rend vivant |
 |---|---|---|---|---|
 | 1 | 1 colon | — | 1 | l'état livré |
-| 2 | 2 colons | 2 planches + **4 pierre** | 1 | la carrière, dès la première heure |
-| 3 | 3 colons | 4 planches + 6 pierre + **2 outils** | 3 | l'atelier, déjà occupé par l'usure |
+| 2 | 2 colons | **4 pierre** | 1 | la carrière, dès la première heure |
+| 3 | 3 colons | 6 pierre + **2 outils** | 3 | l'atelier, déjà occupé par l'usure |
 
-Trois choix assumés, chacun réversible dans un seul fichier (`src/content/buildings.ts`) :
+Quatre choix assumés, chacun réversible dans un seul fichier (`src/content/buildings.ts`) :
 
+- **aucune marche ne se paie en planches.** C'est une règle de cohérence, pas un goût : une maison
+  neuve coûte 1 planche pour une place, donc une amélioration payée en planches serait **strictement
+  pire** que de s'étaler — plus chère pour le même lit. L'échelle serait un piège déguisé en progrès.
+  La pierre et les outils viennent de bâtiments que les planches ont déjà payés (carrière 4 planches,
+  atelier 2) : la chaîne commence toujours au bois, mais une place s'achète désormais en travail et
+  en maçonnerie au lieu d'une parcelle.
 - **le niveau 2 est ouvert à l'âge 1.** C'est la phrase du propriétaire : la pierre est un matériau
-  de construction, elle ne peut pas attendre un âge pour servir. La carrière coûte 4 planches et rend
-  2 pierre/tick : la première marche se paie en deux ticks de carrière, pas en une épargne.
+  de construction, elle ne peut pas attendre un âge pour servir. La carrière rend 2 pierre/tick : la
+  première marche se paie en deux ticks de carrière, pas en une épargne.
 - **le niveau 3 demande les outils**, que l'usure consomme déjà : la maison entre en concurrence avec
   les chantiers, ce qui est le premier arbitrage que les vieilles maisons n'avaient jamais posé.
 - **les prix sont dans le contenu, pas dans les lois.** Aucune constante de simulation n'a bougé.
@@ -40,6 +46,11 @@ chantier, pas à des matériaux déjà livrés.
 Surface joueur : le panneau d'inspection d'une maison affiche `level 2 · 2 housing` dans son titre,
 puis une ligne qui dit la marche suivante et son prix, avec le bouton **Upgrade**. Le bouton n'existe
 que si la commande accepterait — le panneau ne propose jamais un achat que la simulation refuserait.
+
+La scène suit : **une maison gagne un étage par niveau** (et une cheminée dès le niveau 2), parce
+qu'une maison qui dort trois personnes ne peut pas avoir l'air d'en dormir une. Sans ce signe, la
+colonne vertébrale serait invisible sur le plateau et il faudrait ouvrir les panneaux pour voir son
+propre progrès.
 
 ## 3. Sauvegarde
 
@@ -57,6 +68,7 @@ donnée corrompue, pas une maison à deux vies. Un niveau hors échelle est reje
 | Commande / mesure | Résultat |
 |---|---|
 | `vitest run` | **253 passés, 2 ignorés** (40 fichiers ; +4 : `tests/residence-levels.test.ts`) |
+| `progression.test.ts` / palier d'âge 3 | lit `20 housing`, seuil inchangé — les 253 tests couvrent le nouveau chemin |
 | `tsc --noEmit` | propre |
 | `eslint .` | propre |
 | `audit-vacuity` | 48 fichiers, 271 déclarations, **0 constat** |
@@ -66,7 +78,7 @@ donnée corrompue, pas une maison à deux vies. Un niveau hors échelle est reje
 Tests ajoutés — la loi, à la couture qui la possède :
 
 - `buys the stone step and adds the slot the population phase admits against` — niveau 2, capacité
-  +1, et les stocks baissent exactement de 2 planches et 4 pierre ;
+  +1, les planches ne bougent pas et la pierre baisse exactement de 4 ;
 - `sells the stone step from the first age, and refuses the tool step before the third` — le refus
   d'âge laisse la maison et les stocks intacts ;
 - `refuses the tool step without tools…` — le refus `insufficientTools` ne touche à rien, puis les
@@ -74,16 +86,26 @@ Tests ajoutés — la loi, à la couture qui la possède :
 - `keeps the level across a save…` — aller-retour à niveau 2, et un document sans champ se charge au
   niveau 1 avec la capacité d'avant.
 
-## 5. Ce que ce pas ne change pas, et ce qu'il laisse ouvert
+## 5. Cohérence : le palier d'âge 3
+
+Le palier d'âge 3 demandait **20 résidences** — vingt empreintes, ce qui ne valait « vingt habitants »
+que tant qu'une maison en logeait un. Avec l'échelle, une colonie qui améliore aurait moins de
+maisons pour les mêmes gens, et la porte aurait puni le chemin que le propriétaire venait de demander.
+La ligne est donc devenue **`housing20` — 20 places**, mesurée sur `housingCapacity` : la question est
+la même, le seuil est inchangé, et une colonie qui reste au niveau 1 passe exactement au même tick
+qu'avant. Le filtre `buildingType` de la dimension `buildings` reste supporté mais plus aucun âge ne
+l'utilise, comme la dimension `treasury` depuis Step070.
+
+## 6. Ce que ce pas ne change pas, et ce qu'il laisse ouvert
 
 Aucun self-play n'améliore de maison : le gouverneur ne connaît pas la commande, donc les gardes
 existantes décrivent toujours la colonie livrée. C'est une mécanique **de joueur** — et c'est une
 limite de mesure à dire, pas à cacher : la prochaine campagne de mesure devra inclure une politique
 « améliore quand c'est payable » pour chiffrer ce que l'échelle change à la fin de partie.
 
-Reste une contradiction à trancher par le propriétaire : le palier d'âge 3 demande encore **20
-résidences** (`res20`), alors que la colonne vertébrale permet de loger 20 habitants avec moins de
-maisons. Le seuil n'a pas été touché — c'est une constante d'équilibrage — mais il faudra choisir
-entre « vingt maisons » (empreinte) et « trente places » (capacité).
+Le gouverneur, lui, n'améliore toujours rien : les gardes de self-play décrivent la colonie livrée,
+et le prix de l'échelle n'est donc vérifié par aucun agent. C'est un trou de mesure nommé, pas un
+trou de règle.
 
-Le plafond de stockage (F4/F6) et l'entrepôt comme achat de capacité (F16) ne sont pas concernés.
+Le plafond de stockage (F4/F6) et l'entrepôt comme achat de capacité (F16) ne sont pas concernés :
+ils parlent du grenier, pas du logement.

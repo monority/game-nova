@@ -7,7 +7,13 @@
 
 import type { BuildingType } from "./buildings.js";
 
-export type MilestoneDimension = "population" | "buildings" | "treasury" | "techs" | "stock";
+export type MilestoneDimension =
+  | "population"
+  | "buildings"
+  | "housing"
+  | "treasury"
+  | "techs"
+  | "stock";
 
 export interface MilestoneDefinition {
   id: string;
@@ -66,20 +72,29 @@ export const AGE_MILESTONES: Record<number, MilestoneDefinition[]> = {
     // Step065: the market milestone went with the market itself. Age 2 is
     // again the four Step021 dimensions (pop / buildings / food / techs).
   ],
-  // Step035: Age-3 prosperity. Thresholds from the measured sustained
-  // endgame (pop24, money4000+, 56 buildings incl. 24 res / 12 farm /
-  // 12 well / 4 shops, stable from t400): pop/treasury/buildings plus
-  // housing and workshop counts, which never flap under mothball
-  // cycling (farms/wells do — proven by manageMothballs rest logic).
-  // No techs dimension: all 5 techs are already required by Age 2.
-  // No warehouse: plank-starved endgames cannot guarantee it.
+  // Step035: Age-3 prosperity, thresholds from the measured sustained
+  // endgame (pop24, 56 buildings, stable from t400). The set today is
+  // people / granary / footprint / housing slots: no treasury (Step070 — an
+  // age cannot be bought), no techs (all five are already required by Age 2),
+  // no warehouse (plank-starved endgames cannot guarantee it), and no
+  // workshop count (Step070 — the measured endgame has none to spare). The
+  // housing row replaced a house count in Step104; see its own comment.
   3: [
     { id: "pop20", label: "Population 20", dimension: "population", threshold: 20 },
     // A full base granary: the proof that the colony can carry itself through
     // a lean season without a warehouse bailing it out.
     { id: "food75", label: "Food 75", dimension: "stock", threshold: 75, resource: "food" },
     { id: "bld30", label: "30 operational buildings", dimension: "buildings", threshold: 30 },
-    { id: "res20", label: "20 residences", dimension: "buildings", threshold: 20, buildingType: "residence" },
+    // Step104: this row used to count HOUSES (`20 residences`, a buildings
+    // dimension with a residence filter), which said "twenty footprints" only
+    // because a house held one colonist. The residence ladder makes that read
+    // the wrong thing: a colony that upgrades instead of sprawling has fewer
+    // houses for the same people, and the gate would punish the very path the
+    // owner asked for. The question the age actually asks — "do you house
+    // twenty people?" — is now measured on the slots themselves, threshold
+    // unchanged, so a level-1 colony passes at exactly the same moment it did
+    // before.
+    { id: "housing20", label: "20 housing", dimension: "housing", threshold: 20 },
     // Step070 dropped the THREE-WORKSHOP gate. Once colonists work the farms
     // and the wells first (they are what a lean season threatens), a workshop
     // only opens when the colony has workers to spare, and the measured

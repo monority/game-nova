@@ -188,13 +188,22 @@ export interface ResidenceLevelDefinition {
 
 export const RESIDENCE_LEVELS: readonly ResidenceLevelDefinition[] = [
   { level: 1, housing: 1, requiredAge: 1, plankCost: 0, stoneCost: 0, toolCost: 0 },
-  // The stone step, open from Age 1: the owner's rule is that stone IS a
-  // construction material, so the first house upgrade must not wait for an age
-  // (a warehouse was stone's only use before this, and only ever eight units).
-  { level: 2, housing: 2, requiredAge: 1, plankCost: 2, stoneCost: 4, toolCost: 0 },
-  // The tool step: one upgrade now competes with the wear reserve, which is
-  // the trade-off old houses were supposed to pose and never did.
-  { level: 3, housing: 3, requiredAge: 3, plankCost: 4, stoneCost: 6, toolCost: 2 },
+  // Both rungs are paid in the material of their tier, never in planks.
+  //
+  // That is a coherence rule, not a taste: a new house costs 1 plank for one
+  // slot, so an upgrade priced in planks would be strictly worse than simply
+  // sprawling — more expensive for the same bed. The ladder would then be a
+  // trap dressed as progress. Stone and tools are made by buildings the planks
+  // already bought (the quarry costs 4 planks, the workshop 2), so the chain
+  // still starts at wood and planks: what changes is that a slot is bought
+  // with labour and masonry instead of another plot of land.
+  // The stone step is open from Age 1 (the owner's rule: stone is a
+  // construction material, it cannot wait for an age).
+  { level: 2, housing: 2, requiredAge: 1, plankCost: 0, stoneCost: 4, toolCost: 0 },
+  // The tool step competes with the wear reserve, the trade-off old houses
+  // never posed: tools are the workshop's other output, and every workplace
+  // spends them.
+  { level: 3, housing: 3, requiredAge: 3, plankCost: 0, stoneCost: 6, toolCost: 2 },
 ];
 
 /** The level a house is built at, and the last one it can reach. */

@@ -45,6 +45,13 @@ export function createBuildingMeshes(
   type: BuildingType,
   palette: BuildingPalette,
   cache?: BuildingMaterialCache,
+  /**
+   * Residence level (Step104). Only houses read it: a house that sleeps three
+   * people must not look like one that sleeps one, or the whole ladder is
+   * invisible on the board and the player has to open panels to see their own
+   * progress.
+   */
+  level = 1,
 ): THREE.Group {
   const group = new THREE.Group();
   const material = (slot: "body" | "accent", color: number): THREE.MeshLambertMaterial => {
@@ -68,10 +75,20 @@ export function createBuildingMeshes(
 
   switch (type) {
     case "residence": {
-      add(new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.4, 0.62), body), 0, 0.2, 0);
+      // One storey per level: the silhouette carries the housing the panel
+      // also states, so an upgraded street reads at a glance and the roof line
+      // is the progress bar.
+      const storeys = Math.max(1, Math.min(level, 3));
+      const height = 0.26 + 0.14 * storeys;
+      add(new THREE.Mesh(new THREE.BoxGeometry(0.62, height, 0.62), body), 0, height / 2, 0);
       const roof = new THREE.Mesh(new THREE.ConeGeometry(0.5, 0.32, 4), accent);
       roof.rotation.y = Math.PI / 4;
-      add(roof, 0, 0.56, 0);
+      add(roof, 0, height + 0.16, 0);
+      if (storeys > 1) {
+        // chimney: the cue that survives a top-down view at game zoom
+        const chimney = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.2, 0.1), accent);
+        add(chimney, 0.2, height + 0.02, -0.18);
+      }
       break;
     }
     case "farm": {

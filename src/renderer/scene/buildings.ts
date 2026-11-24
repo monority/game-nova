@@ -73,6 +73,7 @@ export function buildBuildings(
       building.type,
       palette,
       tint === undefined && !underConstruction ? cache : undefined,
+      building.level,
     );
     meshes.position.set((building.x + 0.5) * TILE, 0, (building.y + 0.5) * TILE);
 

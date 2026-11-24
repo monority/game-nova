@@ -6,6 +6,7 @@ import {
   type MilestoneDefinition,
   type MilestoneDimension,
 } from "@/content/progression.js";
+import { housingCapacity } from "@/domain/population/population.js";
 
 /**
  * Progression domain (docs/game/07-PROGRESSION.md): technologies with
@@ -42,6 +43,10 @@ function milestoneValue(state: GameState, definition: MilestoneDefinition): numb
       }
       return count;
     }
+    case "housing":
+      // Step104: an age that asks "do you house N people" must read the slots
+      // the ladder actually grants, not the footprint that used to imply them.
+      return housingCapacity(state);
     case "treasury":
       return state.resources.money;
     case "stock":
