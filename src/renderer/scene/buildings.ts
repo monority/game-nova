@@ -1,6 +1,11 @@
 import * as THREE from "three";
 import type { GameState } from "@/domain/simulation/state.js";
-import { computeOverlay, type OverlayMode, type OverlayTint } from "../overlay.js";
+import {
+  computeAccessWarnings,
+  computeOverlay,
+  type OverlayMode,
+  type OverlayTint,
+} from "../overlay.js";
 import {
   createBuildingMeshes,
   BUILDING_PALETTE,
@@ -18,6 +23,28 @@ const OVERLAY_TINTS: Record<OverlayTint, number> = {
  * board at any zoom. Lives only as long as the site (rebuilt each tick). */
 const PLOT_COLOR = 0xd9a44a;
 
+/**
+ * "Needs a road" sign (Step101, owner request 2026-11-24): an unlit
+ * exclamation over the roof, in alarm red, at every zoom. It is the visual
+ * half of the access warning — the alert stream says how many, this says
+ * which. Buildings top out around 0.7 world units, so the sign floats at 1.0.
+ */
+const ACCESS_COLOR = 0xf2704b;
+
+function accessMarker(): THREE.Group {
+  const material = new THREE.MeshBasicMaterial({ color: ACCESS_COLOR });
+  const marker = new THREE.Group();
+  // Bar and dot stay visibly apart: merged at game zoom they read as a pin,
+  // and the mark has to say "!" at a glance.
+  const bar = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.46, 0.1), material);
+  bar.position.y = 0.52;
+  const dot = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.14, 0.14), material);
+  dot.position.y = 0.1;
+  marker.add(bar, dot);
+  marker.position.y = 1;
+  return marker;
+}
+
 function plotMarker(): THREE.Mesh {
   const plot = new THREE.Mesh(
     new THREE.BoxGeometry(TILE * 0.92, 0.04, TILE * 0.92),
@@ -34,6 +61,7 @@ export function buildBuildings(
 ): THREE.Group {
   const group = new THREE.Group();
   const tints = new Map(computeOverlay(state, overlayMode).map((c) => [c.key, c.tint]));
+  const accessWarnings = new Set(computeAccessWarnings(state));
   for (const building of Object.values(state.buildings)) {
     const key = `${building.x},${building.y}`;
     const tint = tints.get(key);
@@ -71,6 +99,7 @@ export function buildBuildings(
       });
       meshes.add(plotMarker());
     }
+    if (accessWarnings.has(key)) meshes.add(accessMarker());
     group.add(meshes);
   }
   return group;

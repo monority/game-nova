@@ -50,6 +50,18 @@
 # own set already satisfied. The old line banked more (2441) because the market
 # turned 2 food/tick into money; the treasury is now pure tax + commerce,
 # which is why the push waits longer before the 1500 threshold.
+# Re-measured 2026-11-23 (Step101, HEAD 1799e86) — supersedes the figures
+# above. The inherited age-1 arc had the same missing road cell as the two
+# shorter lines, so this one starved from t=480 to t=780 (CRITICAL, food 0-1)
+# and only recovered when the two road-served farms landed. With the cell in
+# place: HEALTHY at every assess — t=780 (pop 16/16, food 40), t=900 (pop
+# 22/22, food 111), t=1140 (money 811) and t=1141, where Age 3 opens with pop
+# 22/22, money 812 (net +1/tick), 51 buildings (28 operational), food 116
+# (prod 31, eaten 22, spoiled 5, net +4, reserve 8.2/5 funded), water 74,
+# planks 590, pollution 0, workforce 22/25, no-road 0, 0 refused command.
+# The park this line used to build at (2,4) is gone as well: the lumber camp's
+# approach road occupies it and the build was refused silently (Step101).
+# Replayed by `check-scenarios.mjs` as `journey-age3`.
 {"cmd":"init"}
 {"cmd":"tick","n":120}
 {"cmd":"do","command":{"kind":"researchTech","techId":"cropRotation"}}
@@ -70,6 +82,12 @@
 {"cmd":"report"}
 {"cmd":"build","type":"residence","x":23,"y":1,"road":false}
 {"cmd":"build","type":"residence","x":12,"y":2,"road":false}
+# The sixth farm needs its own road cell: a building with no adjacent road is
+# left unstaffed by the allocation law, and the fifth farm's approach does not
+# reach (10,2). Without this cell the colony produces 16 for 16 mouths and
+# starves on the conservation boundary (measured at HEAD 1799e86: verdict
+# CRITICAL, food 0-1; with the cell: HEALTHY, food 40, prod 19 — Step101).
+{"cmd":"do","command":{"kind":"placeRoads","cells":["11,2"]}}
 {"cmd":"build","type":"farm","x":10,"y":2,"road":false}
 {"cmd":"build","type":"lumberCamp","x":3,"y":4,"road":true}
 {"cmd":"build","type":"park","x":4,"y":3,"road":false}
@@ -96,7 +114,9 @@
 {"cmd":"build","type":"well","x":8,"y":5}
 {"cmd":"build","type":"well","x":10,"y":5}
 {"cmd":"build","type":"workshop","x":8,"y":4}
-{"cmd":"build","type":"park","x":2,"y":4}
+# The park that used to be built at (2,4) is refused as "occupied": the lumber
+# camp at (3,4) lays its approach road there. The step is gone rather than left
+# as a silent no-op (Step101).
 {"cmd":"build","type":"residence","x":12,"y":4,"road":false}
 {"cmd":"build","type":"residence","x":14,"y":4,"road":false}
 {"cmd":"build","type":"residence","x":16,"y":4,"road":false}

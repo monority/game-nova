@@ -1,4 +1,5 @@
 import type { GameState } from "@/domain/simulation/state.js";
+import { FOOD_SPOILAGE_RATE_PER_TICK } from "@/content/conservation.js";
 import { foodCapacity } from "@/domain/storage/storage.js";
 import type { ResourceForecast, SurvivalResource } from "../analysis.js";
 import type { Alert } from "./types.js";
@@ -59,6 +60,28 @@ export function foodStorageAlert(state: GameState, summaries: Summaries): Alert 
     };
   }
   return null;
+}
+
+/**
+ * Why the granary shrinks (Step101, owner request 2026-11-24; audit F8): the
+ * panel showed `spoiled/tick` and never said what was doing the spoiling, so
+ * the loss read as a bug rather than as the price of keeping a stock. This line
+ * names the cause in the fiction (damp and rodents) and repeats the rate the
+ * tick applies, which is the only lever the player can currently reason about.
+ *
+ * INFORMATION, never a warning: a colony living at its ceiling is healthy and
+ * warning here would turn the cockpit verdict `critical` (same reason as the
+ * storage line below). Silent while the law is not running — an empty colony
+ * (Step101) or a stock too small to spoil a whole unit this tick.
+ */
+export function foodSpoilageAlert(summaries: Summaries): Alert | null {
+  const spoiled = summaries.food.spoilagePerTick;
+  if (spoiled <= 0) return null;
+  const rate = Math.round(FOOD_SPOILAGE_RATE_PER_TICK * 100);
+  return {
+    severity: "info",
+    message: `Granary: ${spoiled}/tick spoils in storage (damp and rodents · ${rate}% of stock)`,
+  };
 }
 
 /**

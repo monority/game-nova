@@ -36,6 +36,15 @@
 # camp and the two parks pay 3/tick of upkeep). The chain costs money on this
 # short arc; what it buys is planks, which is what housing is built from since
 # D3. The age-3 line is where it pays for itself.
+# Re-measured 2026-11-23 (Step101, HEAD 1799e86) — supersedes the figures
+# above. The sixth farm at (10,2) had no adjacent road since Step068, so the
+# allocation law left it unstaffed and this line produced 16 for 16 mouths:
+# CRITICAL at t=540 and t=660, food 1. The road cell (11,2) is now placed
+# explicitly. Measured with it: HEALTHY at t=540 (pop 16/16, food 43, money
+# 494) and at t=660 (food 40, prod 19, eaten 16, spoiled 2, net +1, reserve
+# 5.1/5 building, water 80, pollution 0, no-road 0, money 614), 0 refused
+# command. `check-scenarios.mjs` replays this file as `journey-balanced`, so
+# the cell cannot go missing silently again.
 {"cmd":"init"}
 {"cmd":"tick","n":120}
 {"cmd":"do","command":{"kind":"researchTech","techId":"cropRotation"}}
@@ -56,6 +65,12 @@
 {"cmd":"report"}
 {"cmd":"build","type":"residence","x":23,"y":1,"road":false}
 {"cmd":"build","type":"residence","x":12,"y":2,"road":false}
+# The sixth farm needs its own road cell: a building with no adjacent road is
+# left unstaffed by the allocation law, and the fifth farm's approach does not
+# reach (10,2). Without this cell the colony produces 16 for 16 mouths and
+# starves on the conservation boundary (measured at HEAD 1799e86: verdict
+# CRITICAL, food 0-1; with the cell: HEALTHY, food 40, prod 19 — Step101).
+{"cmd":"do","command":{"kind":"placeRoads","cells":["11,2"]}}
 {"cmd":"build","type":"farm","x":10,"y":2,"road":false}
 {"cmd":"build","type":"lumberCamp","x":3,"y":4,"road":true}
 {"cmd":"build","type":"park","x":4,"y":3,"road":false}

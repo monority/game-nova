@@ -71,10 +71,10 @@ describe("storage capacity (Step031)", () => {
     pinned.resources.food = 180;
     pinned.resources.water = 80;
     stepTicks(pinned, 1); // colony-center trickle +1, then clamp
-    // Step067: conservation takes 5 of the 181 units before the clamp, so the
-    // granary settles below the cap instead of pinning. Water is unchanged
-    // (no degradation) and still pins at 80.
-    expect(pinned.resources).toMatchObject({ food: 176, water: 80 });
+    // Step101: conservation needs inhabitants, and this colony has none, so
+    // the 181 units are clamped to the cap untouched: the granary pins at 180.
+    // Water is unchanged (no degradation) and pins at 80 the same way.
+    expect(pinned.resources).toMatchObject({ food: 180, water: 80 });
 
     const grown = freshState();
     stepTicks(grown, 50);

@@ -40,11 +40,30 @@ export function foodEquilibriumStock(population: number, production: number): nu
 }
 
 /**
+ * Conservation needs a colony to conserve (Step101, owner decision
+ * 2026-11-24). The empty opening grants 60 food and no inhabitants: the law
+ * used to charge 3%/tick from tick 0, so the player met a drain before meeting
+ * a colonist — on a stock nobody was keeping — and the food they were counting
+ * on for the first residence was already gone. The rate now applies only while
+ * `population > 0`.
+ *
+ * Nothing is deferred: the carried fraction is left where it is while the
+ * colony is empty, so the first arrival does not receive a burst of the loss
+ * it missed. Population drops back to 0 only by removing every residence, and
+ * the same rule reads symmetrically there.
+ */
+export function foodSpoils(state: GameState): boolean {
+  return state.population > 0;
+}
+
+/**
  * Tick phase 5a (Step067): runs AFTER production and BEFORE consumption, so
  * colonists eat what survived conservation instead of what was harvested
  * (same tick ordering as the Step056 recommendation). Returns the units lost.
+ * An empty colony loses nothing (Step101, `foodSpoils`).
  */
 export function applyFoodSpoilage(state: GameState): number {
+  if (!foodSpoils(state)) return 0;
   const { spoiled, carry } = spoilFood(state.resources.food, state.foodSpoilCarry);
   state.resources.food = Math.max(0, state.resources.food - spoiled);
   state.foodSpoilCarry = carry;
@@ -64,6 +83,9 @@ export function applyFoodSpoilage(state: GameState): number {
  * less than the law says, so it cannot empty a stock the law keeps alive.
  */
 export function foodTicksRemaining(state: GameState): number | null {
+  // An empty colony has no appetite to run out of (Step101): the stock can
+  // only fall through conservation, which `foodSpoils` switches off here.
+  if (!foodSpoils(state)) return null;
   // Same basis as the projection: the ticks being walked are the ones ahead.
   const production = foodProductionForTick(state, state.tick + 1);
   if (foodEquilibriumStock(state.population, production) > 0) return null;
@@ -113,7 +135,11 @@ export function projectFoodTick(state: GameState): FoodTickProjection {
   // a winter tick at every boundary (Step070).
   const production = foodProductionForTick(state, state.tick + 1);
   const harvest = state.resources.food + production;
-  const loss = spoilFood(harvest, state.foodSpoilCarry);
+  // Mirror of the phase: no keeper, no loss (Step101). The carried fraction
+  // is not consumed either, so the projection matches the tick exactly.
+  const loss = foodSpoils(state)
+    ? spoilFood(harvest, state.foodSpoilCarry)
+    : { spoiled: 0, carry: state.foodSpoilCarry };
   const afterSpoilage = harvest - loss.spoiled;
   const eaten = Math.min(afterSpoilage, state.population * FOOD_PER_COLONIST_PER_TICK);
   const afterEating = afterSpoilage - eaten;

@@ -62,9 +62,12 @@ jobs:
       - name: Unit tests
         run: pnpm test
 
-      # Six journeys through the cockpit (idle hold, labour ceiling, farm repair,
-      # famine, save resume, determinism) — 4.1 s measured, so the gate that
-      # catches "the game stopped being a game" is cheap enough to run every push.
+      # Nine journeys through the cockpit: six written in the checker (idle hold,
+      # labour ceiling, farm repair, famine, save resume, determinism) and the
+      # three shipped `.jsonl` lines replayed as `journey-*` (Step101 — the
+      # shipped ones starved for weeks while their headers promised HEALTHY).
+      # 7.5 s measured, so the gate that catches "the game stopped being a game"
+      # is cheap enough to run every push.
       - name: Scenario playtests
         run: pnpm test:scenarios
 

@@ -49,8 +49,10 @@ export function createStatsPanel(callbacks: {
     // Step067: conservation and storage-cap losses are permanent rows (0
     // included): they explain why a positive balance does not raise the
     // stock, and a line that appears only sometimes reads as noise.
-    foodSpoilage: liveStatRow("  spoiled/tick"),
-    foodLost: liveStatRow("  lost at cap/tick"),
+    // Step101 (owner request): the row names WHAT takes the food — a bare
+    // "spoiled/tick" was arithmetic without a cause (audit F8).
+    foodSpoilage: liveStatRow("  spoiled by damp/tick"),
+    foodLost: liveStatRow("  lost to full granary/tick"),
     // Step069: the reserve the production actually holds, in the doctrine's
     // own unit (ticks of consumption) with its state — the one line that says
     // whether the colony is funded, still building, thin or in deficit.

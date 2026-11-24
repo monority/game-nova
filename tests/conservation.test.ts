@@ -9,7 +9,11 @@ import {
   serialize,
 } from "@/application/persistence/save.js";
 import { FOOD_SPOILAGE_RATE_PER_TICK } from "@/content/conservation.js";
-import { spoilFood } from "@/domain/storage/spoilage.js";
+import {
+  foodTicksRemaining,
+  projectFoodTick,
+  spoilFood,
+} from "@/domain/storage/spoilage.js";
 import { stripToAnchor } from "./helpers.js";
 
 /**
@@ -65,18 +69,46 @@ describe("conservation law (Step067)", () => {
     // The pre-production variant (3% of 33 = 0.99) would leave the stock at 34.
     // (spoil-before-consume needs an eater to be observable: pinned by the
     // real-tick agreement in `cockpit-forecast` and `food-reserve`.)
+    // One colonist (Step101: conservation needs a keeper) eats the trickle, so
+    // the loss is the only thing that moves the stock down.
     const state = anchoredState();
+    state.population = 1;
     state.resources.food = 33;
     const flows = emptyTickFlows();
     stepSimulation(state, flows);
     expect(flows.foodSpoiled).toBe(1);
-    expect(state.resources.food).toBe(33);
+    expect(state.resources.food).toBe(32); // 34 − 1 spoiled − 1 eaten
 
-    // the law spends food only: a colony with no wells keeps its water
+    // the law spends food only: with nobody drinking, a colony with no wells
+    // keeps its water for 50 ticks
+    state.population = 0;
     state.resources.water = 40;
     stepTicks(state, 50);
     expect(state.resources.water).toBe(40);
-    expect(state.resources.food).toBeLessThan(50); // 50 ticks of trickle, spent by the law
+  });
+
+  it("leaves an empty colony's granary alone (Step101)", () => {
+    // The empty opening itself: 60 food, no inhabitants. Nobody is keeping the
+    // granary, so nothing is lost until the first colonist moves in — the
+    // player used to meet a drain before meeting a colonist.
+    const state = createInitialState(CONFIG, { opening: "empty" });
+    expect(state.population).toBe(0);
+    expect(state.foodSpoilCarry).toBe(0);
+    const flows = emptyTickFlows();
+    stepSimulation(state, flows);
+    expect(flows.foodSpoiled).toBe(0);
+    expect(state.foodSpoilCarry).toBe(0); // the fraction is not deferred either
+
+    // The projection agrees with the phase it predicts (no drift), and no
+    // countdown is promised to a colony with no appetite.
+    const projection = projectFoodTick(state);
+    expect(projection.spoiled).toBe(0);
+    expect(foodTicksRemaining(state)).toBeNull();
+
+    // The first colonist turns the law back on.
+    state.population = 1;
+    stepSimulation(state, flows);
+    expect(flows.foodSpoiled).toBeGreaterThan(0);
   });
 
   it("keeps the food ledger closed every tick", () => {

@@ -38,6 +38,10 @@ function drainingColony(): GameState {
   const farmId = Object.keys(state.buildings).find((k) => state.buildings[k]?.type === "farm");
   if (!farmId) throw new Error("farm missing");
   mustOk(applyCommand(state, { kind: "setBuildingActive", id: farmId, active: false }));
+  // Step101: no spoilage while the colony was empty, so the carried fraction
+  // left over from the admission ticks is not this fixture's subject — clear
+  // it so the one step is exactly "one trickle, two eaters".
+  state.foodSpoilCarry = 0;
   stepTicks(state, 1); // stock 9, balance −1
   return state;
 }
@@ -100,6 +104,7 @@ const RULE_OF: ReadonlyArray<readonly [RegExp, string]> = [
   [/^Water: /, "water served"],
   [/^Water pressure: /, "water pressure"],
   [/^Food storage full/, "food storage"],
+  [/^Granary: /, "food spoilage"],
   [/^Food reserve: /, "food reserve"],
   [/^Wood: /, "wood"],
   [/^Tools: /, "tool bill"],
@@ -125,8 +130,9 @@ describe("resource summaries", () => {
       stock: 9,
       // Step067: the countdown walks the conservation law forward (with the
       // fraction carried from the previous ticks) instead of a linear
-      // stock / (−net) division, so the granary empties two ticks sooner.
-      ticksRemaining: 7,
+      // stock / (−net) division, so the granary empties sooner than 9 / 1.
+      // Step101: the fixture clears the carry, so the walk starts from 0.
+      ticksRemaining: 8,
     });
   });
 
@@ -252,6 +258,7 @@ describe("alerts (states, not instructions)", () => {
       "water served",
       "water pressure",
       "food storage",
+      "food spoilage",
       "wood",
       "tool bill",
       "money",

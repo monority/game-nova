@@ -33,6 +33,15 @@
 # water 80, pollution 0. One age-2 milestone is still pending here — food60 at
 # 40/60 — because six farms feed sixteen mouths with a 5-tick reserve and no
 # more; the age-3 line answers it with two more farms, not this one.
+# Re-measured 2026-11-23 (Step101, HEAD 1799e86) — supersedes the figures
+# above. The sixth farm at (10,2) had no adjacent road since Step068, so this
+# line produced 16 for 16 mouths and starved: CRITICAL at t=780, food 0, and
+# three refused commands that followed from it. The road cell (11,2) is now
+# placed explicitly. Measured with it: HEALTHY at t=780 in Age 2, pop 16/16,
+# money 574 (net +2/tick), food 40 (prod 19, eaten 16, reserve 5.1/5 ticks),
+# water 80, 37 buildings (20 operational), planks 598, pollution 0, no-road 0,
+# 0 refused command; the food60 milestone stays pending at 40/60. Replayed by
+# `check-scenarios.mjs` as `journey-age2`.
 {"cmd":"init"}
 {"cmd":"tick","n":120}
 {"cmd":"do","command":{"kind":"researchTech","techId":"cropRotation"}}
@@ -53,6 +62,12 @@
 {"cmd":"report"}
 {"cmd":"build","type":"residence","x":23,"y":1,"road":false}
 {"cmd":"build","type":"residence","x":12,"y":2,"road":false}
+# The sixth farm needs its own road cell: a building with no adjacent road is
+# left unstaffed by the allocation law, and the fifth farm's approach does not
+# reach (10,2). Without this cell the colony produces 16 for 16 mouths and
+# starves on the conservation boundary (measured at HEAD 1799e86: verdict
+# CRITICAL, food 0-1; with the cell: HEALTHY, food 40, prod 19 — Step101).
+{"cmd":"do","command":{"kind":"placeRoads","cells":["11,2"]}}
 {"cmd":"build","type":"farm","x":10,"y":2,"road":false}
 {"cmd":"build","type":"lumberCamp","x":3,"y":4,"road":true}
 {"cmd":"build","type":"park","x":4,"y":3,"road":false}

@@ -14,6 +14,9 @@ import {
 import { housingCapacity } from "@/domain/population/population.js";
 import { waterBalancePerTick } from "@/domain/water/water.js";
 import { buildLogisticsMap, logisticsEfficiencyPercent } from "@/domain/logistics/logistics.js";
+import { allRoadCells } from "@/domain/road/road.js";
+import { isEligibleWorkplace } from "@/domain/jobs/jobs.js";
+import { BUILDING_DEFINITIONS } from "@/content/buildings.js";
 
 /**
  * Overlay state mapping (presentation logic, no Three.js here — pure and
@@ -60,6 +63,30 @@ function tintOf(building: Building): string {
  * - population: residences show the housing growth gate
  *   (ok room to grow · warn housing full · off mothballed)
  */
+/**
+ * Workplaces the roads do not reach (Step101, owner request 2026-11-24). The
+ * alert stream already names the count, but the player had to read a sentence
+ * and then find the building: these cells get a marker over the roof, so the
+ * defect is visible where it is. This is the case that starved the shipped
+ * scenarios for weeks — a farm that looks built and produces nothing.
+ *
+ * The rule is the assignment's own (`isEligibleWorkplace`), not a copy: an
+ * active workplace with a job and no adjacent road. Sites under construction
+ * and mothballed buildings are excluded — they are not producing for another
+ * reason, and the cockpit already states which.
+ */
+export function computeAccessWarnings(state: GameState): string[] {
+  const roadCells = allRoadCells(state.roads);
+  return Object.values(state.buildings)
+    .filter(
+      (building) =>
+        BUILDING_DEFINITIONS[building.type].jobCapacity > 0 &&
+        isActive(building) &&
+        !isEligibleWorkplace(building, roadCells),
+    )
+    .map((building) => cellKey(building.x, building.y));
+}
+
 export function computeOverlay(state: GameState, mode: OverlayMode): OverlayCell[] {
   if (mode === "none") return [];
 

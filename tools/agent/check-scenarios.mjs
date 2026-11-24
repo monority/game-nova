@@ -11,8 +11,13 @@
 // `tests/`, while what is checked here is the loop a player actually feels —
 // an idle colony holds, labour is the first ceiling, a famine is survivable or
 // not, and a save resumes exactly.
+//
+// The six scenarios below are written here. The three `journey-*` ones are
+// shipped files in `tools/agent/scenarios/`, replayed so that a journey a human
+// plays cannot rot un-gated: `balanced` and `age2` starved for weeks because
+// their sixth farm had no road while the header promised HEALTHY (Step101).
 import { spawnSync } from "node:child_process";
-import { rmSync, writeFileSync } from "node:fs";
+import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -202,21 +207,94 @@ scenario("determinism", [
   check(JSON.stringify(first) === JSON.stringify(second), "two identical scripts produce identical states", notes);
 });
 
+// --- Shipped journeys ------------------------------------------------------
+
+/** The `.jsonl` files a human plays, asserted by the promise they make. */
+const journeys = [
+  { name: "journey-balanced", file: "balanced.jsonl", age: 1 },
+  { name: "journey-age2", file: "age2.jsonl", age: 2 },
+  { name: "journey-age3", file: "age3.jsonl", age: 3 },
+];
+
+/** Read a journey: `#` comments and blank lines are not commands. */
+function readJourney(file) {
+  const path = join("tools/agent/scenarios", file);
+  return readFileSync(path, "utf8")
+    .split("\n")
+    .map((line) => line.trim())
+    .filter((line) => line !== "" && !line.startsWith("#"))
+    .map((line) => JSON.parse(line));
+}
+
+/**
+ * What a journey promises, whatever its numbers: it stays healthy (no CRITICAL
+ * reading on the way), it fills its housing, it never starves or runs dry, it
+ * ends in the age its name says, and every command it issues is accepted. The
+ * exact stocks and treasuries stay in the file's header — a retune moves them,
+ * and a guard that breaks on every retune is a guard that gets switched off.
+ */
+function verifyJourney(replies, notes, age) {
+  const assessed = replies.filter((reply) => reply.data?.verdict);
+  const last = assessed.at(-1);
+  if (!check(Boolean(last), "the journey ends with an assessment", notes)) return;
+  const state = last.data;
+  const critical = assessed.filter((reading) => reading.data.verdict === "critical");
+  check(
+    critical.length === 0,
+    `no CRITICAL reading on the way (${critical.map((reading) => `t=${reading.data.tick}`).join(", ")})`,
+    notes,
+  );
+  check(state.verdict === "healthy", `the journey ends HEALTHY, measured ${state.verdict} at t=${state.tick}`, notes);
+  check(num(state, "food", "stock") > 0, `the colony still has food (${num(state, "food", "stock")})`, notes);
+  check(num(state, "water", "stock") > 0, `the colony still has water (${num(state, "water", "stock")})`, notes);
+  check(
+    state.population.value === state.population.housing,
+    `the colony fills its housing (${state.population.value}/${state.population.housing})`,
+    notes,
+  );
+  check(
+    num(state, "workforce", "unconnected") === 0,
+    `no building waits for a road (${num(state, "workforce", "unconnected")} unconnected)`,
+    notes,
+  );
+  check(state.age === age, `the journey reaches age ${age} (measured ${state.age})`, notes);
+  const refused = replies.map((reply, index) => ({ reply, index })).filter(({ reply }) => reply.ok === false);
+  check(
+    refused.length === 0,
+    `every command was accepted (${refused.map(({ reply, index }) => `step ${index}: ${reply.data?.reason ?? reply.error}`).join("; ")})`,
+    notes,
+  );
+  check(numericFaults(state).length === 0, `no non-finite counter (${numericFaults(state).join(", ")})`, notes);
+  notes.facts.push(
+    `t=${state.tick} · age${state.age} · pop ${state.population.value}/${state.population.housing} · food ${num(state, "food", "stock")} · money ${num(state, "money", "value")} · ${replies.length} steps`,
+  );
+}
+
 // --- Driver ----------------------------------------------------------------
 
 const chosen = scenarios.filter((s) => !only || s.name === only);
-if (chosen.length === 0) {
+const chosenJourneys = journeys.filter((j) => !only || j.name === only);
+if (chosen.length + chosenJourneys.length === 0) {
   console.error(`unknown scenario: ${only}`);
   process.exit(2);
 }
 
+const runs = [
+  ...chosen.map(({ name, steps, verify }) => ({ name, steps: () => steps, verify })),
+  ...chosenJourneys.map(({ name, file, age }) => ({
+    name,
+    steps: () => readJourney(file),
+    verify: (replies, notes) => verifyJourney(replies, notes, age),
+  })),
+];
+
 let failed = 0;
 const started = Date.now();
-for (const { name, steps, verify } of chosen) {
+for (const { name, steps, verify } of runs) {
   const notes = { failures: [], facts: [], faults: [] };
   let replies;
   try {
-    replies = play(steps, name);
+    replies = play(steps(), name);
   } catch (error) {
     failed++;
     console.log(`FAIL ${name} — ${String(error.message).split("\n")[0]}`);
@@ -231,5 +309,5 @@ for (const { name, steps, verify } of chosen) {
   for (const fact of notes.facts) console.log(`     · ${fact}`);
   for (const failure of notes.failures) console.log(`     ✗ ${failure}`);
 }
-console.log(`\n${chosen.length - failed}/${chosen.length} scenarios · ${((Date.now() - started) / 1000).toFixed(1)} s`);
+console.log(`\n${runs.length - failed}/${runs.length} scenarios · ${((Date.now() - started) / 1000).toFixed(1)} s`);
 process.exit(failed > 0 ? 1 : 0);

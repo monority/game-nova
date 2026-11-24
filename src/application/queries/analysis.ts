@@ -15,6 +15,7 @@ import { eventAlerts } from "./alerts/events.js";
 import {
   foodCountdownAlert,
   foodReserveAlert,
+  foodSpoilageAlert,
   foodStorageAlert,
 } from "./alerts/food.js";
 import { moneyAlert } from "./alerts/money.js";
@@ -203,6 +204,7 @@ export function getAlerts(
     waterServedAlert(state),
     waterPressureAlert(state),
     foodStorageAlert(state, summaries),
+    foodSpoilageAlert(summaries),
     foodReserveAlert(summaries),
     ...woodAlerts(state),
     toolBillAlert(state),

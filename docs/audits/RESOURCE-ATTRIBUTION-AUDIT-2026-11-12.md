@@ -1,82 +1,81 @@
-# NOVA — Resource Attribution & Surplus Audit (v2, deep)
+# Resource attribution, the food economy, and what to do about the surplus
 
-**Date:** 2026-11-12 · **Scope:** how resources reach colonists, how a surplus is disposed of, and what
-the city-builder genre and the economy-design literature say about both · **Status:** audit only — no
-design decision taken, no gameplay code changed. The one code change made since v1 is a severity/copy
-fix (`Step066`), documented here as evidence, not as a design decision.
+**Audit — v3, 2026-11-23.** Document only: no code, no constant, no save change, no game-design
+decision. Decisions belong to the owner (`DECISION-PROTOCOL.md`); this file ranks options and
+states what would falsify each.
 
-Repository state: `main` @ `c4ed77d`, `SAVE_VERSION` 18, 194 unit tests / 16 E2E specs green, `pnpm`
-verify documented. Owner constraints, unchanged:
+Baseline: `main`, HEAD `1799e86`, `SAVE_VERSION` 19 (migrations floor 13), 233 unit tests.
+Previous versions: v1 (2026-11-12) measured the economy before conservation existed; v2 (same
+day) added the literature and case studies. **v3 exists because the code moved underneath v2**:
+Step067 shipped proportional food spoilage, Step068 replaced the exact-balance doctrine with a
+reserve expressed in ticks, Step069 made the cockpit project the next tick, Step070 raised the
+granary to three day-0 stocks and added lean-season farm resting. v2's central
+recommendation — "use spoilage as the sink, around 3 %/tick" — is therefore no longer a proposal;
+it is the current law, and v3 audits what that law did and did not fix. v1's measurements are kept
+where they still explain a decision, and every stale number is marked as such rather than quietly
+deleted.
 
-1. Resource attribution should feel like **Kingdoms Reborn** — not necessarily identical.
-2. **No market that distributes to citizens.** (The market itself was removed in Step065.)
-3. Audit first, plan after the owner's decisions.
+Evidence grades used throughout:
 
-> **Reading this v2.** v1 answered "is there a problem and how big is it". v2 answers "what is the
-> problem *made of*, what does the genre actually do about it, what would each fix cost in this
-> codebase, and what would prove the fix wrong". v1's measurements are preserved (§1, §7); every
-> new claim carries an evidence tag:
->
-> | Tag | Meaning |
-> |---|---|
-> | **M** | measured on the shipped cockpit, reproducible with Appendix A |
-> | **C** | derived from the code or from the constants (arithmetic, not a playtest) |
-> | **S** | reported by a source in §17 (wiki, patch notes, design essay) |
-> | **J** | judgement — the reasoning is given, the conclusion is mine |
+| Tag | Meaning |
+|---|---|
+| **M** | measured here: a run or a test, with the command and the date |
+| **C** | derived from the code: read and computed, not observed |
+| **S** | reported by a source in §17 (wiki, patch notes, design essay), or by a project document that measured it |
+| **J** | judgement: no measurement behind it, stated as such |
 
 ---
 
 ## 1. Executive summary
 
-1. **Food's only sink is capped, and every unit above it is deleted.** `consumeFood` takes
-   `min(stock, population)`; `clampStorage` truncates to `foodCapacity` (120 base + 60 per warehouse);
-   nothing else destroys food. On the three shipped lines, 36.8 % to 82.8 % of ticks sit at the cap and
-   1 984 / 1 996 units are destroyed over the long journeys (**M**, §7 F1).
-2. **The cap is an absolute number derived from day-0 stock, so the buffer shrinks as the city grows.**
-   120 food is 12 ticks of consumption at pop 10, 7.5 at pop 16, 5 at pop 24 (**C**). The cap was
-   written for a 10-colonist opening (Step031) and was never re-expressed in ticks. The player's real
-   buffer is silently halved by growing.
-3. **The first farm technology makes the hole worse.** `cropRotation` adds +1 food per farm per tick;
-   on the D2 opening's 5 farms that is +5/tick against a 10/tick appetite — the colony goes from +1 to
-   +6 net and fills the remaining 60 units of capacity in 10 ticks (**C**). Research is a pure faucet
-   multiplier with no matching drain: the reward for progressing is *more waste*, which inverts the
-   reward loop the genre relies on (**S** Lostgarden: a pool with no drain reduces the pull of every
-   node before it).
-4. **The bountiful-harvest event is structurally wasted.** It pays 40 food once, at phase 11; the clamp
-   runs at phase 6 of the next tick, so a granary at 100/120 keeps 20 of the 40 and deletes the rest as
-   soon as production keeps the stock above the cap (**C**). The one event whose fiction is "extra food"
-   is the one the simulation is worst at absorbing.
-5. **The journeys were re-anchored around the hole.** `age2` and `age3` now end on *exact* food/water
-   balances so the granary never pins (Step065) — which means **no shipped scenario can detect a
-   regression in surplus handling any more** (**M**, F3/F17). This is the most expensive consequence in
-   the whole audit: the test fleet lost its surplus witness. v2 proposes adding one (`surplus.jsonl`).
-6. **There is no attribution layer at all.** Consumption is `population × 1/tick` from one scalar, in the
-   same tick, with no distance, no carrying, no household, no request/delivery distinction (**C**). A
-   residence 30 tiles from the nearest well is fed exactly as cheaply as one next door, while a remote
-   *quarry* already pays a distance tax (Step050). The asymmetry is an implementation residue, not a
-   doctrine: `05-SIMULATION` §10 asks for flows driven by demand, capacity, topology and distance.
-7. **The genre has two families of answer, and NOVA picked neither.** *Global-pool* games (Anno 1800)
-   delete the spatial game; *visible-logistics* games (The Settlers, Banished, Kingdoms Reborn, Manor
-   Lords, Songs of Syx, Timberborn) make distance and hauling the game. NOVA's prose describes the second
-   family and its code implements the first (**S** §5, **C** §6).
-8. **Surplus disposal is a separate axis with at least seven genre answers**: nothing (Banished), decay
-   (RimWorld, Songs of Syx, Manor Lords, Timberborn-adjacent), variety (Manor Lords, Ostriv, Against the
-   Storm), processing (SoS rations, ATS complex food), export (Caesar III warehouses are export-only),
-   growth (Anno needs → more residents), and district rebalancing (Timberborn crossings). NOVA has
-   "nothing" plus a clamp (**S** §6).
-9. **Spoilage is the cheapest *coherent* sink here, but it is not free: it invalidates the
-   exact-balance doctrine.** A stateless decay term needs no save migration, no new resource and no new
-   building (**C**), but at any decay rate a colony producing exactly what it eats slowly empties its
-   granary. Steady state requires `production = consumption + decay × buffer`; at 2 %/tick and a 12-tick
-   buffer that is **+24 % gross production** over appetite (**C**, §11). And because farms yield in 3/tick
-   lumps, 2 %/tick is too weak to stop the pin at pop 16: the workable rate there is ~3 %/tick, not 2 %
-   (**C**, §11). Every calibrated journey must be re-anchored — v1 under-costed S2 on this point, and its
-   "small" estimate assumed the cap could stay where it is.
-10. **Recommendation, refined:** do not build the household larder (D2) yet. Build the *measurement*
-    (Phase 1), then spoilage (S2) as the sink, and only then a distance-priced fetch (D1) and a larder
-    (D2) if the player-facing need survives contact with the measurements. D2 alone scores **below the
-    status quo** in §12 because its value is only realised once a need model (S1) exists to make a
-    household buffer interesting; D1 is the cheapest step that makes distance bite.
+1. **The hole this audit was opened for is closed, and closed properly.** Food now decays at
+   **3 %/tick** of the stored stock, after the harvest and before the meal (phase 5a), with the
+   fractional part carried in a persisted field (save v19). The colony's steady state is
+   `S* = (P(1−r) − C)/r`, the governor plans farms against a **5-tick reserve**, and the cockpit
+   shows the exact next-tick projection instead of a linear guess (**C**, §2.3).
+2. **Spoilage turned the surplus into a price, and the price is paid in farms.** Holding `T`
+   ticks of consumption costs `P/C = (1 + rT)/(1 − r)` of gross production: **+18.6 %** at
+   `T = 5, r = 3 %`, +34 % at `T = 10` (**C**, §11). Measured on the repaired age-1 line: 6
+   farms, 19 food produced for 16 eaten, a 5.1-tick reserve, 2 spoiled per tick, and a verdict of
+   `HEALTHY` (**M**). Overproduction is no longer wasted for free; it is insurance the player
+   pays for. That is the decision the design asked for, and it now exists.
+3. **Nothing else about the chain changed.** Consumption is still `min(stock, population)` taken
+   from **one scalar**, in the same tick, everywhere on the map. There is no household, no
+   district, no carrier, and **no distance term on consumption**: a residence thirty tiles from
+   the nearest well is fed exactly as cheaply as one next door, while a remote *quarry* already
+   pays a distance tax. Farms and wells are explicitly exempt from that tax (**C**, §2.5, §7 F2).
+4. **Water did not get the same treatment.** It has no decay and no loss other than an uncapped
+   consumption; its only limit is the cap (80 base + 40 per warehouse). Overbuilding wells is
+   therefore still free in resource terms — the cost is labour and money, not stock. Food now
+   punishes overproduction; water still rewards it (**C**, §7 F3).
+5. **The cap is the one constant still not expressed in ticks.** 180 food is 18 ticks at pop 10,
+   **11.25** at pop 16 and **7.5** at pop 24 (**C**). The doctrine targets 5 ticks, and a single
+   farm moves the steady stock by `yield×(1−r)/r` — **65 units** at yield 2, **97** at yield 3 —
+   so the headroom above the target is one farm-step, and "build storage" becomes the answer to a
+   granularity artefact rather than to growth (§7 F4/F5).
+6. **The witness fleet is rot.** At HEAD the two shipped journeys (`balanced`, age2) end in
+   **starvation** while their own headers assert `HEALTHY`: pop 16/16, food 1 and 0, 16 produced
+   for 16 eaten, one workplace without road access. Inserting a single road cell at (11,2) before
+   the sixth farm restores the documented end state *exactly* (food 40, production 19, reserve
+   5.1, `HEALTHY`, 614 $). The self-play governor guards still pass, so **nothing in CI watches
+   these files** (**M**, §7 F7 — repaired in Step101 the same day). This is the single most actionable finding in the audit, and it
+   is a repair, not a design decision.
+7. **The bountiful-harvest event is still the worst-served fiction.** It pays 40 food at phase 11;
+   the clamp runs at phase 6 of the next tick, so a granary at 110/180 keeps the 40 only until the
+   next harvest pushes it over — Step056 measured **31 of 40 lost** in the pre-spoilage pipeline,
+   and decay now taxes what survives (**S**, §7 F6).
+8. **What is left to decide is an attribution layer, not another sink.** The sink exists; the
+   question the owner actually asked ("who receives what, from where, at what cost") is still
+   unanswered: §8 lays out six attribution alternatives, §9 the remaining sink options, §12 scores
+   them, §13 sequences them, §15 asks eight questions.
+9. **Ranked by cost, the remaining answers are:** cap in ticks and preservation-as-a-player-lever
+   (no new state, tiny laws) → water's missing sink (one law, no save field) → distance-priced
+   consumption (labour model, no save field) → household larder (save v20) → variety/rations
+   (content, invalidates the current journeys).
+10. **Recommendation:** repair the witness first (one road cell), then ship **cap in ticks** and
+    **preservation** as measurable, reversible laws; treat **distance on consumption** as the real
+    attribution layer the design contract asks for; hold the household larder until that
+    measurement exists. Do not open variety or rations before the journeys are trustworthy again.
 
 ---
 
@@ -84,55 +83,91 @@ verify documented. Owner constraints, unchanged:
 
 ### 2.1 The tick, as implemented
 
-```
-1 advanceConstruction
-2 produceFood  = staffed farms × (2 + farmFood tech) + 1 (Colony Center)
-  produceWater = staffed wells × (2 − drought)
-3 produceWood / produceStone   (finite deposits, logistics tax on extraction)
-4 producePlanks                (2 wood → 1 plank)
-5 consumeFood  = min(food, population)   consumeWater = min(water, population)
-6 clampStorage                (food > cap → cap; water > cap → cap; surplus destroyed)
-7 updatePopulation            (starvation −1/tick; admission +1/tick while housing/air/water allow)
-8 updateEnvironment
-9 assignJobs                  (next tick's staffing)
-10 collectRevenue / payMaintenance
-11 resolveEvents              (harvest windfall lands here, i.e. AFTER the clamp)
-```
+Phase order is the determinism contract (`ADR-002`), and it decides what a loss means:
 
-Everything about food is aggregate: one number in, one number out. The step that would express
-*attribution* — who got what, from where, at what cost — does not exist; step 5 subtracts from a
-colony-wide scalar and step 6 deletes the rest (**C**).
+| # | Phase | What matters for this audit |
+|---|---|---|
+| 1 | `advanceConstruction` | buildings finish, then can staff |
+| 2 | `produceFood` / `produceWater` | staffed farms × (2 + tech) + Center trickle; wells × (2 nominal, −1 in drought) |
+| 3 | `produceWood` / `produceStone` | extraction pays the Step050 distance tax |
+| 4 | `producePlanks` | 2 wood → 1 plank |
+| **5a** | **`applyFoodSpoilage`** | **stock × 3 % + carry; whole units removed, fraction persisted** |
+| 5b | `consumeFood` / `consumeWater` | `min(stock, population)` — one scalar, no location |
+| 6 | `clampStorage` | the true surplus above capacity is destroyed, returned and now displayed |
+| 7 | `updatePopulation` + hydric gauge + departures | starvation −1/tick unfed; water crisis can expel colonists |
+| 8 | `updateEnvironment` | pollution flows, park regrowth |
+| 9 | `assignJobs` | next tick's staffing (road access required) |
+| 10 | money | revenue → maintenance → water emergency → crowding |
+| 11 | `resolveEvents` | windfalls land **after** the clamp they will meet next tick |
+
+Two consequences follow directly. First, **spoilage runs before the meal**, so colonists eat what
+survived the granary, not what was just harvested — the exact ordering Step056 recommended, and
+the one that makes the loss visible to the player as `spoiled/tick`. Second, **the clamp is now a
+backstop, not the main sink**: with 3 % decay, a granary only pins if production overshoots the
+fixed point by more than the cap allows, which happens mainly through the farm quantum (§11).
 
 ### 2.2 The constants, and what they imply
 
-| Quantity | Value | Consequence |
+| Constant | Value | Source | Implication |
+|---|---|---|---|
+| `BASE_FOOD_CAPACITY` | **180** (3 × `D2_FOOD`) | `storage.ts` (Step070) | 18 / 11.25 / 7.5 ticks at pop 10 / 16 / 24 |
+| `FOOD_PER_WAREHOUSE` | 60 | `storage.ts` | one warehouse = +3.75 ticks at pop 16 |
+| `BASE_WATER_CAPACITY` / per warehouse | 80 / 40 | `storage.ts` | 8 / 5 / 3.33 ticks at pop 10 / 16 / 24 |
+| `FOOD_SPOILAGE_RATE_PER_TICK` | **0.03** | `content/conservation.ts` | +18.6 % gross production for a 5-tick reserve |
+| `FOOD_RESERVE_TICKS` | 5 | `storage/reserve.ts` (Step068) | the doctrine's target |
+| `FOOD_TRIAGE_TICKS` | 2 | `storage/reserve.ts` | below it, workers are pulled to the farms |
+| `FOOD_PER_FARM_PER_TICK` | 2 | `production.ts` | +1 `cropRotation`, +1 `irrigation` |
+| `FOOD_PER_COLONIST_PER_TICK` | 1 | `production.ts` | appetite scales linearly with pop |
+| `FOOD_PER_COLONY_CENTER_PER_TICK` | 1 | `production.ts` | famine recovery trickle |
+| `WATER_PER_WELL_PER_TICK` | 2 nominal, −1 drought | `production.ts`, `events.ts` | `wellShafts` (+1) is shipped off (D1) |
+| Lean-season resting | up to 50 % of spare farms, scaled by fullness | `content/seasons.ts` | a second, seasonal flow variation |
+| `HARVEST_WINDFALL_FOOD` | 40, one-off, phase 11 | `events.ts` | lands after the clamp |
+| Logistics | 12 hops free, 4 %/hop, floor 60 %, farms/wells exempt | `logistics.ts` | prices **extraction only** |
+| Water crisis | pressure 0–100, +4 at blackout, −1 recovery, grave ≥ 75, departures every 10 ticks | `water.ts` | water has consequences but no sink |
+
+### 2.3 The doctrine the constants serve
+
+```
+S_next = (S + P)(1 − r) − C
+S*     = (P(1 − r) − C) / r
+P(R)   = (C + r·R) / (1 − r)          production needed to hold reserve R
+R      = C · T                         T ticks of autonomy
+```
+
+`planFoodReserve` enumerates the farm counts the colony can actually staff and picks the smallest
+equilibrium that reaches the target **without overflowing the granary**; if none reaches it, it
+takes the largest achievable reserve and reports `capacityShort` (Step068). Granularity is
+reported, not hidden: a farm moves the equilibrium by 65–97 units at 3 %.
+
+The doctrine is the most important conceptual change of the whole arc: the economy is no longer
+asked "is production equal to appetite?" but **"how many ticks of hunger can this city survive?"**
+That is proposition P4 of v1, now implemented.
+
+### 2.4 What the player is shown
+
+- Food forecast: production, need, `spoiled/tick`, balance, **`netPerTick`**, countdown under the
+  real law (`null` when the fixed point is positive — Step067/069).
+- Reserve block: target, achievable reserve, autonomy, and a status (`deficit`, `thin`,
+  `building`, `funded`, `storage-limited`).
+- Stats: `spoiled/tick` and `lost at cap/tick` as session measures, never persisted.
+- Storage alert: `info`, "the cap is the reason", no longer a warning about a fault (Step066).
+- Cockpit forecast: literally the tick's own projection (`projectFoodTick`), pinned by
+  `tests/cockpit-forecast.test.ts`.
+
+So the *sink* is legible. What is not legible — because it does not exist — is the *attribution*.
+
+### 2.5 What is still not modelled
+
+| Absent | Consequence | Evidence |
 |---|---|---|
-| Food per staffed farm | 2/tick (+1 per `farmFood` tech) | one farm feeds 2 colonists (3 with one tech, 4 with two) |
-| Colony Center trickle | 1/tick, always on | re-seeds a wiped colony; also a permanent +1 faucet |
-| Food per colonist | 1/tick | appetite is linear in population |
-| Base food cap | 120 (2 × D2 stock) | 12 ticks at pop 10, 5 at pop 24 |
-| Food per warehouse | 60 | +2.5 ticks at pop 24; costs 2 planks, no labour |
-| Base water cap / per warehouse | 80 / 40 | 8 ticks at pop 10, 3.3 at pop 24 |
-| D2 opening | pop 10, 60 food, 40 water, 5 farms, 5 wells, 2 workshops | production 11/tick vs appetite 10 → surplus-positive by construction |
-| Warehouses | passive capacity, `jobCapacity: 0` | buying capacity is not a decision the design rules recognise (§8) |
-
-The D2 opening is **surplus-positive at t=0**: 5 farms (10) + the Center (1) = 11 against 10 colonists.
-With 60 free units of capacity, the granary pins after ~60 ticks; the measured first pin is t=70, after
-construction and staffing settle (**M**). In other words the shipped opening is *designed* to hit the
-clamp within a minute of play — the defect is not an edge case reached by overbuilding.
-
-### 2.3 What the player is shown
-
-`getResourceSummaries` reports stock, production, consumption, net and `ticksRemaining` (stock → 0). The
-storage alert reports the pinned state and the rate that is not stored (post-Step066, `info`). There is
-**no cumulative "lost" figure** anywhere in the UI: `clampStorage` returns `{ foodWasted, waterWasted }`
-and no production caller reads it — only a unit test does (**C**, verified by grep). `05-SIMULATION` §9
-explicitly asks the game to distinguish *produced / stored / requested / delivered / consumed /
-lost*, so the missing ledger is a spec gap, not a formatting preference.
-
-There is also **no "storage full in N ticks" forecast**. The game can say "your food runs out in 12
-ticks" but not "your granary fills in 4", even though both are the same arithmetic on the same numbers
-(**C**). A player watching a colony overproduce gets silence, then an event.
+| Any per-citizen or per-household stock | a need is a number, not a place; no local shortage, no larder | `consumeFood`, no inventory field on buildings |
+| Distance on consumption | the spatial game is extraction-only; outlying houses are free to feed | `logistics.ts` applies to wood/stone; farms/wells exempt |
+| Carriers / hauling labour | no workforce cost for moving food or water | no such role in `jobs.ts` |
+| District stock | one colony-wide pool; no local storage decision | `state.resources` is a flat record |
+| Water decay / loss | overbuilding wells has no resource cost | `spoilage.ts` is food-only |
+| Rations, policies, variety | no demand-side lever, no second food good | not in content; design rule §8 unimplemented |
+| Historical loss ledger | "this city destroyed X food" cannot be answered after a reload | session stats only |
+| Cap expressed in ticks | the doctrine and the cap use different units | `storage.ts` vs `reserve.ts` |
 
 ---
 
@@ -140,37 +175,51 @@ ticks" but not "your granary fills in 4", even though both are the same arithmet
 
 ### 3.1 Code read
 
-`src/domain/production/production.ts` (faucets and appetite), `src/domain/storage/storage.ts` (cap and
-clamp), `src/domain/logistics/logistics.ts` (Step050 distance model), `src/domain/population/population.ts`
-(admission/starvation), `src/domain/simulation/tick.ts` (phase order), `src/content/buildings.ts`,
-`src/content/techs.ts`, `src/domain/events/events.ts`, `src/application/queries/analysis.ts`,
-`src/domain/building/building.ts` (no inventory field), plus `03-DESIGN-RULES`, `05-SIMULATION`,
-`07-PROGRESSION`, `08-RESOURCES`.
+`domain/production/production.ts`, `domain/storage/{storage,spoilage,reserve}.ts`,
+`domain/simulation/{tick,state}.ts`, `domain/water/water.ts`, `domain/logistics/logistics.ts`,
+`domain/population/population.ts`, `domain/jobs/jobs.ts`, `content/{conservation,buildings,techs,seasons}.ts`,
+`application/queries/{analysis,stats,alerts/food}.ts`, `application/persistence/{save,save-migrations}.ts`,
+plus `docs/game/{03-DESIGN-RULES,05-SIMULATION,07-PROGRESSION,08-RESOURCES}.md` and the Step roadmaps
+(056, 067, 068, 069, 070, 077–083).
 
 ### 3.2 Measurement
 
-The shipped cockpit (`node tools/agent/run.mjs --json`) replays the real command layer and the real tick
-pipeline. Each scenario line is expanded to `tick 1 + assess` pairs; `assess` reports
-`food.balancePerTick` and `storage.foodPinned`, whose product is the food the clamp destroys that tick.
-The recipe is in Appendix A. Validation: the `age2` replay ends at t=780, pop 16/16, money 787, verdict
-`healthy` — identical to the documented scenario, so the instrumented run is the shipped scenario.
+The shipped cockpit (`node tools/agent/run.mjs --json --quiet --script …`) replays the real command
+layer and the real tick pipeline; nothing in it reimplements a rule. Every figure tagged **M** in
+this audit was produced this way on 2026-11-23, HEAD `1799e86`, default seed, and is reproducible
+with the commands in Appendix A. The three scenarios were run as shipped, then `balanced` was run
+again with one inserted `placeRoads` command (a controlled experiment: one variable, the road).
+
+| Line | Ticks | Pop | Food | Prod | Eaten | Spoiled | Reserve | Verdict |
+|---|---|---|---|---|---|---|---|---|
+| `opening` | 300 | 10/10 | 22/180 | 11 | 10 | 1 | 2.2/5 (`thin`) | `HEALTHY` |
+| `balanced` as shipped | 660 | 16/16 | **1/180** | 16 | 16 | 1 | 0.0/5 (`deficit`) | **`CRITICAL`** |
+| `balanced` + road (11,2) | 660 | 16/16 | 40/180 | **19** | 16 | 2 | **5.1/5** | `HEALTHY` |
+| `age2` as shipped | 780 | 16/16 | **0/180** | 16 | 16 | 0 | 0.0/5 (`deficit`) | **`CRITICAL`** |
+
+The age-2 line also rejected three commands (`advanceAge` → `milestonesIncomplete`, two techs →
+`techRequiresLaterAge`), which is a second symptom of the same under-production: the milestone
+gate never opens because the colony cannot feed the population it houses.
 
 ### 3.3 Literature method
 
-Sources were fetched on 2026-11-12 and are listed in §17 with what each is used for and its limits. I
-restricted claims to what the pages say: no mechanic was inferred from a review's vibes. Where a figure
-comes from a community test rather than the developer (Manor Lords spoilage bands), it is labelled.
+The literature was fetched on 2026-11-12 and is listed in §17 with what each source is used for and
+its limits. I restricted claims to what the pages say; no mechanic was inferred from a review's
+tone. Where a figure comes from a community test rather than from the developer (Manor Lords
+spoilage bands), it is labelled as such in §5.
 
 ### 3.4 Limits
 
-- Food/water only. Wood, stone and planks are not clamped the same way and are out of scope.
-- Three lines, 10–24 colonists, one seed family — calibration journeys, not a player survey. A human who
-  overbuilds wastes more; a human who plays the exact balance wastes nothing (until a tech or an event
-  breaks the balance, which is §7 F11/F12).
-- Absolute waste assumes `getResourceSummaries`' balance; event windfalls land on top and are not
-  separated in the measurement.
-- The literature is design writing and wikis, not controlled studies. Its value is the *space* of
+- **Two resources.** Wood, stone, planks and tools are not stored under the same law and are out of
+  scope except where they price labour.
+- **One seed family, 10–24 colonists.** These are calibration journeys, not a player survey. A
+  human who overbuilds pays more decay than any line here; a human who underbuilds starves.
+- **The shipped lines are stale** (§7 F7), so the table above is the *actual* behaviour at HEAD,
+  not the behaviour their headers promise. Every number was re-measured rather than trusted.
+- **The literature is design writing and wikis**, not controlled studies. Its value is the space of
   solutions it documents, not statistical proof that one is better.
+- **The spoilage rate is experiment, not balance.** `conservation.ts` says so in its own header:
+  3 % was the first rate measured to stop the pin, and it is to be re-measured.
 
 ---
 
@@ -189,14 +238,16 @@ goods from the economy… permanently", and the designer's job is to keep source
 NOVA's food chain today:
 
 ```
-Farm (source, 2/tick) → Colony stock (pool, cap 120) → Colonist (sink, 1/tick, capped)
-                                        ↘ clampStorage (sink, unnamed, unmeasured)
+Farm (source, 2–4/tick) → Granary (pool, 180 + 60/warehouse) → Colonist (sink, 1/tick)
+                                    ↘ spoilage, 3 %/tick (sink, named, forecast)
+                                    ↘ clampStorage (backstop, measured)
 ```
 
-The chain is not broken — it is *short-circuited*. The terminal sink is capped by housing and air
-quality, and the only other drain is an implementation detail with no fiction, no UI and no decision
-attached. In value-chain terms the anchor node ("fed population → growth → a city that works") stops
-pulling once housing is full, so every farm built past that point produces nothing the player values.
+The chain is no longer short-circuited: since Step067 it has velocity, a named drain, a forecast and
+a price (the reserve the player chooses to insure). v1 and v2 were written against the previous chain,
+where the only drain past appetite was an unnamed clamp. What remains short is the *distribution* end
+of the chain: one pool feeds every colonist at the same cost regardless of where they live, so the
+chain still has no geography.
 
 ### 4.2 Constant demand is the property that makes a faucet worth turning
 
@@ -207,10 +258,12 @@ F2P literature says the same thing from the other side: if the tap outruns the s
 effectively worthless to the player and they stop interacting with the tap" (**S**, Department of Play),
 and GMTK lists "feeding citizens" among the canonical drains that "send players back to the tap" (**S**).
 
-This is exactly the observed behaviour. On the passive D2 line the player's optimal move is to build no
-more farms; on the calibrated lines it is to build *fewer* farms than the population could support
-(5 farms for 16 colonists would be 16/tick at 3 each — the balance is exact, not generous). The game
-teaches "do not invest in food", which is the opposite of what a city-builder wants to teach.
+Spoilage is what gives the tap its pull back: measured on the repaired age-1 line, 6 farms produce 19
+for 16 mouths and the colony settles at a 5.1-tick reserve, so the last farm built is *doing something*
+the player asked for (insurance) rather than feeding the clamp. The old lesson — "do not invest in
+food" — is now replaced by "decide how many ticks of hunger you can survive", which is the decision a
+city-builder wants to teach. The pull weakens again wherever the cap, not the buffer, is the binding
+constraint (§11: at pop 24 the headroom is smaller than one farm step).
 
 ### 4.3 Sinks have types, and the types create different decisions
 
@@ -224,8 +277,8 @@ teaches "do not invest in food", which is the opposite of what a city-builder wa
 | One-off projects | stock spent on a building/feast | spend now or grow later | NOVA's plank costs, feast designs |
 | Cap + throttle | production stops at a target | automate or micromanage | Manor Lords production limits, NOVA farms |
 
-NOVA implements the first and a degenerate form of the last (the clamp, without the throttle). Every
-other row is absent (**C**).
+NOVA implements per-capita consumption, per-stock decay (Step067) and a cap-without-throttle (the clamp,
+now a backstop). Variety, transform, export and one-off project sinks are absent (**C**).
 
 ### 4.4 Stocks vs flows: the buffer is measured in time, not units
 
@@ -239,7 +292,7 @@ Kingdoms Reborn's storage yards are judged by whether they are within 100 tiles 
 them (**S**). None of those games asks the player to compare an absolute stock to an absolute cap without
 a time reference.
 
-There is a second consequence, and it is the one that makes D2 expensive: **a per-household buffer changes
+There is a second consequence, and it is the one that makes AT3 expensive: **a per-household buffer changes
 what the cap means**. If 16 houses hold 12 ticks each, the colony holds 192 food in larders plus whatever
 is in the granary. The cap must either become "sum of stores" (and then it is not a cap at all) or be
 re-defined as a *granary* limit while households hold their own (**J**). Either way the invariant the
@@ -276,43 +329,49 @@ cannot influence it.
 
 ### 4.6 Legibility: an unobservable sink is noise
 
-Tynan Sylvester's "Player Model Principle": designers build a game model, players build a mental model
-from what they can observe, and "anything in the Game Model that doesn't copy into the Player Model is
-worthless" — the ecologies of Ultima Online and BioShock "degraded into noise" (**S**). NOVA's own design
-rules say the same at §3–§4: a bottleneck must be observable, explainable, actionable, measurable after
-intervention; the game provides evidence, not instructions.
+Tynan Sylvester's "Player Model Principle": designers build a game model, players build a mental
+model from what they can observe, and "anything in the Game Model that doesn't copy into the Player
+Model is worthless" — the ecologies of Ultima Online and BioShock "degraded into noise" (**S**).
+NOVA's own design rules say the same at §3–§4: a bottleneck must be observable, explainable,
+actionable, and measurable after intervention; the game provides evidence, not instructions.
 
-By that standard the clamp is the worst possible sink: it is real (food disappears), invisible (no
-ledger), unexplained (no fiction), and previously *misattributed* (a warning that read as a fault the
-player could only clear by demolishing farms). Step066 fixed the severity and the copy; it did not give
-the loss a home in the player model.
+Judged against that standard, the **clamp** was the worst possible sink: real, invisible,
+unexplained, and misattributed. Spoilage is the opposite in three of four respects — it has a rate,
+a per-tick figure, a forecast, and a stated reason (`conservation.ts` names it storage loss). What
+it still lacks is a **fiction**: the player is told "spoiled 2/tick" and never told *why* a granary
+rots. That is a content gap, not a simulation gap, and it is cheap to close (§9 SK2).
 
-### 4.7 Decisions, hoarding, and why caps feel like punishment
+The remaining invisible mechanics are the ones this audit is about: **attribution**. The player
+cannot see who was fed, from which store, at what distance, because the simulation never decides
+it. An unobservable *allocation* is noise of a subtler kind: it looks deterministic because the
+totals always add up.
 
-Meier's "a game is a series of interesting decisions" is the usual yardstick (**S**). A cap that deletes
-food creates no decision: there is no choice between two paths, only "build fewer farms", which is
-anti-play. The hoarding literature is the mirror image: players hoard because the future is uncertain,
-and the standard remedies are to make the vital resource easy to reacquire, to cap what can be held, or
-to make spending clearly rational (**S**, Josh Bycer). A hard cap *without* a fiction is the remedy
-applied as punishment — the player loses stock for a reason the game never states. NOVA's rule §6 ("no
-arbitrary punishment… the player should be able to trace the chain of causes") is the constraint that any
-decay or cap must satisfy.
+### 4.7 Decisions, hoarding, and what a taxed granary changes
 
-This is also where the design's honesty matters: real stockpiling is an adaptive response to scarcity
-(**S**, Preston), not a bug. A game that punishes storage without explaining *why* is fighting the
-player's instinct instead of using it.
+Meier's "a game is a series of interesting decisions" is the usual yardstick (**S**). A cap that
+deletes food creates no decision: no choice between two paths, only "build fewer farms". Spoilage
+changes that shape: the player now chooses **how deep a buffer to insure**, and pays for it in
+production (`P/C = (1 + rT)/(1 − r)`, §11). The hoarding literature is the mirror image — players
+hoard because the future is uncertain, and the standard remedies are to make the vital resource
+easy to reacquire, to cap what can be held, or to make spending clearly rational (**S**, Josh
+Bycer). Proportional decay is the genre's usual "cap what can be held, and say why".
 
-### 4.8 Seven propositions this audit tests
+Two cautions follow. First, **the tax must be visible as a choice, not as a leak**: a player who
+never learns that a deeper reserve costs production will read `spoiled/tick` as a bug. Second,
+**the cap must not become the decision again**: if the only reason to stop building farms is that
+the granary overflows, the granularity of one farm (§11) is doing the design work, not the player.
 
-| # | Proposition | Status after §5–§7 |
+### 4.8 Seven propositions, re-tested
+
+| # | Proposition | Status at HEAD |
 |---|---|---|
-| P1 | A resource whose only consumer is capped and whose surplus is deleted becomes a formality | **Supported** — measured, and the scenarios were re-anchored around it |
-| P2 | A sink must scale with whatever grows (population, stock, expectations), or the economy has a wall | **Supported** — the cap is fixed while appetite grows; techs scale the faucet only |
-| P3 | Distribution cost belongs to labour and distance, not to a global pool, if the spatial game is the product | **Supported by the genre**; NOVA's spec agrees, its code does not |
-| P4 | Buffer depth (ticks), not absolute stock, is the meaningful quantity | **Supported** — the cap's depth halves between pop 10 and pop 24 |
-| P5 | An unobservable mechanic is noise | **Supported** — no loss ledger, no cap forecast |
-| P6 | A cap/decay without a traceable cause reads as arbitrary punishment | **Design constraint**, not yet violated (the clamp is invisible rather than punitive) |
-| P7 | Mechanics should create decisions, not chores | **Violated** — "build fewer farms" is not a decision |
+| P1 | A resource whose only consumer is capped and whose surplus is deleted becomes a formality | **Fixed for food** — decay + reserve turned the surplus into a priced buffer |
+| P2 | A sink must scale with whatever grows, or the economy has a wall | **Half fixed** — spoilage scales with stock, but the cap does not scale with population |
+| P3 | Distribution cost belongs to labour and distance if the spatial game is the product | **Still violated** — distance taxes extraction only |
+| P4 | Buffer depth in ticks, not absolute stock, is the meaningful quantity | **Implemented in the doctrine, not in the cap** |
+| P5 | An unobservable mechanic is noise | **Fixed for spoilage, violated for attribution** |
+| P6 | A cap or decay without a traceable cause reads as arbitrary punishment | **At risk** — the rate is shown, the reason is not |
+| P7 | Mechanics should create decisions, not chores | **Improved** — "how many ticks of insurance" is a decision; "build fewer farms" is gone |
 
 ---
 
@@ -367,7 +426,7 @@ doing it wrong" (**S**).
 
 **Transfer.** Banished is the closest proof that a market can be a *logistics* building rather than a
 *shop*: it moves goods and labour, not money. NOVA's constraint forbids even that, which pushes NOVA
-towards D1/D2 (residents fetch for themselves) rather than Banished's vendors.
+towards AT3 (residents fetch for themselves) rather than Banished's vendors.
 
 ### 5.3 Caesar III / Pharaoh (Impressions)
 
@@ -410,7 +469,7 @@ over a spreadsheet, and deliberately so.
 
 **Transfer.** Almost none for attribution — this is the model the owner rejected. One transferable idea:
 **needs as the growth engine** (satisfy a need → the house holds more people → appetite rises), which is
-S1/S4 territory and would give a surplus somewhere to go without a market.
+SK4/SK5 territory and would give a surplus somewhere to go without a market.
 
 ### 5.5 The Settlers II
 
@@ -449,7 +508,7 @@ spoilage rolls per stack, so many small stacks rot faster than one large one (**
 **What the player learns.** "Reach, not supply": a full granary upgrades nobody if the stalls cannot
 reach the plots; and a buffer has a *cost per month*, so overproduction is a decision, not a free win.
 
-**Transfer.** The best template for NOVA's S1+S2 pair, in both directions: variety is what makes more
+**Transfer.** The best template for NOVA's SK4+SK1 pair, in both directions: variety is what makes more
 than one food chain worth building, and spoilage is what makes the granary size a choice. Note the
 coupling: variety without reach is useless, decay without variety is just a smaller cap.
 
@@ -504,7 +563,7 @@ and stockpile discipline.
 **What the player learns.** Preservation is infrastructure; overproduction without cold storage is a
 countdown; stockpile *priorities* are a policy language.
 
-**Transfer.** Strong on S2/S5: decay is legible because it is a rate on a known stack with a known
+**Transfer.** Strong on SK1/SK2: decay is legible because it is a rate on a known stack with a known
 counter (cold, preservation). Weak on attribution: RimWorld deliberately abstracts carrying into a job,
 which is what NOVA's spec forbids at MVP scale.
 
@@ -543,8 +602,8 @@ storage near the crossing.
 goods across it.
 
 **Transfer.** The most realistic *middle* option for NOVA if per-house state is judged too expensive:
-district-level stock + haulers replaces the global pool without a market. It is D5 in §8, and it costs
-roughly D3-lite (a hauler job pool) plus a notion of district.
+district-level stock + haulers replaces the global pool without a market. It is AT2 in §8, and it costs
+roughly AT4-lite (a hauler job pool) plus a notion of district.
 
 ### 5.12 Summary matrix
 
@@ -568,476 +627,477 @@ roughly D3-lite (a hauler job pool) plus a notion of district.
 
 ### 6.1 Five ways to attribute, ranked by state cost
 
-1. **Global pool** (Anno, ATS): zero per-location state; decisions must live elsewhere.
-2. **Distance-priced fetch** (NOVA-D1; the aggregate reading of Settlers/Banished/KR): no new state, one
-   derived cost per residence.
-3. **District stock + haulers** (Timberborn; D5): state per district, a hauler job pool.
-4. **Household larder** (KR houses, Manor Lords pantries; D2): state per residence, save migration.
-5. **Per-citizen couriers** (Settlers, Ostriv carters; D3): entities, trips, queues, pathing.
+| Family | Who does it | State added | What it buys | What it costs |
+|---|---|---|---|---|
+| Global pool | Anno 1800, NOVA today | none | cheap, readable totals | deletes the spatial game |
+| Distance on flows | Step050-style extraction tax, Anno's trade routes | none (labour share) | makes layout matter, no new save field | needs a workforce model that bites |
+| District stock | Timberborn | per-district stock (a few fields) | local scarcity, storage placement becomes a decision | migration, UI, import/export rules |
+| Per-household larder | Kingdoms Reborn, Banished (pantry), Manor Lords (market) | per-building stock | local shortage, the ability to starve a district | biggest migration, biggest UI, governor needs local information |
+| Carriers as jobs | Settlers II, Songs of Syx | none (jobs only) | hauling labour becomes a real constraint | pathfinding/throughput cost, hard to keep legible at 24 colonists |
 
-NOVA is at 1, its spec describes 2/3 in aggregate, and the owner's reference is 2/4.
+NOVA sits in the first row and its design contract asks for the second
+(`05-SIMULATION` §10: flows "influenced by supply, demand, stock, capacity, network topology,
+route distance, congestion, priorities"). The cheapest honest step toward the contract is the
+second row, not the fourth.
 
-### 6.2 Five ways to dispose of a surplus
+### 6.2 Five ways to dispose of a surplus, and which one shipped
 
-1. **Nothing** (Banished, Anno at cap): the cap is the game; overproduction is a storage/labour problem.
-2. **Decay** (RimWorld, SoS, Manor Lords): the surplus has a half-life, so the buffer has a price.
-3. **Variety** (Manor Lords, ATS, Anno tiers): more of the same stops helping; demand differentiates.
-4. **Transform** (SoS rations, ATS complex food, Manor Lords sausage): perishable → durable, or bulk →
-   efficient.
-5. **Export / projects** (Caesar III, Anno trade, feasts): the surplus leaves the food system entirely.
+| Answer | Reference | What NOVA did |
+|---|---|---|
+| Nothing (cap only) | Banished, most builders | **retired** (v1/v2's finding) |
+| Decay proportional to stock | RimWorld, Songs of Syx, Manor Lords (perishables) | **shipped**: 3 %/tick, food only (Step067) |
+| Variety as the drain | Manor Lords, Ostriv, Against the Storm | not shipped: one food good |
+| Processing / preservation | Songs of Syx rations, ATS complex food, Anno 1800 luxury needs | not shipped: no preservation tech, no rations |
+| Export / growth / district rebalancing | Caesar III warehouses, Timberborn crossings | not shipped: market removed (Step065), no trade |
 
-NOVA is at 1 with an invisible clamp. The cheapest coherent move is 2; the richest is 3; 4 is 2's natural
-companion; 5 collides with Step065 unless it is framed as export, not as feeding citizens.
+The shipped answer is the one the genre uses when it wants a **constant, legible, stateless**
+drain — and it came with the price the theory predicts (higher required production, a deeper
+target stock, and a doctrine rewrite). The rows that remain are *choice* sinks: they let the
+player convert surplus into something, where decay only makes surplus expensive.
 
-### 6.3 The genre's convergences (what almost everyone does)
+### 6.3 What the genre converges on, now that NOVA has it
 
-- **A buffer is expected to be visible and finite.** Every game above surfaces stock, capacity or both,
-  and most give the player a way to see *why* it is full or empty.
-- **Distance is either priced or deliberately deleted.** Nobody half-prices it. NOVA prices extraction and
-  not consumption — the one combination no game in the sample uses.
-- **A surplus is either stored or converted, never silently destroyed.** Even Anno's cap is a warehouse
-  limit the player builds; the goods are not deleted mid-tick without a trace.
-- **Variety is the standard long-game sink** because it scales with expectations rather than stomachs.
-- **Decay is the standard short-game sink** because it is a single rate and it makes storage a decision.
+1. **Buffer in ticks, not units.** Banished players speak in "days of food", Anno in "tons per
+   minute"; NOVA's `FOOD_RESERVE_TICKS = 5` is the same idea and the same unit.
+2. **The cap is a backstop, not the mechanic.** Games with decay rarely also pin the store; the
+   cap exists to bound memory and prevent degenerate hoarding. NOVA still lets the cap bind at the
+   top of a farm step (§11).
+3. **Granularity must be reported.** One farm = 65–97 units of steady stock is a large quantum;
+   the honest move is what Step068 did (report the achievable reserve and `capacityShort`), and the
+   next one is to let the player see the step size before buying.
+4. **A loss without a story is a bug in the player's head.** Every genre example that ships decay
+   also ships a *reason* (rot, rats, season). NOVA ships the number only (§7 F8).
+
+### 6.4 What the genre says about the next step
+
+- **Water is the asymmetry to fix first**: RimWorld and Banished treat water as a resource with
+  the same storage logic as food; NOVA's water is an unlimited-flow resource with a cap.
+- **Distance on consumption** is what separates a city builder from a spreadsheet; every
+  visible-logistics game in §5 prices the *last mile*, and NOVA prices only the first.
+- **Households are the expensive destination**, not the first step: KR and Banished both pay for
+  local stock with a large state model, and both make it worth it only because a *variety* of
+  needs exists to fill the larder with.
 
 ---
 
 ## 7. Findings
 
-Severity is about *product risk*, not code quality. Confidence is M/C/S/J per the tag table above.
+Severity is product risk, not code quality. Confidence is M/C/S/J per the tag table.
 
-### F1 — Food's only sink is capped, and the surplus is destroyed by design (severity: high)
+### F1 — There is still no attribution layer (severity: high, owner-visible)
 
-`consumeFood` = `min(stock, population)`; `clampStorage` truncates to `foodCapacity`; nothing else
-consumes food (**C**). Measured: 331/400 ticks pinned on the passive line (331 units destroyed), 413/783
-on `age2` (1 984 destroyed), 418/1 147 on `age3` (1 996 destroyed); peak +6/tick (**M**). The game ships
-a resource whose value is zero at the margin.
+`consumeFood` takes `min(stock, population)` from the colony scalar in the same tick, and
+`consumeWater` does the same. No building holds an inventory, no colonist has a location for
+consumption, no request/delivery pair exists. The audit's original question — *who receives what,
+from where, at what cost* — is answered only by "everyone, from the pile, for free" (**C**).
 
-### F2 — The cap was reported as a fault; Step066 fixed the report, not the hole (severity: was high, now medium)
+### F2 — Distance is priced on extraction and never on consumption (severity: high)
 
-v1 measured a passive colony at `critical` for 331 of 400 ticks purely because of the storage warning.
-Step066 made both storage alerts `info`, changed "wasted" to "not stored", and the same line now measures
-**400/400 `healthy`** with the alert still rendered and the loss still real (**M**). `age2` replays
-`healthy` on 411 of its 413 pinned ticks; its single remaining `critical` (t=423) is a genuine transient
-(`stocks under 20 ticks`, treasury net −1) (**M**). The legibility half is closed; the coherence half is
-F1.
+Step050 taxes wood and stone by road hops (12 free, 4 %/hop, floor 60 %) and explicitly exempts
+farms and wells. A remote quarry loses yield; a remote house loses nothing. The asymmetry is
+implementation residue, not doctrine: `05-SIMULATION` §10 asks for flows driven by distance, and
+the design's own claim is that the network is the game (**C**/S).
 
-> Status: the alert is now honest. The resource is still a formality.
+### F3 — Water has no sink and no loss (severity: medium-high)
 
-### F3 — The content was re-anchored around the hole (severity: high)
+Water is capped at 80 + 40 per warehouse and never decays. Overbuilding wells costs labour and
+25 $, not stock, so the resource has no self-limiting behaviour: the player's only feedback is the
+cap and, in crisis, the pressure gauge. Food now pays for overproduction; water does not (**C**).
 
-Step065 re-anchored both journeys to *exact* food/water balances (5 farms = 16 food for 16 colonists;
-7 farms = 22 for 22) precisely so the granary never pins; the self-play governor dropped its food triage
-because "the old food-based triage never fires on a food-pinned colony" (**C**, commit `8d89aea`, scenario
-headers, `tests/selfplay.governor.ts`). Both are rational engineering responses. Together they mean the
-shipped content now **encodes the absence of a mechanic**, and the calibration doctrine ("production =
-appetite, exactly") is the opposite of what a surplus economy needs.
+### F4 — The cap is the last constant not expressed in ticks (severity: medium-high)
 
-### F4 — No attribution layer exists (severity: high; owner-visible)
+`BASE_FOOD_CAPACITY = 180` is 18 ticks at pop 10, 11.25 at pop 16, 7.5 at pop 24. The doctrine
+targets 5 ticks, so the headroom above target is 13 / 6.25 / 2.5 ticks — and it shrinks exactly
+when the city grows, which is when the player is told to build warehouses. The two halves of the
+same system use different units (**C**).
 
-Consumption is aggregate, instantaneous, location-free; there is no household stock, request, delivery,
-distance or carrying (**C**). `05-SIMULATION` §9's produced/stored/requested/delivered/consumed/lost
-distinction exists only for produced, stored, consumed — and "lost" only as a clamp side effect.
+### F5 — One farm is larger than the whole headroom (severity: medium, measured)
 
-### F5 — Distance is priced on extraction, never on consumption (severity: medium-high)
+At 3 %, one farm moves the equilibrium by `yield × (1−r)/r` = **65 units** (yield 2) or **97**
+(yield 3). Above target, a single farm step can therefore land on or above the cap; Step068
+measured pop 16 with a 10-tick target as `capacityShort` even with a warehouse, because no farm
+count fits. Granularity — not the rate — decides when the granary pins, and `capacityShort` is
+sometimes a quantum artefact rather than a real storage need (**S**/C, Step068 §3).
 
-Step050 taxes extraction output by road-graph hops to the nearest warehouse, with farms and wells exempt
-"until the V2 network storage lands" (**C**, `logistics.ts` comments). A remote *house* is fed at the same
-cost as a central one. The documented reason for the exemption is calibration, not principle — the
-asymmetry is explicitly a placeholder, and this audit is the moment to decide whether it stays.
+### F6 — The bountiful-harvest windfall is still eaten by the cap (severity: medium)
 
-### F6 — Storage is one scalar per resource, with no quality, type or locality (severity: medium)
+40 food at phase 11, clamp at phase 6 of the next tick: Step056 measured **31 of 40** lost at
+110/120 (the cap was 120 then) in the pre-spoilage pipeline, and decay now taxes what survives. The event whose fiction is
+"extra food" is the one the pipeline absorbs worst (**S**, Step056 §10; **C** for the ordering).
 
-Food and water share one clamp mechanism; warehouses only add capacity and act as BFS anchors; there is no
-granary vs warehouse distinction, no per-resource storage, no decay (**C**). `08-RESOURCES` §3 asks for
-per-resource storage characteristics; none exist.
+### F7 — The shipped witness lines rot un-gated (severity: high, methodological; measured today)
 
-### F7 — Residences have nothing to hang a household on (severity: medium)
+At HEAD, `balanced` and `age2` end `CRITICAL` with food 1 and 0, while their headers assert
+`HEALTHY` with food 40. The cause is one missing road: the sixth farm has no adjacent road, the
+allocation law leaves it unstaffed, and production falls from 19 to 16 for 16 mouths. Inserting
+`placeRoads ["11,2"]` restores the documented end state exactly (food 40, prod 19, reserve 5.1,
+`HEALTHY`). The self-play guardrails pass because they run the governor, not these scripts (**M**).
+Consequence: every published journey number is currently unverified, and an audit that trusted them
+would have been wrong.
 
-`Building` has no inventory; population is an integer; housing capacity counts operational residences
-(**C**). Any per-household stock is a state-model change: new field(s), `SAVE_VERSION` 18 → 19,
-`SAVE-FORMAT.md`, persistence tests, an inspect-panel surface, and a forecast that sums larders. This is
-the single biggest cost in the option space, and it is why D2's score in §12 is not the top.
+**Fixed the same day** in [`Step101`](../roadmap/Step101-journeys-and-legibility.md): one road cell in each of
+the three shipped lines (`age3` shared the arc, and one park was refused silently), headers re-measured,
+and `check-scenarios.mjs` now replays the shipped files as `journey-balanced`/`journey-age2`/
+`journey-age3`. A copy without the road fails with `no CRITICAL reading`, `ends HEALTHY` and
+`1 unconnected` — the fault this section describes is now a red CI step, not a late discovery.
+Lot C3 (2026-11-24) closes the player-facing half: an operating workplace no road reaches now
+carries a red exclamation over its roof in the scene, selected by the assignment's own
+`isEligibleWorkplace` rule, so the defect is visible where it is instead of only counted in an
+alert line.
 
-### F8 — The reference designs and NOVA's spec agree; the implementation does not (severity: medium)
+### F8 — Spoilage is legible but cause-less (severity: medium)
 
-§4.5/§5: KR, Banished, Manor Lords, Timberborn, Settlers all bind distribution to labour/distance;
-`03-DESIGN-RULES` §6 and `05-SIMULATION` §10 say exactly that in aggregate form. The gap is
-implementation, not doctrine. This matters because it means D1/D5 need no new design theory, only an
-executor.
+The cockpit shows `spoiled/tick` and `lost at cap/tick`, with no fiction and no distinction between
+stores. Design rule §6 (traceability) is satisfied arithmetically and not narratively. Cheap fix:
+one line of copy and one inspection row (§9 SK2), not a mechanic (**C**/J).
 
-### F9 — Per-citizen carriers are unaffordable and invisible at this scale (severity: informational)
+**Fixed 2026-11-24** ([`Step101`](../roadmap/Step101-journeys-and-legibility.md) lot C1, owner
+decision): the two panel rows now name what takes the food (`spoiled by damp/tick`, `lost to full
+granary/tick`) and an `info` line in the alert stream states the cause and the rate
+(`Granary: 2/tick spoils in storage (damp and rodents · 3% of stock)`). No constant moved.
 
-The lines run 16–24 colonists, 5–7 farms, 8–11 wells, 34–46 buildings (**M**). A courier model would add
-entities, pathing, per-tick BFS and determinism risk to a food economy of five buildings, against
-`05-SIMULATION` §4 (**J**). The owner asked for the *fiction*, not the simulation of every basket.
+### F9 — There is no historical loss ledger (severity: low)
 
-### F10 — The cap is absolute, so the buffer depth shrinks as the city grows (severity: high, new in v2)
+Losses are session statistics; a reload forgets them. The design rules like cumulative, comparable
+evidence ("this city destroyed X food") and the save format has room for one derived number. This
+is an observability gap, not a balance one (**C**).
 
-120 food = 12 ticks at pop 10, 7.5 at 16, 5 at 24; 80 water = 8 / 5 / 3.3 ticks; a warehouse adds 60/40
-units, i.e. +6 / +2.5 ticks at pop 24 (**C**). The cap was derived from day-0 stocks in Step031 and never
-re-expressed in consumption time. Growing the city silently halves the safety margin, and the player is
-never told. Every genre example in §5 that has a cap expresses it against appetite (Caesar's cartload =
-one person-month; Manor Lords' food per family per month; Anno's tons per minute), not against a
-founder's inventory.
+### F10 — No demand-side lever exists (severity: medium)
 
-**Cheap coherence fix (S10 below):** express capacity as `k × population` (e.g. 10 ticks) instead of a
-constant. It adds no sink, but it stops the game from punishing growth with a shrinking buffer. It is a
-balance change, so it is a decision, not a cleanup.
+Design rule §8 (policies/rations) is unimplemented: food demand is exactly `population`, with no
+way to eat less, eat worse, or eat better. Every sink in §9 is a supply-side answer, so the player
+has no way to *choose* to be efficient under pressure — the ATS/RimWorld answer to a shortage
+(**S**/C).
 
-### F11 — Techs scale the faucet and nothing scales the drain (severity: high, new)
+### F11 — One food good makes the decay cost uniform (severity: medium)
 
-`cropRotation` (+1/farm, Age 1) and `irrigation` (+1/farm, Age 2) are pure yield multipliers (**C**). On
-the D2 opening's 5 farms, `cropRotation` turns +1/tick into +6/tick against 10 eaters and fills the
-remaining 60 units in 10 ticks (**C**). The player's first research reward is a larger waste stream;
-the game then re-anchors the journeys to *cancel* the tech by building fewer farms or more mouths. That
-is the definition of a reward the simulation cannot use, and it is the clearest single argument that the
-missing sink is not cosmetic.
+With a single food, the equilibrium arithmetic is one line and "process it" is unavailable: no
+flour, no preserved food, no variety need. Variety is the strongest long-term sink in the genre
+(§6.2), and it is the one that would give households something to hold (**S**/C).
 
-### F12 — The one event that adds food is the one the clamp eats (severity: medium, new)
+### F12 — The decay rate is a law, not a lever (severity: medium)
 
-`bountifulHarvest` pays 40 food once at phase 11; the clamp runs at phase 6 of the next tick (**C**). A
-granary at 100/120 keeps 20 and deletes 20 as soon as production holds the stock at the cap. The event is
-narratively "a good harvest" and mechanically "a rounding error". No measurement was run for this one
-(the event schedule is seeded), so it is C, not M; the code path is unambiguous.
+`FOOD_SPOILAGE_RATE_PER_TICK` is a content constant with no player interaction: no granary
+upgrade, no preservation tech, no climate effect. The player pays the insurance premium but cannot
+reduce it, which makes the premium a tax rather than a decision (**C**).
 
-### F13 — Water's storage alert has never fired (severity: low, new)
+### F13 — The opening is taxed from tick 0 (severity: low, legibility)
 
-Wells are matched to demand on every measured line, so water never pins (0/783, 0/1 147, 0/400) (**M**).
-The water alert is a copy of the food alert with its own constants, and no line exercises it. That is
-evidence that the thresholds were derived rather than calibrated; it also means a regression in water
-storage would be invisible.
+The shipped opening starts at 60 food with one working farm (production 1/tick, appetite 10), so
+the very first readings include `spoiled 1` and a negative net. A new player meets a loss before
+meeting a farm. It is arithmetically honest and pedagogically backwards (**M**, `opening` @300:
+`HEALTHY`, reserve 2.2/5 `thin`, spoiled 1).
 
-### F14 — No cumulative "lost" ledger (severity: medium, new)
-
-`clampStorage` returns the loss; no production code consumes it (**C**). The UI reports a rate at the
-moment of pinning and nothing afterwards, so the player cannot answer "how much food did this city destroy
-this year", and the game cannot either. `05-SIMULATION` §9 asks for the line by name.
-
-### F15 — No cap forecast (severity: low-medium, new)
-
-The forecast reports stock → 0 ticks (shortage), never stock → cap ticks (overflow) (**C**). A colony at
-119/120 with +6/tick shows nothing until the tick it pins. The design rules ask for evidence before the
-failure, not after it (§3, §4).
-
-### F16 — Storage capacity is a purchasable non-decision (severity: medium, new)
-
-A warehouse costs 25 money + 2 planks, adds 60 food + 40 water capacity, and has no jobs (**C**). So the
-answer to "my granary is full" is "buy capacity", which is a cash purchase with no labour, no location
-trade-off and no ongoing cost beyond the 1/tick upkeep shared with every building. Design rule §8 (a
-mechanic must create a decision) is not satisfied: capacity is a number you buy, and the clamp is a
-number you postpone.
-
-### F17 — The test fleet lost its surplus witness (severity: high, methodological, new)
-
-The four witnesses (D2 passive, `age2`, `age3`, governor) are now exact-balance lines that never pin on
-purpose (**M**). A future change to `clampStorage`, to the cap arithmetic or to a tech's yield could
-regress surplus behaviour and every shipped scenario would still pass. This is the audit's most
-actionable finding: before touching design, re-add a **surplus-positive witness** so the fix can be
-measured against a baseline that actually exercises the code path.
-
-### F18 — The governor's triage encodes the same blind spot (severity: medium, new)
-
-`tests/selfplay.governor.ts` replaced food triage with water triage because food triage "never fires on a
-food-pinned colony" (**C**). A triage that cannot see the dominant failure mode is not a governor; it is a
-water watchdog. If S2 introduces decay, the governor needs a *stock target* rule (build farms when stock
-< N ticks), not a starvation rule.
+**Decided 2026-11-24** (owner, [`Step101`](../roadmap/Step101-journeys-and-legibility.md) lot C2):
+no conservation loss while `population === 0` — the empty opening's 60 food is no longer drained
+before the first colonist arrives. The D2 opening still loses 1/tick from tick 0 because its ten
+inhabitants are present; a grace period on that opening was not decided and is not implemented.
 
 ---
 
-## 8. Attribution options (D0–D6)
+## 8. Attribution options (AT0–AT6)
 
-| | Model | What the player sees / decides | New state | Save | Simulation | UI | Honest cost |
-|---|---|---|---|---|---|---|---|
-| **D0** | Status quo: global pool | "granary full" information | none | none | none | none | answers nothing; food stays a formality |
-| **D1** | **Distance-priced fetch**: each inhabited residence pays a labour cost derived from road-graph hops to the nearest food/water source; the cost consumes effective workforce (or yields a "fetching" population share) | a "distribution" line in stats; workforce ratio drops with sprawl; the logistics overlay becomes relevant to housing | none (derived) | none | one derived per-residence cost per tick, reusing `buildLogisticsMap` | medium: stats row + overlay + inspect line | all four witnesses re-anchor (they run at workforce saturation, e.g. 15/15); risk of a sprawl death-spiral if the tax is unbounded |
-| **D2** | **Household larder**: each residence holds N ticks of food/water, refilled by its own residents at a distance-dependent rate; consumption draws from the larder; a house can starve while the colony is full | per-house stock in inspect; hungry houses in overlay; local shortage before global | per-building inventory | **v19 + migration** | refill phase + per-house consumption; determinism to re-verify | large: inspect, overlay, forecast rewrite (sum of stores), alerts per house | ~10 files, a migration, a new invariant; only worth it once a need model exists (S1) |
-| **D3** | **Dedicated carriers**: a job pool moving units/tick storage → houses, with congestion | little people carrying crates; hiring haulers | jobs + queues | v19 | largest: per-tick trips, pathing, queues | large | over-modeled at pop 16–24 (F9); hardest to test; rejected |
-| **D4** | **Market that hands goods to houses** | — | — | — | — | — | **owner-rejected** (Step065 + constraint 2) |
-| **D5** | **District stock + haulers** (Timberborn): the map is split into N stock areas; haulers move goods between them; no per-house state | where storage sits; how many haulers; district boundaries | per-district stock + hauler jobs | v19 (or derived if districts are pure spatial partitions) | medium: hauler pool, transfer rules | medium: district overlay, transfer settings | a district concept does not exist in NOVA; adds a job line and a second inventory model for a 16×16 map |
-| **D6** | **Household self-provision**: residences produce a small food trickle (garden/pantry) | houses as tiny producers; farms for the rest | none | none | small: +1 per some residences, capped | small: inspect line | cheap fiction, but it *adds* a faucet to a leaking economy and blurs the farm/house boundary; not a distribution model |
+v2 called these `D0–D6` and the sinks `S0–S10`; v3 renames them because the rebalance dossiers already
+use `D1`–`D7` for other decisions (well tech, well policy, stone, money sinks, endgame, workshop rate,
+tools). One namespace per document beats a footnote.
 
-**Reading the table.** D1 is the only option that makes distance bite without new state. D2 is the owner's
-reference fiction (KR) and the only one that makes shortage *local*, but it is the most expensive and its
-value is contingent on S1/S2. D5 is the realistic compromise if per-house state is rejected; it is
-essentially "make the warehouse a real place" rather than "make the house a real place".
+The owner's constraint is explicit: **no market that distributes to citizens** (the Age-2 market was
+removed in Step065). Every option below respects it; none adds a shop that hands goods out.
 
----
+| Id | Option | What the player decides | State | Save |
+|---|---|---|---|---|
+| **AT0** | Status quo: one colony scalar, `min(stock, pop)` | nothing spatial | none | — |
+| **AT1** | **Distance-priced consumption**: feeding a house costs hauling labour by road hops beyond a free radius, surfaced as a workforce share ("distribution: N workers") | where to put storage and housing; whether to pave | none (labour share) | — |
+| **AT2** | **District stores**: each warehouse area holds its own stock; goods do not teleport across the map | storage placement, import/export priorities | per-district stock | v20 |
+| **AT3** | **Household larder** (Kingdoms Reborn fiction): each residence holds N units, refilled by its own residents walking to the nearest store | how deep each house's pantry is, and where the store sits | per-residence stock | v20 |
+| **AT4** | **Carriers as jobs**: hauling is a worker role with throughput, like Settlers II | how many workers to spare for logistics | none (jobs) | — |
+| **AT5** | **Quotas / priorities, state-free**: the player sets per-district or per-building priority and a reserve floor; the governor allocates the aggregate flow by distance and priority | priorities under scarcity | none (policy fields) | v20 (policy) or session |
+| **AT6** | **Self-provision**: residences grow a little food (village gardens) | how much to rely on houses | none | — |
 
-## 9. Surplus-sink options (S0–S10)
+Why AT1 is the cheapest honest step: it needs no save field, it uses the road graph that already
+exists, and it prices exactly the thing the genre prices (the last mile). Its hazard is that the
+calibration journeys run at workforce saturation (15/16, 24/24), so any labour tax re-anchors them —
+which is why it is measured in a headless prototype before it ships.
 
-| | Sink | Decision it creates | New state | Save | Re-anchors | Cost | Notes |
-|---|---|---|---|---|---|---|---|
-| **S0** | None; keep losing the surplus, reported honestly (current) | "build fewer farms" | none | none | no | XS | the measured baseline; F1/F11 remain |
-| **S1** | **Variety needs** (Manor Lords, ATS, Anno): households want N distinct foods; more of the same stops helping | what to produce, where, how far to carry it | 2–3 food resources + needs model | v19 | D2 + both journeys + milestones | L | the richest long-game answer; requires a need model NOVA does not have (`08-RESOURCES` §6 anticipates it) |
-| **S2** | **Spoilage**: stock decays per tick (optionally by storage type) | how big a buffer, when to harvest, whether to process | none (stateless rate) | **none** | all exact-balance lines (see §11) | S–M | cheapest coherent sink; must be traceable (design rule §6) and forecast |
-| **S3** | **Rationed construction/expeditions**: food spent on projects | spend now or grow later | none | none | opening budgets | S | reads as a tax unless the project is desirable; collides with the plank economy |
-| **S4** | **Raise the growth ceiling** (housing/air) | how fast to grow | none | none | growth gates | M | moves the wall; may just relocate it |
-| **S5** | **Preservation chain** (SoS rations, ATS complex food, Manor Lords sausage): perishable → durable, bulk → efficient | process now or eat now; build the workshop | 1 building + 1 resource | v19 if a new good | both journeys | M | only meaningful *with* S2; without decay it is a free multiplier |
-| **S6** | **Export** (Caesar warehouses, Anno trade) | sell the surplus or keep it; what to specialise in | trade system | v19 | economy | L | Step065 removed food-for-money; an export model is a *different* mechanic (prices, transport, partners) and needs its own decision. Not MVP. |
-| **S7** | **Waste → compost/soil** | overproduce to fertilise | fertility model | v19 | farms/extraction | M | weakens the decision: part of the loss is recovered, so the surplus still has no cost |
-| **S8** | **Feasts / rituals / prestige** | hold a feast now or stock for winter | happiness/prestige | v19 | needs | M–L | strong fiction, but needs the happiness system first; good Age-2+ content |
-| **S9** | **Production governor** (Manor Lords limits, ATS consumption control): auto-throttle farms at a stock target | set the policy, not the click | policy field | maybe | none (it prevents pinning) | S | turns waste into *idle labour*, which is a real cost the player can reassign; does not give food a purpose, but it is the honest automation of "stop overproducing" (§8 of the rules) |
-| **S10** | **Capacity in ticks** (`cap = k × population`) | how deep a buffer to pay for | none (derived) | none | all caps | XS | fixes F10 (the shrinking buffer); adds no sink; a balance change, so a decision |
+Why AT3 is the destination and not the first step: it is the only option that can produce a *local*
+famine (a district the player forgot), which is the KR fiction; but it needs a per-residence field,
+a migration, a refill algorithm, governor logic that reasons about local stock, and a UI that shows
+per-house depth without lying. It is also worthless until a **variety** of needs exists to fill a
+larder with (SK4) — otherwise every larder is the same one good.
 
-**S2 in detail, because it is the recommendation.**
+AT6 is listed for completeness: it adds a faucet to a system that just learned to price one, and
+the literature is unambiguous that house-level production removes the network decision rather than
+creating one (**S**, §5.2 Banished's "no passive food from houses" debate).
 
-- Mechanics: one phase, `stock -= ceil(stock × rate)` per resource, `rate` per resource (e.g. 1–3 %/tick),
-  optionally multiplied by a storage-quality factor (granary vs open pile, S5 later). No new field, no
-  migration.
-- Steady state: with net production `p − c` and decay `d`, stock converges to `(p − c)/d`; if production
-  equals consumption, stock goes to zero. Therefore **a colony must overproduce by `d × buffer`** to hold
-  a buffer of that depth. At `d = 2 %/tick` and a 12-tick buffer, that is +24 % gross production (**C**).
-- Consequence: the "exact balance" doctrine must be replaced by "consumption + spoilage at target stock".
-  That is a *design gain* (the player now has a target), but it invalidates every calibrated line and the
-  governor's assumptions. This is the correction to v1's cost estimate.
-- Legibility: the alert must say "stored food is spoiling: −N/tick (−M %/tick), granary X/Y", and the
-  forecast must show the equilibrium stock, not just "full". Otherwise S2 becomes the new invisible sink.
-- Fiction: rot, rats, damp, vermin, spoilage in the open; the fix (granary/warehouse, later salt/smoking)
-  is physical and traceable. NOVA already has a warehouse building whose only current role is a capacity
-  number — S2 gives it a second role (reduced spoilage) *without* a market.
+## 9. Sink options (SK1–SK11)
 
----
+| Id | Option | Player decision | State | Verdict |
+|---|---|---|---|---|
+| **SK1** | **Spoilage at 3 %/tick** (shipped, Step067) | how deep a buffer to insure | carry (v19) | **in place** |
+| **SK2** | **Preservation**: tech or building lowers `r` (and/or raises the effective reserve) | spend to reduce the premium | none | **best next lever** |
+| **SK3** | **Rations / policies**: eat less or worse under pressure (design rule §8) | trade satisfaction for survival | policy fields | medium term |
+| **SK4** | **Variety**: a second food good with its own need | what to grow, what to process | content + needs | long term |
+| **SK5** | **Growth ceiling**: food surplus raises the population ceiling instead of being stored | how fast to grow | needs model | weak alone |
+| **SK6** | **Feast / ritual**: a command that converts stock into morale or growth | when to spend a buffer | none (cooldown) | cheap flavour |
+| **SK7** | **Compost**: part of the loss returns as a field bonus | whether to cycle | none | weakens the cost |
+| **SK8** | **Export**: sell surplus to an off-map buyer | when to sell | trade model | reopens Step065 |
+| **SK9** | **Water loss**: evaporation/leak at a stated rate | how much water to store | carry (v20) or ceil-rounded | **fixes F3** |
+| **SK10** | **Cap in ticks**: capacity = `population × N` (plus warehouses for headroom) | how many ticks of granary to buy | none | **fixes F4/F5** |
+| **SK11** | **Plan transparency**: show the next farm's effect on the reserve before buying | whether the next farm is worth it | none | cheap, no balance change |
+
+SK2 matters more than it looks: it turns the premium from a tax into a **purchase**. If a
+preservation tech lowers `r`, the player can buy a deeper buffer without more farms — but see §11,
+where lowering `r` *raises* the equilibrium and can bring the cap back. That coupling is the
+reason SK10 and SK2 belong together.
+
+SK10 has one real cost: if capacity scales with population, warehouses stop being the answer to
+growth. The honest version is `capacity = max(base, population × N)` **plus** warehouses for
+headroom beyond N ticks — which keeps the warehouse as the way to exceed the doctrine's target.
 
 ## 10. Costs in this codebase, concretely
 
-| Change | Files likely touched | State/save | Tests | Calibration damage |
+| Option | Files touched | Save | Re-anchors | Tests to write |
 |---|---|---|---|---|
-| Loss ledger + cap forecast (F14/F15) | `storage.ts` (already returns the loss), `analysis.ts`, stats view, one test | none | 1–2 | none |
-| Surplus witness (`surplus.jsonl`) | `tools/agent/scenarios/`, README | none | scenario only | none |
-| S10 cap in ticks | `storage.ts`, `analysis.ts` messages, tests | none | 2–3 | all caps shift; opening buffer grows |
-| S2 spoilage | `storage.ts` or a new `decay.ts`, `tick.ts`, `analysis.ts`, content constants, tests | none | 3–5 | all four witnesses; governor rule |
-| S9 production governor | `jobs.ts`/`production.ts`, policy field, UI toggle | new field (v19) or derived command | 2–3 | none if opt-in |
-| D1 fetch labour | `logistics.ts` (reuse BFS), `population.ts`/`jobs.ts` (workforce share), `analysis.ts`, `play.ts` (assess) | none | 3–5 | all witnesses (workforce saturation) |
-| D2 larder | `building.ts` (inventory), `state.ts`, persistence + migration, `production.ts`/`tick.ts`, `analysis.ts`, `details.ts`, `overlay`/renderer, tests | **v19** | 6–10 | all witnesses + UI + forecast |
-| S1 variety | resources model, content (farms/foods), needs, production, analysis, UI, milestones, scenarios | v19+ | 10+ | all content and both journeys |
-| S5 preservation | workshop variant, 1 resource, content, UI | v19 | 4–6 | both journeys |
+| Fix the witness (F7) | `tools/agent/scenarios/{balanced,age2}.jsonl` (one `placeRoads` line) | no | their own headers only | scenario check in CI |
+| SK10 cap in ticks | `storage.ts` (capacity function), `reserve.ts` (`capacityShort`), UI copy | **no** (derived) | every stored-stock figure in docs and scenarios | capacity-at-pop unit test; reserve plan test at pop 10/16/24 |
+| SK2 preservation | `content/conservation.ts`, `content/techs.ts`, `reserve.ts` (already reads `r`), forecast copy | no (derived) | every equilibrium and every journey | rate-change test: equilibrium, pin, forecast |
+| SK9 water loss | `domain/storage/spoilage.ts` (generalise), `water.ts`, `state.ts` + migration if carry | **v20** (carry) or none (ceil) | water figures in journeys | conservation test for water, carry round-trip |
+| AT1 distance on consumption | `jobs.ts`, `production`/`logistics`, staffing overview, UI | **no** | all journeys (labour) | hops → labour share; no tax inside radius |
+| AT3 household larder | `state.ts` (per-building stock), save + migration, `consumeFood`, governor, UI | **v20** | everything | refill, local famine, migration |
 
-The pattern is clear: the cheap options (ledger, forecast, witness, S10) are **measurement and coherence**
-work; the expensive ones (D2, S1) are **content and state**. The audit's recommendation follows that
-gradient rather than the opposite one.
+The save-version arithmetic matters: **v19 is taken** by the spoilage carry, so any new persisted
+field starts at v20 and its migration floor must stay at 13 (a v13 save must still load).
 
----
+## 11. Buffer arithmetic at the shipped rate
 
-## 11. Buffer arithmetic (why the sink changes the tuning, not just the alert)
-
-Let `c` = appetite (1/tick/colonist), `p` = gross production, `d` = decay rate per tick on stored stock,
-`B` = buffer depth in ticks (stock / c). Steady state requires `p = c + d × S` with `S = B × c`, i.e.
+Let `c` = appetite, `p` = gross production, `r` = decay rate, `B` = buffer depth in ticks.
 
 ```
-p / c = 1 + d × B
+S* = (p(1 − r) − c) / r          steady stock
+p/c = (1 + r·B) / (1 − r)        production needed to hold B ticks
 ```
 
-| Decay `d` | Buffer 6 ticks | Buffer 12 ticks | Buffer 24 ticks |
+| Rate `r` | B = 2 | B = 5 (shipped target) | B = 10 | B = 20 |
+|---|---|---|---|---|
+| 3 %/tick (shipped) | +9.3 % | **+18.6 %** | +34.0 % | +64.9 % |
+| 2 % | +6.1 % | +12.2 % | +22.4 % | +42.9 % |
+| 1 % | +3.0 % | +6.1 % | +11.1 % | +21.2 % |
+
+**The insurance premium is 18.6 % of gross production** for the shipped doctrine, and it is paid in
+whole farms: at pop 16, 16 appetite needs 19 production because `(16 + 0.03·80)/0.97 = 18.97`.
+
+**The quantum problem.** One farm moves the equilibrium by `yield × (1 − r)/r`:
+
+| Yield | Step at 3 % | Consequence |
+|---|---|---|
+| 2 (base) | **65 units** | a 5-tick target (80 at pop 16) sits between two farm counts |
+| 3 (+1 tech) | **97 units** | the step is larger than the 5-tick target itself at pop 16 |
+| 4 (+2 techs) | **129 units** | one farm can overshoot the cap from below target |
+
+This is why `capacityShort` appears in Step068's measurements even with a warehouse: the plan
+cannot always *land* on the target, only step over it. It also means the pin has not disappeared —
+it has moved from "always pinned" to "pinned when the next farm step crosses the cap", which at
+pop 16 with yield 3 and a 180 cap is a real possibility.
+
+**Cap depth is the other half of the same problem.** 180 units is:
+
+| Pop | Cap in ticks | Above the 5-tick target | One farm step (yield 2) |
 |---|---|---|---|
-| 1 %/tick | +6 % production | +12 % | +24 % |
-| 2 %/tick | +12 % | **+24 %** | +48 % |
-| 3 %/tick | +18 % | +36 % | +72 % |
+| 10 | 18 | 13 ticks | 65 units (6.5 ticks) |
+| 16 | 11.25 | 6.25 ticks | 65 units (4.1 ticks) |
+| 24 | 7.5 | 2.5 ticks | 65 units (2.7 ticks) |
 
-Consequences (**C**):
+At pop 24 the headroom is smaller than one farm step: a single overshoot lands on the cap and the
+clamp returns. The doctrine is right; the capacity it is measured against is not in the same unit.
 
-- The formula is the honest one: at 2 %/tick and a 12-tick buffer, appetite must be covered plus 24 %;
-  at 3 %/tick and 6 ticks, plus 18 %. Every age line's "exact balance" becomes a deficit the moment decay
-  exists, and the deficit is not waste — it is the price of the buffer.
-- With no decay (today), the same city needs 5 farms and destroys the surplus. With decay it needs one
-  extra farm per 16 colonists *and a reason to keep it running*, which is the decision the audit is
-  looking for. The cap turns that formula into a constraint: because equilibrium stock is `surplus / d`,
-  a workable pair must satisfy `surplus / d <= cap` — the quantum problem below.
-- The deeper the buffer the player wants, the more surplus production is *required*, which is exactly the
-  "constant demand" property the literature says makes a faucet worth turning (**S** §4.2). Spoilage turns
-  overproduction from a bug into a **cost of insurance** — the decision the audit is looking for.
-- If `d` is too high (> ~5 %/tick), the buffer becomes unaffordable and the player is pushed to
-  just-in-time production, which makes famines twitchy; if too low (< 0.5 %), it is invisible and the
-  economy converges back to today's clamp.
+**Coupling with preservation (testable).** At pop 16 with 19 production:
 
-**The quantum problem, which v1 missed.** Production comes in farm-sized lumps: 3/tick per farm with
-`cropRotation` at pop 16. At the cap, 2 %/tick removes 2.4/tick, *less than one farm's yield*. So with
-five farms the stock decays to zero, and with six it converges to `3 / 0.02 = 150`, above the 120 cap:
-there is no farm count that lands at a sub-cap equilibrium. Spoilage at 2 % therefore does **not** remove
-the pin at pop 16; it only converts it from "free waste" to "waste after paying for an extra farm". At
-3 %/tick the same six farms settle at `3 / 0.03 = 100` — a 6.25-tick buffer, no pin, +18.75 % gross
-production. The lesson: **the useful decay rate is set by yield granularity ÷ cap (≈3/120 = 2.5 %/tick at
-pop 16), not chosen freely**, and Phase 2 must measure 2 / 3 / 4 % rather than assume 2 % works. It also
-means S2 may want fractional or per-farm-scaled yields, or a decay rate expressed per *tick of stock*
-(a 1 %/tick rate on a 120 cap removes 1.2), which is the same arithmetic from the other side.
+| `r` | `S*` | Ticks | Outcome |
+|---|---|---|---|
+| 3 % (shipped) | 81 | 5.06 | targets held, no pin |
+| 2 % | 131 | 8.2 | deeper buffer, still under 180 |
+| **1 %** | **281** | 17.6 | **crosses the 180 cap → pins again, ~1/tick wasted** |
 
-This is also why S2 must ship with a forecast: the player needs to see "at this rate you hold ~9 ticks" or
-the equilibrium is invisible and the decision disappears.
+So a preservation tech that looks like a pure gift **reintroduces the clamp** unless capacity grows
+with the buffer (SK10) or production is reduced. That is the single most useful prediction in this
+audit, and it is cheap to test (**C**).
 
 ---
 
 ## 12. Scoring
 
-Weights express this project's own priorities (design rules: decision value first, legibility second, then
-the complexity budget). Scores are 1–5, 5 = best. "Calibration" scores *inverse* damage: 5 = no re-anchor.
+Weights repeat this project's stated priorities (design rules: decision value first, legibility
+second, then the complexity budget). Scores 1–5, 5 = best; "Calib." and "Save" are inverse
+(5 = no re-anchor, no migration).
 
 | Weight | Criterion |
 |---|---|
-| 30 % | Decision value (does it create a real choice?) |
-| 25 % | Legibility (can the player see and explain it?) |
-| 15 % | Cost (inverse: 5 = cheap) |
+| 30 % | Decision value |
+| 25 % | Legibility |
+| 15 % | Cost (inverse) |
 | 10 % | Calibration damage (inverse) |
 | 10 % | Reversibility |
-| 10 % | Save/state risk (inverse: 5 = no migration) |
+| 10 % | Save/state risk (inverse) |
 
-| Option | Value | Legibility | Cost | Calib. | Revers. | Save | **Weighted** |
+| Option | Value | Leg. | Cost | Calib. | Rev. | Save | **Weighted** |
 |---|---|---|---|---|---|---|---|
-| D0 status quo | 1 | 3 | 5 | 5 | 5 | 5 | **3.30** |
-| D1 distance fetch | 4 | 3 | 3 | 2 | 4 | 5 | **3.50** |
-| D2 larder | 5 | 3 | 2 | 2 | 3 | 1 | **3.15** |
-| D3 carriers | 3 | 2 | 1 | 2 | 2 | 1 | 2.05 |
-| D5 districts | 4 | 3 | 2 | 3 | 3 | 4 | 3.25 |
-| D6 self-provision | 2 | 2 | 4 | 3 | 4 | 5 | 2.90 |
-| S0 nothing | 1 | 4 | 5 | 5 | 5 | 5 | **3.55** |
-| S1 variety | 5 | 3 | 2 | 1 | 3 | 3 | 3.25 |
-| S2 spoilage | 4 | 4 | 4 | 3 | 5 | 5 | **4.10** |
-| S3 rations | 3 | 3 | 4 | 2 | 4 | 5 | 3.35 |
-| S4 growth ceiling | 2 | 3 | 3 | 2 | 3 | 4 | 2.70 |
-| S5 preservation | 3 | 4 | 3 | 3 | 3 | 4 | 3.35 |
-| S6 export | 4 | 3 | 2 | 2 | 2 | 3 | 2.95 |
-| S7 compost | 2 | 3 | 4 | 3 | 4 | 5 | 3.15 |
-| S8 feasts | 3 | 3 | 2 | 2 | 3 | 3 | 2.75 |
-| S9 governor | 2 | 4 | 4 | 3 | 5 | 5 | 3.50 |
-| S10 cap in ticks | 2 | 4 | 5 | 3 | 5 | 5 | **3.65** |
+| **SK10 cap in ticks** | 5 | 5 | 4 | 2 | 5 | 5 | **4.55** |
+| **SK2 preservation** | 5 | 5 | 3 | 3 | 5 | 5 | **4.50** |
+| SK1 spoilage (keep) | 4 | 4 | 5 | 3 | 5 | 5 | **4.25** |
+| SK11 plan transparency | 3 | 5 | 4 | 4 | 5 | 5 | **4.15** |
+| SK9 water loss | 4 | 4 | 4 | 3 | 5 | 5 | **4.10** |
+| AT1 distance on consumption | 5 | 3 | 3 | 2 | 5 | 5 | **3.90** |
+| AT5 quotas/priorities | 4 | 4 | 3 | 3 | 4 | 5 | **3.85** |
+| SK6 feast | 3 | 4 | 3 | 3 | 4 | 4 | 3.45 |
+| SK3 rations | 5 | 3 | 2 | 1 | 3 | 4 | 3.35 |
+| AT0 status quo | 1 | 3 | 5 | 5 | 5 | 5 | 3.30 |
+| AT2 districts | 4 | 3 | 2 | 2 | 4 | 3 | 3.15 |
+| AT3 household larder | 5 | 3 | 2 | 1 | 3 | 1 | 3.05 |
+| SK8 export | 4 | 3 | 2 | 2 | 3 | 3 | 3.05 |
+| SK4 variety | 5 | 3 | 1 | 1 | 2 | 3 | 3.00 |
+| SK7 compost | 2 | 3 | 3 | 3 | 4 | 5 | 3.00 |
+| AT6 self-provision | 2 | 2 | 4 | 4 | 4 | 5 | 3.00 |
+| SK5 growth ceiling | 2 | 3 | 3 | 2 | 3 | 4 | 2.70 |
+| AT4 carriers | 3 | 2 | 1 | 1 | 2 | 4 | 2.25 |
 
-Two results deserve comment.
+Three results deserve comment.
 
-- **S2 wins clearly (4.10)** and S10 is next (3.65), with the status quo third (3.55) — the three options
-  that cost no state. That is not a coincidence: they are the only ones whose complexity is paid in
-  *arithmetic* rather than in *content*.
-- **D2 loses to the status quo (3.15 vs 3.30)** under these weights, because its value is unrealised until
-  a need model exists and its save cost is the worst in the table. Under the owner-friendly alternative
-  weights below it climbs to 3.55 — competitive, never dominant. The honest conclusion is that **D2 is a
-  destination, not a first step**, which is what v1 guessed and v2 can now justify with numbers.
-
-Sensitivity, computed rather than asserted. With **equal weights**, the status quo ties spoilage at 4.17
-(S10 4.00, S9 3.83, D1 3.50, D2 2.67). That is the honest picture: the status quo is cheap, safe and
-legible; it loses only on decision value, which is exactly the axis the project's own rules put first. If
-the owner weights decision value at 50 % and save risk at 0, D2 rises to 3.55 — level with spoilage (3.60)
-and above D1 (3.20), i.e. **the larder becomes rational exactly when the household is declared the unit of
-care the product is about**. No weighting makes D3, D6, S4 or S8 competitive.
+- **The four cheapest options are all sink or observability work**, and the top two (cap in ticks,
+  preservation) are the two that fix the arithmetic the shipped sink left behind. This is not a
+  coincidence: the expensive options are expensive because they add state, and state is the thing
+  this codebase prices highest (migration, tests, governor).
+- **The household larder still scores below the status quo** (3.05 vs 3.30) under these weights —
+  for the same reason as in v2: its value is unrealised until a variety of needs exists, and it is
+  the only option that costs a save migration *and* per-residence state.
+- **Sensitivity**, computed rather than asserted. With **equal weights**, four options tie at the
+  top (SK1, SK2, SK10, SK11 — 4.33 each), then SK9 4.17 and the status quo 4.00: the cheap cluster
+  wins under any weighting, because all four pay in arithmetic rather than in state. AT3 falls to
+  2.67. If the owner weights decision value at 50 % and save risk at 0, AT3 rises to 3.55 — still
+  behind AT1 (3.75) and SK10 (4.35), i.e. **the larder becomes plausible exactly when the household
+  is declared the unit of care, and even then it is not the first step**. No weighting makes SK4,
+  SK5 or AT4 competitive.
 
 ---
 
 ## 13. Recommendation and staged roadmap
 
-The recommendation is **conditional and sequential**, because the cheapest steps are also the ones that
-make the later decisions measurable.
+The order below is chosen for *measurement*, not for ambition: each phase exists to make the next
+decision cheaper.
 
-### Phase 0 — legibility (done, Step066)
+### Phase 0 — repair the witness (no design change)
 
-Storage alerts are `info`, copy is "not stored", the cockpit verdict no longer escalates. Measured:
-400/400 `healthy` on the passive line, `age2` 411/413 pinned ticks healthy, one real `critical` at t=423.
-No design change.
+**Done** — [`Step101`](../roadmap/Step101-journeys-and-legibility.md) lots A and B: the three shipped lines are
+repaired, re-measured and replayed by `check-scenarios.mjs` (9/9 in 7.5 s).
 
-### Phase 1 — instrument before deciding (no gameplay change)
+Add the missing road to `balanced.jsonl` and `age2.jsonl` (`placeRoads ["11,2"]` before the sixth
+farm), re-measure both, and replace the stale header numbers. Add a scenario check to CI so the
+journeys cannot rot again. **Acceptance:** both lines end `HEALTHY` with the documented figures;
+a deliberately broken copy (no road) fails the check.
 
-1. **Loss ledger**: accumulate `foodWasted`/`waterWasted` into a `lost` stat (derived or persisted; prefer
-   derived per session) and show it in stats and in the alert. Closes F14.
-2. **Cap forecast**: "storage full in N ticks" beside the existing "stock lasts N ticks". Closes F15.
-3. **Buffers in ticks**: report stock as `X/Y (N ticks)` in the inspection/forecast, without changing the
-   cap rule. Makes F10 visible to the player and to the audit.
-4. **`surplus.jsonl` witness**: a deliberately overproducing line (the D2 opening, 400 ticks, no action)
-   that asserts the pin, the loss rate and the alert text. This is the regression net the fleet lost.
-5. **Governor stock rule**: build farms when the stock is below a target in ticks (not only when starving),
-   so the governor sees the dominant failure mode.
+### Phase 1 — SK10: capacity in ticks (headless prototype)
 
-*Acceptance:* a surplus line exists and fails if the clamp stops reporting; the ledger reconciles
-`produced − consumed − stored − lost = 0` over the run; no change to D2/age2/age3 outcomes.
+Replace `BASE_FOOD_CAPACITY = 180` with a capacity expressed in ticks (`population × N`, plus
+warehouses for headroom) and measure on all four lines. **Kill criterion:** if warehouses become
+useless (nobody ever builds one), the formula is wrong; if the doctrine can no longer be met at
+pop 24 without two warehouses, the chosen `N` is too small. **Acceptance:** the pin disappears at
+every population, `capacityShort` only appears for real storage needs, and the warehouse still has
+a decision.
 
-### Phase 2 — S2 spoilage (headless prototype, feature-flagged)
+### Phase 2 — SK2: preservation as a lever
 
-Measure at 1 %, 2 % and 3 %/tick on: passive D2, `age2`, `age3`, `surplus.jsonl`. Report equilibrium
-stock, required gross production, famine risk, governor behaviour, and the number of farms/wells each line
-needs to stay healthy. **Kill criterion:** if the playable band requires re-anchoring more than one
-building per line, or if a colony at target stock still starves without warning, the rate/forecast design
-is wrong and the option returns to the owner.
+Make `r` reducible by one tech (e.g. 3 % → 2 %), measure against Phase 1's capacity. **Kill
+criterion:** if the tech is a pure gift (always bought, never a trade-off), it needs a cost that
+bites; if it reintroduces the cap, Phase 1's formula is wrong (§11). **Acceptance:** the player can
+see the premium fall, and the deeper buffer does not pin.
 
-*Acceptance:* the pin disappears (equilibrium below cap), losses are reported as a rate with a cause, the
-forecast shows the equilibrium, and all four existing witnesses either pass unchanged or are re-anchored
-with a documented number.
+### Phase 3 — SK9: water's missing sink
 
-### Phase 3 — D1 distance-priced fetch (headless prototype)
+Either give water a stated loss (with a carry, save v20) or state explicitly that water is
+"unlimited flow, capped" by design. **Kill criterion:** if the loss makes water macro-management
+a chore in the opening (wells staffed, stock evaporating), use a leak that applies only above a
+threshold. **Acceptance:** overbuilding wells has a visible cost, and the water crisis fiction
+(§5.12 case, Steps 077–080) still reads.
 
-Price fetch labour by road-graph hops beyond a free radius, surfaced as "distribution: N workers" (or a
-workforce share). Measure on the same five lines; the known hazard is that they run at workforce
-saturation (15/15, 24/24), so any labour tax re-anchors them. **Kill criterion:** an unbounded tax causes
-a sprawl death-spiral on the age-3 line (a district too far to feed); the radius/floor must be calibrated
-like Step050's.
+### Phase 4 — AT1: distance on consumption (headless prototype)
 
-*Acceptance:* the player can see the cost, improving roads/warehouse placement measurably reduces it, and
-no line collapses into a famine it cannot diagnose.
+Price the last mile in labour, surface it as a workforce share, and measure on the same lines.
+**Kill criterion:** an unbounded tax causes a sprawl death-spiral on the age-3 line; the free
+radius and floor must be calibrated like Step050's. **Acceptance:** the cost is visible, improving
+the road network measurably reduces it, and no line starves for a reason the player cannot see.
 
-### Phase 4 — decide D2 and S1 (owner decisions, not agent decisions)
+### Phase 5 — AT3 / SK4: the household decision (owner decision, not an agent decision)
 
-D2 only if per-household shortage is a product goal after Phase 2/3 (it is the KR fiction); S1 only if
-food variety is the intended long game. Do not do both at once: D2 changes the state model, S1 changes the
-content model, and each needs its own witness set.
+Only after Phase 4's measurement: if local shortage is a product goal, the larder is the answer;
+if not, skip it and put the same budget into variety. Do not do both at once — AT3 changes the
+state model, SK4 changes the content model, and each needs its own witness set.
 
-### Explicitly not recommended
+### Explicitly not recommended now
 
-- **D3** couriers (cost/benefit at pop 16–24), **D4** market (owner-rejected), **D6** house production
-  (adds a faucet to a leak), **S7** compost (recovers part of the loss, weakening the decision), **S6**
-  export inside the MVP (reopens the Step065 question in a new costume).
-- **S1 now**: the strongest long-term answer, but it invalidates both journeys, the milestones and the
-  content before the measurement exists to tell whether it helped.
+- **AT4 carriers** (cost/benefit at pop 16–24; the Settlers fiction needs throughput UI NOVA does
+  not have).
+- **SK8 export** (reopens the Step065 market question in a new costume).
+- **SK7 compost** (recovers part of the loss, weakening the decision the sink just created).
+- **SK4/AT3 before Phase 4** (invalidates both journeys and the milestones with no measurement to
+  say it helped).
 
 ---
 
 ## 14. Predictions and falsification
 
-If the analysis is right, Phase 2 at **3 %/tick** should produce, on a re-anchored `age2` (pop 16, cap
-120): six farms at 3/tick plus the Center (19 produced for 16 eaten), equilibrium stock ~100 (6.25 ticks,
-below the cap), zero pins, and a `healthy` verdict whose storage line reports ~3/tick of spoilage instead
-of "+6 not stored". At 2 %/tick the same colony should still pin at 120 with ~2.4/tick lost — that is the
-falsifiable difference between "a rate that matters" and "a rate that decorates" (**C**).
+If the analysis is right:
+
+1. **Cap in ticks** removes the pin at pop 24 without changing the 5-tick doctrine, and the
+   warehouse remains a purchase for headroom beyond N ticks. Sub-prediction: `capacityShort` at
+   pop 16 (measured in Step068 with a 10-tick target) disappears.
+2. **Preservation at 2 %** raises the pop-16 equilibrium from 81 to 131 (8.2 ticks) and stays under
+   the 180 cap, so it is a pure gain at that population; **at 1 %** the equilibrium crosses 180 and
+   the clamp returns with ~1 unit/tick wasted. If 1 % does *not* pin, the fixed-point arithmetic
+   (not the code) is wrong.
+3. **Distance on consumption** costs the shipped journeys labour they do not have (15/16 and 24/24
+   workers), so the prototype will *fail* its journeys until they are re-anchored — the same shape
+   as Step050, which is why Step050 exempted subsistence buildings.
+4. **A repaired witness fleet** would have caught the current starvation at HEAD; a CI scenario
+   check therefore finds real regressions, not just documentation drift.
 
 What would falsify the recommendation:
 
-- If, with spoilage, the optimal play is still "build fewer farms" (because the decay cost exceeds the
-  growth benefit), then S2 is a tax, not a sink.
-- If the equilibrium stock sits at the cap for every playable rate (because production is lumpy), the cap
-  is still doing the work and S2 is cosmetic.
-- If the governor needs per-household information to keep a colony alive, D2 is not optional and the
-  roadmap order is wrong.
-- If a spoilage line cannot be made legible in one alert + one forecast row, the mechanic is too complex
-  for the UI budget and S10 (cap in ticks) plus S9 (governor) is the better pair.
+- If capacity in ticks makes the warehouse a dead building, SK10 is the wrong shape and the answer
+  is warehouses-only with a tick readout.
+- If preservation lowers `r` and players still pin, the granularity (not the rate) is the binding
+  constraint, and fractional yields or per-building rates are the real fix.
+- If the governor needs per-household information to keep a colony alive after Phase 4, AT3 is not
+  optional and the order is wrong.
+- If spoilage turns out to be unlearnable in playtests (players read `spoiled/tick` as a bug),
+  the fiction (F8) is the blocker, not the law.
 
 ---
 
 ## 15. Decisions requested from the owner
 
-Q1–Q6 were v1's. v2 keeps them, narrows Q5 (answered by Step066) and adds six.
-
-- **Q1.** Is "no market" absolute — no building whose workers hand goods to houses — so household delivery
-  must be done by the residents themselves (D2) or by a non-market carrier role (D3/D5)?
-- **Q2.** Should distance bite on labour (D1/D5) or on the household's stock (D2), or both?
-- **Q3.** Accept a save migration (`SAVE_VERSION` 18 → 19) for per-household stock, or is state-free
-  aggregate the constraint?
-- **Q4.** Which surplus sink is intended: spoilage (S2), variety (S1), preservation (S5), a higher growth
-  ceiling (S4), or a combination?
-- **Q5.** *(answered)* The storage alert is `info` since Step066; no decision needed.
-- **Q6.** Do policies/rations (design rule 8) belong to the MVP, or to Age 2+ content?
-- **Q7.** Should capacity be expressed in ticks of consumption (S10) instead of the Step031 constants?
-  This is the cheapest fix to the shrinking buffer and it changes every number in the scenarios.
-- **Q8.** May the bountiful-harvest event be re-specified so its windfall is not eaten by the clamp (e.g.
-  a temporary capacity bonus, a one-off feast, or a harvest that raises the cap)? Today it is C-wasted.
-- **Q9.** Should the loss ledger be persisted in the save (a "this city destroyed X food" history, which
-  design rule §20 likes) or only session-derived?
-- **Q10.** Is food allowed to become a *policy* resource (eat raw vs process, ration, feast) before the
-  need model exists, ATS-style, or is that out of MVP scope?
-- **Q11.** Is a district/warehouse-area concept acceptable (D5), or is the map to stay one colony-wide
-  pool?
-- **Q12.** Should the calibration doctrine move from "exact balance" to "target buffer in ticks"? Any sink
-  (S2/S1) requires it; the scenarios and the governor would encode the new doctrine.
+- **Q1.** Should capacity be expressed in ticks (`population × N`) instead of the three day-0
+  stocks, and what happens to the warehouse's role if it is?
+- **Q2.** Should the decay rate be reducible by the player (a preservation tech/building), and in
+  what range (e.g. 3 % → 2 %)? Note the coupling in §11: a lower rate raises the equilibrium.
+- **Q3.** Does water get a loss law of its own (evaporation/leak), or is "unlimited flow, capped"
+  the intended design? If a loss, is a save field (v20) acceptable?
+- **Q4.** Which attribution layer is intended: distance-priced consumption in labour (AT1),
+  priorities/quotas (AT5), districts (AT2), or household larders (AT3)? This is the question the
+  original audit was opened for.
+- **Q5.** If AT3: is a per-residence save field (v20) acceptable, and may the governor read local
+  stock?
+- **Q6.** Do rations/policies (design rule §8) belong to the MVP or to Age 2+?
+- **Q7.** May the bountiful-harvest windfall be re-specified so the clamp does not eat it
+  (temporary capacity, instant conversion, or a feast)?
+- **Q8.** Should the loss ledger be persisted (a "this city destroyed X food" history) or remain
+  session-only?
 
 ---
 
 ## 16. Out of scope
 
-- No code, no ADR, no re-anchoring, no constant changes; the plan waits for Q1–Q4/Q7/Q12.
-- Money/taxes/commerce balance (covered by the Step065 record, commit `8d89aea`).
-- Wood, stone and planks storage (not clamped the same way; separate question).
+- No code, no constant, no re-anchoring in this document; the roadmap waits for Q1–Q5.
+- Money, taxes and commerce (Step065 record; the D1/D4 rebalance dossiers).
+- Wood, stone, planks and tools storage (not clamped under this law; separate question).
 - Housing quality/satisfaction as a growth input (Step021/Step053 territory).
 - Rendering work implied by carriers, districts or household stock.
 - Multiplayer/performance beyond the existing `avgUpdateMs < 10` budget.
@@ -1145,45 +1205,70 @@ Fetched 2026-11-12. Each entry says what it is used for and its limit.
 ## Appendix A — measurement recipe
 
 ```bash
-# expand a scenario into tick/assess pairs, one JSON object per line
-# (see §3.2 of v1 for the generator used; the shape is {"cmd":"tick"} / {"cmd":"assess"} pairs)
-node tools/agent/run.mjs --json --quiet --script /tmp/idle-probe.jsonl  > /tmp/idle-out.jsonl
-node tools/agent/run.mjs --json --quiet --script /tmp/age2-probe.jsonl  > /tmp/age2-out.jsonl
-node tools/agent/run.mjs --json --quiet --script /tmp/age3-probe.jsonl  > /tmp/age3-out.jsonl
+# the three shipped lines, exactly as shipped (HEAD 1799e86, 2026-11-23)
+node tools/agent/run.mjs --json --quiet --script tools/agent/scenarios/opening.jsonl
+node tools/agent/run.mjs --json --quiet --script tools/agent/scenarios/balanced.jsonl
+node tools/agent/run.mjs --json --quiet --script tools/agent/scenarios/age2.jsonl
 ```
 
-Derived per tick: `pinned = assess.storage.foodPinned`, `lost = max(0, assess.food.balancePerTick) × pinned`
-(the clamp destroys exactly the reported balance when the stock is pinned), `bufferTicks = floor(stock /
-population)`. The `age2` replay must end at t=780, pop 16/16, money 787, verdict `healthy`; if it does
-not, the instrumented run is not the shipped scenario and the numbers are void.
+The runner prints one JSON object per input line; the readable report is the object whose `text`
+starts with `assess`. It carries `pop`, `food`, `prod`, `eaten`, `spoiled`, `net`, the reserve
+(`x.y/5 ticks (status)`), `water`, `workforce`, `no-road`, and the verdict.
 
-For a *surplus* witness (Phase 1), use the D2 opening and run 400 ticks with no commands; assert the first
-pin, the loss rate and the alert.
+The controlled experiment of §7 F7:
+
+```bash
+# same line, one inserted road between the fifth and sixth farm
+grep -v '^#' tools/agent/scenarios/balanced.jsonl \
+  | node -e 'let d="";process.stdin.on("data",c=>d+=c).on("end",()=>{const l=d.trim().split("\n");
+      const i=l.findIndex(x=>x.includes("\"farm\""));
+      l.splice(i,0,JSON.stringify({cmd:"do",command:{kind:"placeRoads",cells:["11,2"]}}));
+      console.log(l.join("\n"))})' > /tmp/balanced-road.jsonl
+node tools/agent/run.mjs --json --quiet --script /tmp/balanced-road.jsonl
+```
+
+Expected: `HEALTHY`, pop 16/16, food 40, prod 19, eaten 16, spoiled 2, reserve 5.1/5 (`building`),
+workforce 16/17, `no-road 0`. If the road does not restore those numbers, the cause is not the
+road and the finding must be withdrawn.
+
+For a surplus probe (not shipped, for Phase 1): the opening (`opening.jsonl`) is the only line with
+a stock the doctrine has not already trimmed, so it is the cheapest place to watch `spoiled/tick`
+and the reserve status move.
 
 ## Appendix B — constants at a glance
 
 | Constant | Value | Source |
 |---|---|---|
-| `FOOD_PER_FARM_PER_TICK` | 2 | `production.ts` |
-| `FOOD_PER_COLONIST_PER_TICK` | 1 | `production.ts` |
-| `WATER_PER_WELL_PER_TICK` | 2 (1 during drought) | `production.ts`, `events.ts` |
+| `BASE_FOOD_CAPACITY` | 180 (3 × day-0 stock) | `storage.ts` (Step070) |
+| `FOOD_PER_WAREHOUSE` / `BASE_WATER_CAPACITY` / `WATER_PER_WAREHOUSE` | 60 / 80 / 40 | `storage.ts` |
+| `FOOD_SPOILAGE_RATE_PER_TICK` | 0.03 (experimental) | `content/conservation.ts` |
+| `FOOD_RESERVE_TICKS` / `FOOD_TRIAGE_TICKS` | 5 / 2 | `storage/reserve.ts` |
+| `FOOD_PER_FARM_PER_TICK` (+1 `cropRotation`, +1 `irrigation`) | 2 / 3 / 4 | `production.ts`, `content/techs.ts` |
+| `FOOD_PER_COLONIST_PER_TICK` / `WATER_PER_SERVED_COLONIST_PER_TICK` | 1 / 1 | `production.ts` |
 | `FOOD_PER_COLONY_CENTER_PER_TICK` | 1 | `production.ts` |
-| `BASE_FOOD_CAPACITY` | 120 | `storage.ts` (`D2_FOOD × 2`) |
-| `FOOD_PER_WAREHOUSE` | 60 | `storage.ts` |
-| `BASE_WATER_CAPACITY` / per warehouse | 80 / 40 | `storage.ts` |
-| `HARVEST_WINDFALL_FOOD` | 40, one-off | `events.ts` |
+| `WATER_PER_WELL_PER_TICK` | 2 nominal, −1 drought | `production.ts`, `events.ts` |
+| Lean season | up to 50 % of spare farms rest, scaled by fullness | `content/seasons.ts` |
 | `LOGISTICS_FREE_RADIUS` / decay / floor | 12 hops / 4 %/hop / 60 % | `logistics.ts` |
-| D2 opening | pop 10, 60 food, 40 water, 5 farms, 5 wells, 2 workshops, 10 residences | `state.ts` |
-| Cap depth | 12 ticks @10, 7.5 @16, 5 @24 | derived |
+| `HARVEST_WINDFALL_FOOD` | 40, phase 11 | `events.ts` |
+| Water pressure | max 100, +4 at blackout, −1/tick recovery, grave ≥ 75, departures every 10 ticks | `water.ts` |
+| `SAVE_VERSION` / migration floor | 19 / 13 | `persistence/save.ts` |
+| Cap depth (food) | 18 / 11.25 / 7.5 ticks at pop 10 / 16 / 24 | derived |
+| Insurance premium at `T = 5, r = 3 %` | +18.6 % gross production | derived (§11) |
 
 ## Appendix C — glossary
 
-- **Faucet / source**: a mechanic that creates a resource from nothing (farms).
+- **Faucet / source**: a mechanic that creates a resource from nothing (farms, wells).
 - **Sink / drain**: a mechanic that removes it permanently (eating, spoilage, export).
-- **Pool**: a stock (granary).
+- **Pool**: a stock (granary, cistern).
 - **Transform**: a conversion (2 wood → 1 plank; later, grain → flour).
 - **Buffer depth**: stock ÷ consumption, in ticks.
+- **Reserve doctrine**: plan production so the steady stock reaches `T` ticks of appetite.
+- **Equilibrium `S*`**: the stock a given production settles at under decay; negative means the
+  granary empties whatever it holds.
+- **Insurance premium**: the extra production `(1 + rT)/(1 − r)` the player pays for a `T`-tick
+  buffer.
+- **Quantum**: the stock step one farm moves the equilibrium by, `yield × (1 − r)/r`.
 - **Attribution**: who receives what, from where, at what cost.
-- **Pinned**: stock at its cap, production positive.
-- **Clamp**: `clampStorage`'s truncation of a stock at capacity.
-- **Exact balance**: production = appetite, the Step065 calibration doctrine.
+- **Pinned**: stock at its cap with production still positive.
+- **Clamp**: `clampStorage`'s truncation of a stock at capacity — now a backstop, not the sink.
+- **Exact balance**: production = appetite; the pre-Step068 doctrine, now retired.

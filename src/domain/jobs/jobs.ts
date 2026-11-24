@@ -29,8 +29,10 @@ import {
  * newly operational workplace is staffed next tick — production phases
  * read the previous assignment.
  */
-/** One workplace against a road-cell set the caller gathered once. */
-function isEligibleWorkplace(building: Building, roadCells: Set<string>): boolean {
+/** One workplace against a road-cell set the caller gathered once. Exported
+ * (Step101) so the scene can mark the workplaces no road reaches with the
+ * assignment's own rule instead of re-deriving a second one. */
+export function isEligibleWorkplace(building: Building, roadCells: Set<string>): boolean {
   return (
     isActive(building) &&
     BUILDING_DEFINITIONS[building.type].jobCapacity > 0 &&

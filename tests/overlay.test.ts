@@ -3,7 +3,12 @@ import { cellKey } from "@/domain/shared/cells.js";
 import { type GameState } from "@/domain/simulation/state.js";
 import { applyCommand } from "@/domain/simulation/commands.js";
 import { stepTicks } from "@/domain/simulation/tick.js";
-import { computeOverlay, type OverlayCell, type OverlayMode } from "@/renderer/overlay.js";
+import {
+  computeAccessWarnings,
+  computeOverlay,
+  type OverlayCell,
+  type OverlayMode,
+} from "@/renderer/overlay.js";
 import { getResourceContributors } from "@/application/queries/analysis.js";
 import { stockedState, freeCell, mustOk, stripToAnchor } from "./helpers.js";
 
@@ -95,6 +100,30 @@ describe("food overlay mapping", () => {
 
 
 
+
+describe("access warnings (Step101)", () => {
+  it("marks exactly the operating workplaces no road reaches", () => {
+    const state = freshState();
+    stripToAnchor(state);
+    state.resources.money = 400;
+    const spot = freeCell(state);
+    mustOk(applyCommand(state, { kind: "placeBuilding", type: "farm", x: spot.x, y: spot.y }));
+    // Under construction nothing is marked: the site already has its own cue.
+    expect(computeAccessWarnings(state)).toEqual([]);
+    stepTicks(state, 6);
+    expect(computeAccessWarnings(state)).toEqual([cellKey(spot.x, spot.y)]);
+
+    // The road-connected colony is silent, so the marker is not decoration on
+    // every building; and a mothballed workplace is not "waiting for a road".
+    expect(computeAccessWarnings(staffedColony())).toEqual([]);
+    mustOk(applyCommand(state, {
+      kind: "setBuildingActive",
+      id: idOf(state, (b) => b.type === "farm"),
+      active: false,
+    }));
+    expect(computeAccessWarnings(state)).toEqual([]);
+  });
+});
 
 describe("resource contributors (drill-down)", () => {
   it("lists producers with their live state, mothballed ones included", () => {
