@@ -311,6 +311,33 @@ describe("stats view — what the cockpit reads, nothing invented", () => {
     expect(getColonyStats(state).waterLostPerTick).toBe(0);
   });
 
+  it("counts down to the granary filling, before the waste starts (Step102)", () => {
+    // Ten staffed farms out-produce ten mouths, so the stock climbs to the cap.
+    const state = colony({ population: 10, farms: 10, food: 150 });
+    const food = getResourceSummaries(state).food;
+    expect(food.netPerTick).toBeGreaterThan(0);
+    const ticks = food.ticksToFull;
+    expect(ticks).not.toBeNull();
+    // The walk is the tick's own law: one tick later the countdown is one less.
+    const walk = structuredClone(state);
+    stepTicks(walk, 1);
+    expect(getResourceSummaries(walk).food.ticksToFull).toBe(ticks! - 1);
+    // ...and the arrival it promises is really the cap.
+    const arrival = structuredClone(state);
+    stepTicks(arrival, ticks!);
+    expect(arrival.resources.food).toBe(foodCapacity(arrival));
+  });
+
+  it("promises no fill to a granary that cannot reach its cap (Step102)", () => {
+    // Production below appetite: the stock drains, it never fills.
+    const draining = colony({ population: 16, farms: 1, food: 60 });
+    expect(getResourceSummaries(draining).food.ticksToFull).toBeNull();
+    // Nobody keeps the granary: the Center's trickle fills it and nothing is
+    // lost, so there is no risk to announce (same rule as the loss rows).
+    const empty = colony({ population: 0, farms: 0, food: 150 });
+    expect(getResourceSummaries(empty).food.ticksToFull).toBeNull();
+  });
+
   it("charges no loss to a colony with no inhabitants (Step101)", () => {
     // The empty opening's granary is filled by the Center's trickle and the cap
     // clamps the surplus every tick — but the stock never falls and nobody

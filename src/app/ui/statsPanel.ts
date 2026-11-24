@@ -53,6 +53,10 @@ export function createStatsPanel(callbacks: {
     // "spoiled/tick" was arithmetic without a cause (audit F8).
     foodSpoilage: liveStatRow("  spoiled by damp/tick"),
     foodLost: liveStatRow("  lost to full granary/tick"),
+    // Step102: the other half of the storage story — when the granary WILL
+    // fill, so the waste is announced before the tick that starts it. Shown
+    // only while there is a countdown: a permanent "—" would be noise.
+    foodFull: liveStatRow("  full in"),
     // Step069: the reserve the production actually holds, in the doctrine's
     // own unit (ticks of consumption) with its state — the one line that says
     // whether the colony is funded, still building, thin or in deficit.
@@ -62,6 +66,7 @@ export function createStatsPanel(callbacks: {
     // "how long has this been going on" — two facts, two permanent rows.
     waterCoverage: liveStatRow("  coverage"),
     waterPressure: liveStatRow("  pressure"),
+    waterFull: liveStatRow("  full in"),
     wood: liveStatRow("Wood"),
     stone: liveStatRow("Stone"),
     planks: liveStatRow("Planks"),
@@ -240,6 +245,20 @@ export function createStatsPanel(callbacks: {
       // balance next to a falling stock is never left unexplained.
       const netText = f.netPerTick >= 0 ? `+${f.netPerTick}` : String(f.netPerTick);
       const valueText = `stock ${Math.floor(f.stock)} · net ${netText}${remaining}`;
+      // Step102: the cap countdown is the forecast's own number, so it is
+      // written here, on the resource's sub-row in the rows above. Only the
+      // resources that can actually reach a cap carry one.
+      const fullRow =
+        f.resource === "food" ? statRows.foodFull : f.resource === "water" ? statRows.waterFull : null;
+      if (fullRow) {
+        const ticks = f.ticksToFull;
+        if (ticks === null || ticks <= 0) {
+          fullRow.element.style.display = "none";
+        } else {
+          fullRow.element.style.display = "";
+          fullRow.set(`${ticks} ticks`);
+        }
+      }
       // A deficit is the law's fixed point, not the tick's delta: a granary
       // one unit above zero can show net ≈ 0 while it is on its way down.
       const valueClass =

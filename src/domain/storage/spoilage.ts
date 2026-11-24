@@ -129,6 +129,47 @@ export interface FoodTickProjection {
 }
 
 /**
+ * Ticks until the granary reaches its cap, walked on the law the phase will
+ * apply (production → conservation → consumption), one tick at a time —
+ * `stock / net` would promise an arrival that spoilage keeps postponing.
+ *
+ * Symmetric with `foodTicksRemaining` (Step102): the shortage countdown says
+ * when the stock reaches 0, this one says when it reaches the cap, so a colony
+ * at 170/180 with +6/tick learns about the waste BEFORE the first tick that
+ * destroys it. 0 means the granary is full now; null means it never fills —
+ * the law's fixed point sits below the cap, or nobody keeps the granary
+ * (`hasKeepers`: the Center's trickle does fill an empty opening, and nothing
+ * is lost there, so there is no risk to announce).
+ *
+ * Same basis as the projection: the ticks being walked are the ones ahead, and
+ * the harvest of a given tick is read once (a season boundary inside the walk
+ * is a forecast error the shortage countdown shares).
+ */
+export function foodTicksToCap(state: GameState): number | null {
+  if (!hasKeepers(state)) return null;
+  const cap = foodCapacity(state);
+  if (state.resources.food >= cap) return 0;
+  if (cap <= 0) return null;
+  const production = foodProductionForTick(state, state.tick + 1);
+  const need = state.population * FOOD_PER_COLONIST_PER_TICK;
+  let stock = state.resources.food;
+  let carry = state.foodSpoilCarry;
+  for (let ticks = 1; ticks <= 10000; ticks++) {
+    const harvest = stock + production;
+    const loss = spoilFood(harvest, carry);
+    carry = loss.carry;
+    const afterSpoilage = harvest - loss.spoiled;
+    const next = Math.min(afterSpoilage - Math.min(afterSpoilage, need), cap);
+    if (next >= cap) return ticks;
+    // The law is deterministic with a constant harvest: a stock that did not
+    // rise will never rise, so the cap is out of reach.
+    if (next <= stock) return null;
+    stock = next;
+  }
+  return null;
+}
+
+/**
  * Projection of the coming tick, in the pipeline's own order (Step069):
  * production, then conservation, then consumption, then the storage cap.
  * Same primitives as the phases (`foodProductionPerTick`, `spoilFood`,

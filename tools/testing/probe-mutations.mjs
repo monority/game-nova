@@ -520,8 +520,15 @@ const MUTATIONS = [
     id: "C4 the stats view reports water waste as food waste",
     batch: 10,
     file: "src/application/queries/stats.ts",
-    find: "    foodLostPerTick: flows?.foodWasted ?? 0,",
-    replace: "    foodLostPerTick: flows?.waterWasted ?? 0,",
+    find: "    foodLostPerTick: hasKeepers(state) ? (flows?.foodWasted ?? 0) : 0,",
+    replace: "    foodLostPerTick: hasKeepers(state) ? (flows?.waterWasted ?? 0) : 0,",
+  },
+  {
+    id: "F16 the cap countdown never announces a fill (Step102)",
+    batch: 10,
+    file: "src/domain/storage/spoilage.ts",
+    find: "    if (next >= cap) return ticks;",
+    replace: "    if (next >= cap) return null;",
   },
   {
     id: "C5 the reserve reads infinity instead of null with no mouths",

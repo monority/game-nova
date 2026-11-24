@@ -7,7 +7,8 @@ import {
 } from "@/domain/production/production.js";
 import { compareCellCoords } from "@/domain/shared/cells.js";
 import { waterBalancePerTick } from "@/domain/water/water.js";
-import { foodTicksRemaining, projectFoodTick } from "@/domain/storage/spoilage.js";
+import { foodTicksRemaining, foodTicksToCap, projectFoodTick } from "@/domain/storage/spoilage.js";
+import { waterCapacity } from "@/domain/storage/storage.js";
 import { forecastFoodReserve, type FoodReserveForecast } from "@/domain/storage/reserve.js";
 import type { StaffingOverview } from "./staffing.js";
 import { environmentAlerts } from "./alerts/environment.js";
@@ -61,6 +62,13 @@ export interface ResourceForecast {
    */
   ticksRemaining: number | null;
   /**
+   * Ticks until the stock reaches its cap, under the same law (Step102). The
+   * symmetric half of `ticksRemaining`: a colony learns it will waste before
+   * the first tick that wastes. 0 = at the cap now; null = never fills
+   * (food: the law's fixed point is below the cap, or nobody keeps it).
+   */
+  ticksToFull: number | null;
+  /**
    * Food only (Step069): the Step068 reserve doctrine applied to THIS
    * colony — target, achievable reserve, autonomy and the deficit / thin /
    * building / funded / storage-limited status. The cockpit reads this
@@ -87,6 +95,7 @@ export function getResourceSummaries(state: GameState): Record<SurvivalResource,
     spoilage: number,
     net: number,
     ticksRemaining: number | null,
+    ticksToFull: number | null,
     reserve?: FoodReserveForecast,
   ): ResourceForecast => {
     const balance = production - consumption;
@@ -99,6 +108,7 @@ export function getResourceSummaries(state: GameState): Record<SurvivalResource,
       netPerTick: net,
       stock,
       ticksRemaining,
+      ticksToFull,
       ...(reserve ? { reserve } : {}),
     };
   };
@@ -117,6 +127,7 @@ export function getResourceSummaries(state: GameState): Record<SurvivalResource,
       foodTick.spoiled,
       foodTick.net,
       foodTicksRemaining(state),
+      foodTicksToCap(state),
       forecastFoodReserve(state),
     ),
     // Water does not degrade and 1/tick per colonist is exact, so a linear
@@ -129,6 +140,11 @@ export function getResourceSummaries(state: GameState): Record<SurvivalResource,
       0,
       waterBalance,
       waterBalance < 0 ? Math.floor(state.resources.water / -waterBalance) : null,
+      // Water has neither spoilage nor a served-amount shortfall once it is
+      // rising, so stock + net × n is exact and the division is the law.
+      waterBalance > 0
+        ? Math.max(0, Math.ceil((waterCapacity(state) - state.resources.water) / waterBalance))
+        : null,
     ),
   };
 }
