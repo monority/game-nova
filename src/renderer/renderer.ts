@@ -10,6 +10,7 @@ import { buildTerrain } from "./scene/terrain.js";
 import { buildDeposits } from "./scene/deposits.js";
 import { buildRoads } from "./scene/roads.js";
 import { buildBuildings } from "./scene/buildings.js";
+import { sceneSignatures } from "./scene/signature.js";
 
 /**
  * Presentation layer (ADR-001): the renderer consumes simulation state
@@ -162,6 +163,14 @@ export function createRenderer(container: HTMLElement, state: GameState): Render
   let updateCount = 0;
   let updateMsTotal = 0;
   let lastUpdateMs = 0;
+  /**
+   * Signature of what each dynamic group currently shows (Step105). A tick that
+   * changes nothing visible skips that group's rebuild; the first update always
+   * runs because the signatures start empty.
+   */
+  let lastBuildings = "";
+  let lastRoads = "";
+  let lastDeposits = "";
 
   function perfStats(): PerfStats {
     const info = renderer.info;
@@ -186,9 +195,21 @@ export function createRenderer(container: HTMLElement, state: GameState): Render
     (scene.background as THREE.Color).setHex(atmosphere.background);
     directional.color.setHex(atmosphere.directional);
 
-    rebuildGroup(roadGroup, current, (s) => buildRoads(s, atmosphere));
-    rebuildGroup(depositGroup, current, (s) => buildDeposits(s));
-    rebuildGroup(buildingGroup, current, (s) => buildBuildings(s, overlayMode, buildingMaterialCache));
+    // Step105: rebuild only what a viewer could notice, group by group (see
+    // scene/signature.ts). A deposit shrinking no longer rebuilds the colony.
+    const signatures = sceneSignatures(current, overlayMode);
+    if (signatures.roads !== lastRoads) {
+      rebuildGroup(roadGroup, current, (s) => buildRoads(s, atmosphere));
+      lastRoads = signatures.roads;
+    }
+    if (signatures.deposits !== lastDeposits) {
+      rebuildGroup(depositGroup, current, (s) => buildDeposits(s));
+      lastDeposits = signatures.deposits;
+    }
+    if (signatures.buildings !== lastBuildings) {
+      rebuildGroup(buildingGroup, current, (s) => buildBuildings(s, overlayMode, buildingMaterialCache));
+      lastBuildings = signatures.buildings;
+    }
 
     lastUpdateMs = performance.now() - started;
     updateCount += 1;
