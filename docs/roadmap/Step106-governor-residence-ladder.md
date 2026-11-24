@@ -1,0 +1,101 @@
+# Step106 — le gouverneur essaie enfin les maisons
+
+**Date :** 2026-11-24 · **Nature :** mesure et couverture du self-play (aucune règle, aucun prix touché) ·
+**Décision propriétaire :** « vasy », après la proposition « le gouverneur ne se sert pas de la colonne
+vertébrale ».
+
+## 1. Le trou
+
+Step104 a livré l'échelle des maisons pour le joueur. Le self-play, lui, n'en achetait jamais une :
+la ligne de croissance construisait des parcelles jusqu'à son plafond et s'arrêtait là. Deux
+conséquences :
+
+- **aucune garde ne couvrait l'échelle** — un bug dans `upgradeResidence`, dans la lecture du niveau
+  par `housingCapacity` ou dans la sauvegarde serait passé sans qu'un seul test ne bouge ;
+- **on ne savait pas ce que l'échelle vaut** — « la maison est la colonne vertébrale » était une
+  intention, pas un chiffre.
+
+## 2. Ce qui a été ajouté
+
+`playGame` accepte une politique de résidence (`ResidenceUpgradePolicy`, `tests/selfplay.governor.ts`) :
+
+| Posture | Ce qu'elle fait |
+|---|---|
+| `never` *(défaut)* | l'ancien comportement, à l'identique : aucune garde existante ne bouge |
+| `prefer` | quand les places manquent, payer une marche avant une parcelle |
+| `planksShort` | la parcelle d'abord, la marche seulement si la colonie ne peut pas payer une maison en planches |
+
+La règle de `prefer` monte **le niveau le plus bas d'abord** (la pierre s'étale sur le quartier au
+lieu de s'entasser dans une tour) et ne touche qu'aux maisons **opérationnelles** : une maison en
+chantier n'a pas de place, l'améliorer achèterait un lit où personne ne peut dormir. Le gouverneur
+propose, la loi du jeu décide — la commande valide l'âge et les stocks.
+
+## 3. Mesures
+
+Banc opt-in `tests/measure-residence-ladder.test.ts` (`MEASURE_LADDER=1`), même graine, même carte,
+seule la posture change ; la carte porte les 360 pierre de la carte livrée (celle du self-play n'en a
+que 60, de quoi quinze marches). 1 500 ticks.
+
+| Ligne | pop | maisons | places | niveaux | pierre | planches | argent | bâtiments |
+|---|---|---|---|---|---|---|---|---|
+| ouverture · maisons nues | 14 | 14 | 14 | L1 14 | 120 | 1 529 | 6 476 | 37 |
+| ouverture · échelle d'abord | **28** | 14 | 28 | L2 14 | 6 | 59 | 3 605 | 50 |
+| croissance · maisons nues | **84** | 84 | 84 | L1 84 | 88 | 40 | 4 606 | 165 |
+| croissance · échelle d'abord | 72 | 66 | 79 | L1 53 · L2 13 | 13 | 0 | 5 571 | 135 |
+| croissance · échelle en secours | 84 | 84 | 84 | L1 84 | 88 | 40 | 4 606 | 165 |
+
+## 4. Ce que ça dit — et c'est l'inverse de l'intuition
+
+**Quand les maisons sont comptées, l'échelle double la colonie.** 14 maisons, 14 colons sans elle,
+**28 avec** — même empreinte, même nombre de bâtiments de logement. C'est exactement la promesse de
+Step104, et elle est vraie : 354 des 360 pierre y passent.
+
+**Quand le terrain est libre, l'échelle coûte des colons.** Sur la ligne de croissance, préférer la
+marche fait **84 → 72 colons** et brûle presque toute la pierre (88 → 13) pour sauver des planches
+que la colonie ne manquait pas (elle finit avec 40 planches dans un cas, 0 dans l'autre). Autrement
+dit : **4 pierre pour une place coûte plus cher qu'une planche pour une place**, parce que la pierre
+est la ressource rare de la carte et que les planches, elles, s'accumulent.
+
+**L'échelle en secours ne sert jamais.** La variante `planksShort` est identique à la ligne nue au
+tick près : la colonie n'est jamais à court de planches au moment où les places manquent. Les
+planches ne sont donc pas le verrou ; le prix d'une marche n'est pas un problème de monnaie
+d'échange mais de **rareté de la pierre**.
+
+La raison est arithmétique et vérifiable dans le contenu : une carrière rend 2 pierre/tick, donc une
+marche à 4 pierre coûte deux ticks de carrière ; un atelier rend 2 planches/tick, donc une maison à
+1 planche coûte un demi-tick. L'échelle n'est avantageuse que si la parcelle, elle, coûte quelque
+chose — aujourd'hui elle ne coûte qu'un demi-tick et une cellule libre, et la carte en a.
+
+## 5. La question, pour toi (je ne la tranche pas)
+
+L'échelle est un **remède au manque de terrain**, et le jeu livré n'a pas de manque de terrain : ni
+plafond de maisons, ni prix du sol. Trois directions possibles, aucune n'est prise :
+
+1. **la laisser telle quelle** : elle existe, elle marche, elle est un choix de joueur qui préfère
+   économiser une planche et une cellule (cas des colonies serrées) ;
+2. **rendre le terrain rare** : plafond de résidences par âge, ou prix du sol, ce qui donnerait à
+   l'échelle sa raison d'être — mais c'est une règle nouvelle ;
+3. **changer le prix de la marche** (moins de pierre, ou de la pierre *et* autre chose) — c'est ton
+   appel, et Step104 a déjà fixé « pas de planches » pour une bonne raison.
+
+Tant que ce n'est pas tranché, le gouverneur joue **sans** l'échelle (`never`), comme avant : les
+gardes décrivent toujours la colonie livrée.
+
+## 6. Vérifications exécutées
+
+- `tsc --noEmit` : propre. `eslint .` : propre.
+- `vitest run` : **261 passés, 3 ignorés** (42 fichiers) — le nouveau garde
+  `raises houses when it is short of slots (Step106)` tient : au moins une maison au-dessus du
+  niveau 1, plus de colons que de maisons sur la ligne de croissance, sauvegarde relue identique.
+- `audit-vacuity` : 50 fichiers, 280 déclarations, 0 constat.
+- Le banc est ignoré sans `MEASURE_LADDER=1`, comme `MEASURE_SCALE` et `MEASURE_THROUGHPUT`.
+
+## 7. Ce que ce pas ne change pas, et ce qu'il laisse ouvert
+
+- **Aucun prix, aucune règle, aucun format de sauvegarde, aucun réglage de rendu** n'a bougé.
+- La **troisième marche (outils, âge 3) reste non mesurée** : les deux lignes s'arrêtent à l'âge 2,
+  faute de nourriture/trésorerie pour le palier, donc aucun essai n'a acheté les 6 pierre + 2 outils.
+  Le dire vaut mieux que de laisser croire qu'elle est couverte : c'est le prochain trou de mesure,
+  et il demandera une ligne qui atteint l'âge 3 avec des maisons à monter.
+- Les planches qui s'accumulent (1 529 dans l'ouverture avec échelle) sont le surplus déjà connu de
+  D4, pas un effet de ce pas.
