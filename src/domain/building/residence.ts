@@ -1,4 +1,5 @@
 import {
+  BUILDING_DEFINITIONS,
   maxResidenceLevel,
   residenceLevelDefinition,
   type ResidenceLevelDefinition,
@@ -23,7 +24,8 @@ export function nextResidenceLevel(level: number): ResidenceLevelDefinition | un
  * Housing slots a building actually holds. Only residences use the ladder;
  * every other type keeps its catalog capacity (the centre and the park 0).
  */
-export function housingOf(building: Building, catalogCapacity: number): number {
+export function housingOf(building: Building): number {
+  const catalogCapacity = BUILDING_DEFINITIONS[building.type].housingCapacity;
   if (building.type !== "residence") return catalogCapacity;
   return residenceLevelDefinition(building.level)?.housing ?? catalogCapacity;
 }

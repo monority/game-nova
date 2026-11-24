@@ -4,7 +4,6 @@ import {
   environmentalQuality,
   MIN_QUALITY_FOR_ADMISSION,
 } from "@/domain/environment/environment.js";
-import { BUILDING_DEFINITIONS } from "@/content/buildings.js";
 import { housingOf } from "@/domain/building/residence.js";
 import {
   WATER_DEPARTURE_INTERVAL_TICKS,
@@ -21,7 +20,7 @@ export function housingCapacity(state: GameState): number {
   let capacity = 0;
   for (const building of Object.values(state.buildings)) {
     if (!isActive(building)) continue;
-    capacity += housingOf(building, BUILDING_DEFINITIONS[building.type].housingCapacity);
+    capacity += housingOf(building);
   }
   return capacity;
 }
