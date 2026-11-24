@@ -16,7 +16,7 @@ import {
   pollutionTicksToAdmissionBlock,
 } from "@/domain/environment/environment.js";
 import { foodCapacity, waterCapacity } from "@/domain/storage/storage.js";
-import { projectFoodTick } from "@/domain/storage/spoilage.js";
+import { hasKeepers, projectFoodTick } from "@/domain/storage/spoilage.js";
 import { currentSeason, ticksLeftInSeason } from "@/domain/season/season.js";
 import { waterProductionPerTick, workingFarms } from "@/domain/production/production.js";
 import { ticksUntilToolBill, toolReserveTarget } from "@/domain/building/tools.js";
@@ -69,7 +69,12 @@ export interface ColonyStats {
    * basis since Step069, the same number the forecast reads).
    */
   foodSpoilagePerTick: number;
-  /** Food destroyed by the storage cap on the LAST tick; 0 before any tick. */
+  /**
+   * Food destroyed by the storage cap on the LAST tick; 0 before any tick.
+   * Nothing is charged while the colony has no inhabitants (Step101): the
+   * granary is then provisioning, nobody keeps it, and its overflow never
+   * lowers the stock — the same rule that switches conservation off.
+   */
   foodLostPerTick: number;
   /**
    * Step069: the Step068 reserve as the production actually holds it, in
@@ -208,7 +213,11 @@ export function getColonyStats(
     waterCapacity: waterCapacity(state),
     resources: { ...state.resources },
     foodSpoilagePerTick: projectFoodTick(state).spoiled,
-    foodLostPerTick: flows?.foodWasted ?? 0,
+    // The cap's overflow is charged to a colony that keeps the granary
+    // (Step101, `hasKeepers`). Measured on the empty opening: stock pinned at
+    // 180 by the Center's trickle, 1/tick clamped away — the panel read that as
+    // food lost while no inhabitant existed and the stock never fell.
+    foodLostPerTick: hasKeepers(state) ? (flows?.foodWasted ?? 0) : 0,
     foodReserveTicks:
       reserve.consumptionPerTick > 0 ? reserve.equilibrium / reserve.consumptionPerTick : null,
     foodReserveTargetTicks: reserve.targetTicks,

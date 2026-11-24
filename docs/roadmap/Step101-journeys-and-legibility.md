@@ -132,6 +132,20 @@ présents dès t=0, donc 1/tick continue de se perdre au début — c'est la rè
 qu'énoncée. Une période de grâce sur cette ouverture (par exemple jusqu'à la
 première récolte) serait une décision différente, non prise ici.
 
+**Le trop-plein suit la même règle** (défaut relevé en jeu réel après le lot C).
+Sur l'ouverture vide, le Centre de colonie remplit le grenier à 180/180 alors
+qu'aucun habitant n'existe ; le plafond écrasait donc 1/tick et le panneau
+affichait `lost to full granary/tick -1` — une perte annoncée sur un stock qui ne
+baisse pas, dans une colonie que personne ne garde. La règle est maintenant le
+prédicat unique `hasKeepers(state)` (`population > 0`), dont `foodSpoils` dérive :
+la ligne du panneau (`foodLostPerTick`, `queries/stats.ts`) ne charge plus rien à
+une colonie vide, tandis que la mesure du tick (`TickFlows.foodWasted`) reste
+vraie — la projection et le tick continuent de s'accorder. Le premier colon
+rallume les deux lignes ensemble. Verrouillé par
+`charges no loss to a colony with no inhabitants` (`tests/cockpit-forecast.test.ts`).
+Le plafond lui-même n'est pas touché : F6 (le vent de récolte mangé par le
+plafond) attend toujours Q7, on ne change ici que ce que le panneau en dit.
+
 ### C3 — un bâtiment sans route se voit (cause racine de F7)
 
 L'alerte `Workplaces: N without road access` existait déjà, mais il fallait lire une
@@ -148,19 +162,22 @@ phrase puis chercher le bâtiment. Décision du propriétaire : le montrer.
   une autre raison, déjà nommée par le cockpit.
 
 **Fichiers :** `application/queries/alerts/food.ts`, `application/queries/analysis.ts`,
-`app/ui/statsPanel.ts`, `domain/storage/spoilage.ts`, `domain/jobs/jobs.ts`,
-`renderer/overlay.ts`, `renderer/scene/buildings.ts`.
+`application/queries/stats.ts`, `app/ui/statsPanel.ts`,
+`domain/storage/spoilage.ts`, `domain/jobs/jobs.ts`, `renderer/overlay.ts`,
+`renderer/scene/buildings.ts`.
 
 ## 5. Vérifications exécutées
 
 | Commande | Résultat |
 |---|---|
-| `vitest run` | **246 passed, 1 skipped** (38 fichiers), 7,5 s |
+| `vitest run` | **247 passed, 1 skipped** (38 fichiers), 31,5 s |
 | `tsc --noEmit` | propre |
 | `eslint` sur les onze fichiers touchés | propre |
 | `node tools/agent/check-scenarios.mjs` | **9/9** en 7,4 s (6 + 3 `journey-*`) |
 | garde sans la route (copie) | **FAIL**, exit 1, trois symptômes nommés |
-| Tests ajoutés | `leaves an empty colony's granary alone` (conservation), `marks exactly the operating workplaces no road reaches` (overlay), ligne de perte dans l'ordre du flux (analysis) |
+| jeu réel, ouverture vide (`vite preview` + Playwright) | t=151 · pop 0 · grenier 180/180 · `spoiled by damp/tick 0` · `lost to full granary/tick 0` · aucune alerte de perte |
+| même partie, un colon | `spoiled by damp/tick -1` + `Granary: 1/tick spoils in storage (damp and rodents · 3% of stock)` ; la nourriture repart à la baisse |
+| Tests ajoutés | `leaves an empty colony's granary alone` (conservation), `charges no loss to a colony with no inhabitants` (cockpit), `marks exactly the operating workplaces no road reaches` (overlay), ligne de perte dans l'ordre du flux (analysis) |
 
 `eslint .` reste rouge sur `playtest/longrun2/session.mjs` (artefact de playtest
 non versionné, hors de ce pas) — les fichiers modifiés ici passent. Ni l'E2E ni

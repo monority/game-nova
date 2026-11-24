@@ -40,20 +40,29 @@ export function foodEquilibriumStock(population: number, production: number): nu
 }
 
 /**
- * Conservation needs a colony to conserve (Step101, owner decision
- * 2026-11-24). The empty opening grants 60 food and no inhabitants: the law
- * used to charge 3%/tick from tick 0, so the player met a drain before meeting
- * a colonist — on a stock nobody was keeping — and the food they were counting
- * on for the first residence was already gone. The rate now applies only while
- * `population > 0`.
+ * A granary is kept by its inhabitants (Step101, owner decision 2026-11-24).
+ * The empty opening grants 60 food and no inhabitants: food that nobody is
+ * carrying neither degrades (conservation) nor counts as lost when it does not
+ * fit (storage cap) — in both cases the stock never falls, so nothing of the
+ * colony's has gone. Population drops back to 0 only by removing every
+ * residence, and the rule reads symmetrically there.
+ */
+export function hasKeepers(state: GameState): boolean {
+  return state.population > 0;
+}
+
+/**
+ * Conservation needs a colony to conserve (Step101). The law used to charge
+ * 3%/tick from tick 0, so the player met a drain before meeting a colonist, and
+ * the food they were counting on for the first residence was already gone. The
+ * rate now applies only while the granary has keepers.
  *
  * Nothing is deferred: the carried fraction is left where it is while the
  * colony is empty, so the first arrival does not receive a burst of the loss
- * it missed. Population drops back to 0 only by removing every residence, and
- * the same rule reads symmetrically there.
+ * it missed.
  */
 export function foodSpoils(state: GameState): boolean {
-  return state.population > 0;
+  return hasKeepers(state);
 }
 
 /**

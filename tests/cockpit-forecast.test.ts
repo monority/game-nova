@@ -298,7 +298,7 @@ describe("cockpit forecast — the admission gate", () => {
 
 describe("stats view — what the cockpit reads, nothing invented", () => {
   it("keeps each resource's waste on its own line", () => {
-    const state = colony({ population: 0, farms: 0 });
+    const state = colony({ population: 10, farms: 4 });
     const stats = getColonyStats(state, {
       ...emptyTickFlows(),
       foodWasted: 3,
@@ -309,6 +309,17 @@ describe("stats view — what the cockpit reads, nothing invented", () => {
     // without the tick's measurements the view reports zero, never a guess
     expect(getColonyStats(state).foodLostPerTick).toBe(0);
     expect(getColonyStats(state).waterLostPerTick).toBe(0);
+  });
+
+  it("charges no loss to a colony with no inhabitants (Step101)", () => {
+    // The empty opening's granary is filled by the Center's trickle and the cap
+    // clamps the surplus every tick — but the stock never falls and nobody
+    // keeps it, so it is not a loss, exactly as conservation does not run
+    // without keepers. Measured in the browser before: `lost to full
+    // granary/tick -1` on a 180/180 granary with 0 colonists.
+    const empty = colony({ population: 0, farms: 0 });
+    const stats = getColonyStats(empty, { ...emptyTickFlows(), foodWasted: 1 });
+    expect(stats.foodLostPerTick).toBe(0);
   });
 
   it("reports no reserve, rather than an infinite one, for a colony with no mouths", () => {
