@@ -1,5 +1,10 @@
 import { expect, it } from "vitest";
-import { playGame, upgradeCheapestResidence, type ResidenceUpgradePolicy } from "./selfplay.governor.js";
+import {
+  manageMothballs,
+  playGame,
+  upgradeCheapestResidence,
+  type ResidenceUpgradePolicy,
+} from "./selfplay.governor.js";
 import { applyCommand } from "@/domain/simulation/commands.js";
 import { canAdvanceAge } from "@/domain/progression/progression.js";
 import { housingCapacity } from "@/domain/population/population.js";
@@ -128,9 +133,14 @@ function run(
  * the governor's rung rule for 600 ticks, reporting the tick the first level-3
  * house appears and what it cost.
  */
-function runToAge3(label: string, residencePolicy: ResidenceUpgradePolicy): Snapshot {
+function runToAge3(
+  label: string,
+  residencePolicy: ResidenceUpgradePolicy,
+  housingCap = 14,
+  growthCap: number | undefined = 24,
+): Snapshot {
   const { state } = playGame(
-    -1, false, 14, 24, false, undefined, BENCH_CONFIG, TICKS, 1, 4,
+    -1, false, housingCap, growthCap, false, undefined, BENCH_CONFIG, TICKS, 1, 4,
     "conditional-wood", undefined, residencePolicy,
   );
   for (const techId of ["irrigation", "deepMining"]) {
@@ -143,6 +153,21 @@ function runToAge3(label: string, residencePolicy: ResidenceUpgradePolicy): Snap
   let fullTicks = 0;
   let firstL3 = -1;
   for (let i = 0; i < 600; i++) {
+    // The governor's own rest/wake policy, so the tail does not measure a camp
+    // that nobody has re-checked since `playGame` returned...
+    manageMothballs(state);
+    // ...plus the action that rule cannot take: the food triage can REST the
+    // wood chain but never wakes it, and the water band keeps the workshops
+    // asleep for good once production equals consumption (Step085). A player who
+    // wants to raise houses has to open the industry, so the tail does exactly
+    // that, identically in both rows — otherwise it measures a colony nobody
+    // could run rather than the price of a rung.
+    for (const b of Object.values(state.buildings)) {
+      const industrial = b.type === "lumberCamp" || b.type === "quarry" || b.type === "workshop";
+      if (industrial && !b.active) {
+        applyCommand(state, { kind: "setBuildingActive", id: b.id, active: true });
+      }
+    }
     const full = state.population >= housingCapacity(state);
     if (full) {
       fullTicks += 1;
@@ -169,6 +194,11 @@ it.skipIf(!ENABLED)("mesure l'échelle des maisons dans le self-play", () => {
     // The third rung: a directed Age-3 transition, then the same rule.
     runToAge3("âge 3 · maisons nues", "never"),
     runToAge3("âge 3 · échelle d'abord", "prefer"),
+    // The same pair with the footprint HELD at 14 houses, which is the one
+    // configuration where the ladder decides the age: the gate asks for 20
+    // slots, so 14 bare houses can never reach Age 3 and 14 raised houses can.
+    runToAge3("14 maisons · nues", "never", 14, 14),
+    runToAge3("14 maisons · échelle", "prefer", 14, 14),
   ];
   const off = rows[0]!;
   const on = rows[1]!;

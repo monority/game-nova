@@ -107,8 +107,15 @@ function countType(state: GameState, type: BuildingType): number {
   return Object.values(state.buildings).filter((b) => b.type === type).length;
 }
 
-/** Producer/parks rest at high stocks (no maintenance) and wake at low stocks. */
-function manageMothballs(state: GameState): void {
+/**
+ * Producer/parks rest at high stocks (no maintenance) and wake at low stocks.
+ *
+ * Exported since Step106: a bench that plays the governor and then keeps
+ * playing (the Age-3 pair) has to keep resting and waking the industry too, or
+ * it would measure a colony whose woodcutter is asleep for a reason nobody
+ * re-checks.
+ */
+export function manageMothballs(state: GameState): void {
   const pop = state.population;
   // Water triage (Step065): with no market draining the granary, food sits
   // high, so the food triage below never fires and the workforce ends up in
