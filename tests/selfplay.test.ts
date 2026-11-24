@@ -143,6 +143,24 @@ describe("self-play verifier", () => {
     console.log("age3 phases: " + phases.join(", "));
   }, 240000);
 
+  it("raises houses when it is short of slots (Step106)", () => {
+    // Step104 shipped the ladder with no self-play coverage: no governor policy
+    // ever bought a rung, so the growth path the owner chose was unmeasured and
+    // unwatched. The growing line now plays with the ladder ON, and the claim
+    // it has to keep is structural, not numeric: when the colony runs out of
+    // slots it pays in stone for a rung rather than waiting for a parcel, and
+    // the slots it counts are the levels it bought.
+    const { state } = playGame(-1, false, 240, 86, false, undefined, SELFPLAY_CONFIG, 1500, 1, 4, "conditional-wood", undefined, "prefer");
+    const houses = Object.values(state.buildings).filter((b) => b.type === "residence");
+    const raised = houses.filter((h) => h.level > 1);
+    expect(raised.length).toBeGreaterThan(0);
+    const slots = houses.filter((h) => h.status === "operational").reduce((sum, h) => sum + h.level, 0);
+    expect(state.population).toBeGreaterThan(houses.length);
+    expect(slots).toBeGreaterThan(houses.length);
+    const restored = parseSave(serialize(state));
+    expect(restored).toEqual(state);
+  }, 240000);
+
   it("spends the whole endgame surplus on the Age-3 technologies (Step087)", () => {
     // The main line was read as a colony whose money has nowhere to go: at
     // t=1500 it holds 57 and the treasury grows +4.00/tick forever. Measured,

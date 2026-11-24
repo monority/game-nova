@@ -10,6 +10,9 @@ import { foodProductionPerTick, nominalWaterPerWell } from "@/domain/production/
 import { TECH_DEFINITIONS } from "@/content/techs.js";
 import { canAdvanceAge } from "@/domain/progression/progression.js";
 import { foodCapacity, waterCapacity } from "@/domain/storage/storage.js";
+import { housingCapacity } from "@/domain/population/population.js";
+import { validateResidenceUpgrade } from "@/domain/building/residence.js";
+import { isActive } from "@/domain/building/building.js";
 import { planFoodReserve } from "@/domain/storage/reserve.js";
 import { parseSave, serialize } from "@/application/persistence/save.js";
 import { freeCell, mustOk } from "./helpers.js";
@@ -50,6 +53,9 @@ export const SELFPLAY_CONFIG = {
 };
 
 export const SELFPLAY_TICK_BUDGET = 1500;
+
+/** Step106: how the scripted player regards the residence ladder. */
+export type ResidenceUpgradePolicy = "never" | "prefer" | "planksShort";
 /**
  * Research order for the automated player (Step071). The three Age-1 techs
  * come first because the Age-1 gate needs three, then the rest of the catalog
@@ -227,6 +233,15 @@ export function playGame(
   // moves, and the three reference assertions keep their baseline.
   policy: IndustryAllocationPolicy = "conditional-wood",
   flows?: TickFlows,
+  // Step106: does the scripted player know the residence ladder at all? The
+  // shipped value stays `never`, so every guard above keeps describing the
+  // colony it described before Step104. The two other postures measure what
+  // the ladder is worth (docs/roadmap/Step106-governor-residence-ladder.md)
+  // instead of taking the claim on faith:
+  //  - `prefer`  buys the rung before the parcel whenever slots are short;
+  //  - `planksShort` keeps the parcel first and treats the rung as insurance,
+  //    buying it only when a house cannot be paid for in planks.
+  residencePolicy: ResidenceUpgradePolicy = "never",
 ): PlayResult {
   const state = createInitialState(config);
   if (events) {
@@ -319,6 +334,25 @@ export function playGame(
     return false;
   };
 
+  /**
+   * Step106: pay for one slot by raising a house instead of sprawling. Lowest
+   * level first, so stone is spread over the settlement rather than hoisted
+   * into one tower, and only operational houses — an unfinished house has no
+   * slots yet, so upgrading it would buy capacity nobody can sleep in.
+   * The command validates the rung, the age and the stores: the governor
+   * proposes, the game law decides.
+   */
+  const tryUpgradeResidence = (): boolean => {
+    const houses = Object.values(state.buildings)
+      .filter((b) => b.type === "residence" && isActive(b))
+      .sort((a, b) => a.level - b.level || a.y - b.y || a.x - b.x);
+    for (const house of houses) {
+      if (!validateResidenceUpgrade(state, house.id).ok) continue;
+      return applyCommand(state, { kind: "upgradeResidence", id: house.id }).ok;
+    }
+    return false;
+  };
+
   for (let t = 0; t < tickBudget; t++) {
     if (t === crisisAt) {
       state.resources.money = 0;
@@ -385,6 +419,26 @@ export function playGame(
           countType(state, "warehouse") < 4 &&
           money > 60,
         () => tryBuild("warehouse", false, 20),
+      ],
+      // Step106: a rung before a parcel. Both give exactly one slot; the rung
+      // costs stone (and later tools) and no plank, the parcel costs a plank
+      // and a cell. Gated on the colony actually being short of slots, so it
+      // never spends stone the opening needs. `planksShort` asks the same
+      // question from the other side: the ladder only exists for a colony that
+      // cannot pay a parcel, which is what makes it insurance rather than a
+      // second price list.
+      [
+        !banking &&
+          residencePolicy === "prefer" &&
+          pop >= housingCapacity(state),
+        tryUpgradeResidence,
+      ],
+      [
+        !banking &&
+          residencePolicy === "planksShort" &&
+          pop >= housingCapacity(state) &&
+          state.resources.planks < BUILDING_DEFINITIONS.residence.plankCost,
+        tryUpgradeResidence,
       ],
       [!banking && housing < capNow && pop >= housing && money > 60, () => tryBuild("residence", false, 20)],
       [!banking && countType(state, "farm") < reserve.farms && money > 60, () => tryBuild("farm", true, 20)],
