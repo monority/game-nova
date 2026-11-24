@@ -39,7 +39,7 @@ La version en ligne, ajoutée à la rangée Forecast (`stock 172 · net +5 → f
 | `vitest run` | **249 passés, 1 ignoré** (38 fichiers) |
 | `tsc --noEmit` | propre |
 | `eslint` sur les cinq fichiers touchés | propre |
-| `probe-mutations --only C4,F16` | **2 caught**, 0 problème |
+| `probe-mutations --only C4,F10` | **2 caught**, 0 problème |
 | navigateur, D2 normale | aucune ligne `full in` affichée (les deux sont masquées) |
 | navigateur, état authoré 172/180 · pop 1 | `full in 2 ticks` (Food) et `full in 6 ticks` (Water), une ligne chacune, 1440×900 et 1024×640, aucune erreur console |
 
@@ -50,7 +50,7 @@ Tests ajoutés (`tests/cockpit-forecast.test.ts`) :
 - `promises no fill to a granary that cannot reach its cap` — colonie qui draine, et ouverture vide
   gardée par personne : `null` dans les deux cas.
 
-Le banc de mutations gagne `F16` (le compte à rebours n'annonce jamais le remplissage) et **C4 est
+Le banc de mutations gagne `F10` (le compte à rebours n'annonce jamais le remplissage) et **C4 est
 réparée** : son motif citait encore `foodLostPerTick: flows?.foodWasted ?? 0,`, texte remplacé par
 `hasKeepers` au commit `fd2d3db` ; le motif n'existait plus, le banc complet aurait dit `STALE`.
 

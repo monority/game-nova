@@ -524,7 +524,7 @@ const MUTATIONS = [
     replace: "    foodLostPerTick: hasKeepers(state) ? (flows?.waterWasted ?? 0) : 0,",
   },
   {
-    id: "F16 the cap countdown never announces a fill (Step102)",
+    id: "F10 the cap countdown never announces a fill (Step102)",
     batch: 10,
     file: "src/domain/storage/spoilage.ts",
     find: "    if (next >= cap) return ticks;",
