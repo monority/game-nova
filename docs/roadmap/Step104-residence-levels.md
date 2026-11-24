@@ -96,7 +96,21 @@ la même, le seuil est inchangé, et une colonie qui reste au niveau 1 passe exa
 qu'avant. Le filtre `buildingType` de la dimension `buildings` reste supporté mais plus aucun âge ne
 l'utilise, comme la dimension `treasury` depuis Step070.
 
-## 6. Ce que ce pas ne change pas, et ce qu'il laisse ouvert
+## 6. La carte peut-elle payer ? (non, elle a été corrigée)
+
+Mesuré après coup, et c'est le genre de chiffre qui aurait tué la mécanique en silence : la carte
+livrée ne semait **qu'un gisement de 50 pierre** (`DEFAULT_CONFIG`, `src/app/boot.ts`), et la pierre
+ne repousse pas — seule la forêt repousse, par le parc. Cinquante unités, c'est **douze améliorations
+puis plus jamais rien**, alors qu'une colonie de 60 habitants logée à trois par maison demande
+`20 × (4 + 6) = 200` pierre, plus 8 par entrepôt.
+
+Le propriétaire a tranché : **agrandir les gisements**. La carte sème donc trois gisements de 120
+(360 unités) sur des cellules vérifiées libres, hors de la colonie de départ — le semis a été
+contrôlé sur la vraie carte, qui compose toujours ses 10 résidences, 24 bâtiments et 10 habitants.
+La ressource reste **finie** : c'est une réserve, pas un puits. Faire repousser la pierre est une
+décision séparée, non prise ici.
+
+## 7. Ce que ce pas ne change pas, et ce qu'il laisse ouvert
 
 Aucun self-play n'améliore de maison : le gouverneur ne connaît pas la commande, donc les gardes
 existantes décrivent toujours la colonie livrée. C'est une mécanique **de joueur** — et c'est une

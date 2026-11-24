@@ -64,7 +64,17 @@ const DEFAULT_CONFIG = {
     { x: 4, y: 4, amount: 60 },
     { x: 18, y: 6, amount: 40 },
   ],
-  stoneDeposits: [{ x: 7, y: 18, amount: 50 }],
+  // Stone became a growth material in Step104 (house upgrades cost 4 then 6),
+  // so the shipped map must be able to pay for a colony, not a dozen houses.
+  // Measured need for housing 60 at three per house: 20 × (4 + 6) = 200 stone,
+  // plus 8 per warehouse. One 50-unit pile supported twelve upgrades and then
+  // nothing forever; three 120-unit deposits leave room to build, store and
+  // upgrade, while still being finite.
+  stoneDeposits: [
+    { x: 7, y: 18, amount: 120 },
+    { x: 17, y: 17, amount: 120 },
+    { x: 4, y: 15, amount: 120 },
+  ],
 };
 
 // Palette unlocks follow building ages (requiredAge on the content entries);
