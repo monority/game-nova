@@ -14,10 +14,13 @@ import type { WorldConfig } from "@/domain/world/world.js";
  *
  *   MEASURE_LADDER=1 node node_modules/vitest/vitest.mjs run tests/measure-residence-ladder.test.ts
  *
- * The map is the self-play one, except for the stone: the harness map seeds a
- * single 60-unit deposit, which pays for fifteen rungs and then strands the
- * ladder, so the bench uses the SHIPPED map's total (three deposits, 360) to
- * answer the game's question rather than the fixture's.
+ * The map is the self-play one, with one change: the stone. The harness map seeds
+ * a single 60-unit deposit, which pays for fifteen rungs and then strands the
+ * ladder, so the bench carries the shipped map's stone total (three deposits,
+ * 360). The 24×24 shipped map itself is NOT used here: measured on it, the
+ * governor's camps and quarry end up with no adjacent road (`isEligibleWorkplace`
+ * false, 0 workers all run), so no wood is cut and every workshop starves — a
+ * harness-placement finding, not a game one, and not what this bench measures.
  */
 const ENABLED = import.meta.env.MEASURE_LADDER === "1";
 

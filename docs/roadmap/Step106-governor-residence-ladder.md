@@ -63,16 +63,23 @@ tick près : la colonie n'est jamais à court de planches au moment où les plac
 planches ne sont donc pas le verrou ; le prix d'une marche n'est pas un problème de monnaie
 d'échange mais de **rareté de la pierre**.
 
-**La marche « outils » n'est pas chère : elle est verrouillée.** Les deux lignes s'arrêtent en âge 2,
-donc le banc ajoute une paire « âge 3 » qui suit la queue dirigée du garde de Step035 (rechercher
-les deux technologies d'âge 2 quand la trésorerie le permet, puis passer l'âge) et rejoue la règle
-pendant 600 ticks. Résultat : 24 maisons, 17 marches à 4 pierre payées (`prefer`), et **aucune
-maison de niveau 3** — parce que la colonie a **0 outil**. Non pas faute de pierre (il en reste
-104 dans la ligne nue), mais parce que les 4 ateliers sont construits et **aucun n'a d'ouvrier** :
-l'ordre d'embauche sert les fermes puis les puits, et à 24 habitants comme à 84 il ne reste personne
-pour un atelier. Sans ouvrier, pas d'outil ; sans outil, la marche ne s'ouvre jamais. Le prix
-« 2 outils » n'est donc pas un prix, c'est un verrou : la seule ressource que la colonie ne produit
-jamais.
+**La marche « outils » n'est jamais achetée, et la cause immédiate est le bois.** Les deux lignes
+s'arrêtent en âge 2, donc le banc ajoute une paire « âge 3 » qui suit la queue dirigée du garde de
+Step035 (rechercher les deux technologies d'âge 2 quand la trésorerie le permet, puis passer
+l'âge) et rejoue la règle pendant 600 ticks. Résultat : 17 marches à 4 pierre payées, **aucune
+maison de niveau 3**, 0 outil. Sondé à l'état d'arrivée (pop 41) : **0 bois en stock**, les 4
+ateliers sont construits et tous les quatre sont écartés par la loi W1 avec le motif `no-input`
+(pas de lot de bois), 12 fermes et 22 puits occupent 34 des 41 habitants, et le bûcheron n'a
+**aucun ouvrier**. La chaîne est donc : pas d'ouvrier au bûcheron → pas de bois → pas de planche ni
+d'outil → la marche reste fermée.
+
+**Ce que cette mesure ne prouve pas.** Que ce soit impossible pour un joueur. Le maillon suspect est
+le bûcheron, pas le prix : sur la carte livrée en 24×24, une sonde a trouvé le bûcheron et la
+carrière **sans route adjacente** (`isEligibleWorkplace` faux, donc hors de l'ordre d'embauche pour
+toute la partie) — c'est un problème de placement du gouverneur, pas une règle du jeu. Tant que ce
+maillon n'est pas diagnostiqué, il serait malhonnête de conclure « la marche 3 est du contenu
+mort » : on sait seulement qu'**aucune ligne de référence ne l'atteint**, et que le gouverneur ne
+creuse pas le bois qu'il faudrait pour l'atteindre.
 
 La raison est arithmétique et vérifiable dans le contenu : une carrière rend 2 pierre/tick, donc une
 marche à 4 pierre coûte deux ticks de carrière ; un atelier rend 2 planches/tick, donc une maison à
@@ -92,8 +99,7 @@ plafond de maisons, ni prix du sol. Trois directions possibles, aucune n'est pri
    appel, et Step104 a déjà fixé « pas de planches » pour une bonne raison ;
 4. **débloquer les outils** : la marche 3 demande un atelier qui tourne, et aucune colonie de
    référence n'en fait tourner un. Soit un levier d'embauche (un atelier prioritaire, ou un ordre
-   qui laisse un ouvrier à l'industrie), soit un outil qui ne vienne pas d'un atelier. Sans ça, la
-   marche 3 est du contenu mort, quel que soit son prix.
+   qui laisse un ouvrier à l'industrie), soit un outil qui ne vienne pas d'un atelier.
 
 Tant que ce n'est pas tranché, le gouverneur joue **sans** l'échelle (`never`), comme avant : les
 gardes décrivent toujours la colonie livrée.
@@ -111,11 +117,13 @@ gardes décrivent toujours la colonie livrée.
 
 - **Aucun prix, aucune règle, aucun format de sauvegarde, aucun réglage de rendu** n'a bougé.
 - La **troisième marche est mesurée depuis** (paire « âge 3 » ci-dessus) : elle n'est pas achetée,
-  et la raison est nommée — 0 atelier avec un ouvrier, donc 0 outil. La *loi* du niveau 3, elle, est
-  déjà couverte par `tests/residence-levels.test.ts` ; ce n'est pas la règle qui manque, c'est
-  l'économie qui ne mène jamais jusque-là.
+  et le maillon qui la bloque est nommé — pas de bois, donc pas d'atelier qui tourne, donc pas
+  d'outil. La *loi* du niveau 3, elle, est déjà couverte par `tests/residence-levels.test.ts`.
+- **Le prochain pas de diagnostic est le bûcheron**, pas le prix : sur la carte 24×24, bûcheron et
+  carrière sortent de l'ordre d'embauche faute de route adjacente. À vérifier avant toute décision
+  d'équilibrage ; le banc garde donc la carte 16×16, où le gouverneur fonctionne.
 - Une mesure reste ouverte : **le prix de la marche 3 une fois qu'un outil existe**. Pour l'obtenir
-  il faudrait une colonie qui fait tourner un atelier en âge 3, et aucune ligne de référence n'y
-  arrive aujourd'hui — le banc le dit au lieu de l'inventer.
+  il faut une colonie qui fait tourner un atelier en âge 3, et aucune ligne de référence n'y arrive
+  aujourd'hui — le banc le dit au lieu de l'inventer.
 - Les planches qui s'accumulent (1 529 dans l'ouverture avec échelle) sont le surplus déjà connu de
   D4, pas un effet de ce pas.
