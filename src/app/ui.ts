@@ -56,6 +56,8 @@ export interface UiCallbacks {
   onRemoveBuilding(id: string): void;
   onRemoveRoadCell(cell: string): void;
   onSetBuildingActive(id: string, active: boolean): void;
+  /** Step104: buy the next residence level from the inspection panel. */
+  onUpgradeResidence(id: string): void;
   onOverlayChanged(mode: OverlayMode): void;
   onEventsToggled(): void;
   onEventsFrequencyCycled(): void;
@@ -85,6 +87,7 @@ export function createUi(container: HTMLElement, callbacks: UiCallbacks): Ui {
     onRemoveBuilding: callbacks.onRemoveBuilding,
     onRemoveRoadCell: callbacks.onRemoveRoadCell,
     onSetBuildingActive: callbacks.onSetBuildingActive,
+    onUpgradeResidence: callbacks.onUpgradeResidence,
   });
   const progression = createProgressionPanel({
     onResearchTech: callbacks.onResearchTech,

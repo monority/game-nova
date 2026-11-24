@@ -35,6 +35,7 @@ function probe(x: number, y: number): Building {
     constructionTicksLeft: 0,
     staffed: true,
     active: true,
+    level: 1,
   };
 }
 

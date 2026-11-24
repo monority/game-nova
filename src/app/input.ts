@@ -13,7 +13,11 @@ import {
 } from "@/domain/environment/environment.js";
 import { getStaffingOverview } from "@/application/queries/staffing.js";
 import { BUILDING_DEFINITIONS } from "@/content/buildings.js";
-import { BUILDING_DETAIL } from "./details.js";
+import {
+  BUILDING_DETAIL,
+  residenceLevelLine,
+  residenceUpgradeLine,
+} from "./details.js";
 import { refusalLine } from "./refusals.js";
 import { depositLine, woodLine } from "@/application/queries/forest.js";
 import type { Ui } from "./ui.js";
@@ -118,11 +122,17 @@ export function attachInput(ctx: InputContext): {
         // staffing line for workplaces: rank in the fixed assignment order
         // and its state (staffed / idle / mothballed / no road / building)
         const staffing = getStaffingOverview(state).entries.find((e) => e.id === building.id);
+        const levelLine =
+          building.type === "residence" ? ` · ${residenceLevelLine(state, building.id)}` : "";
         ui.showInspection({
           kind: "building",
           id: building.id,
-          label: `${building.id} — ${building.type} · ${building.status}${building.active ? "" : " · mothballed"}`,
+          label: `${building.id} — ${building.type} · ${building.status}${building.active ? "" : " · mothballed"}${levelLine}`,
           detail: BUILDING_DETAIL[building.type],
+          upgrade:
+            building.type === "residence"
+              ? residenceUpgradeLine(state, building.id)
+              : undefined,
           active: building.active,
           staffing: staffing?.staffingLine,
           activity: staffing?.activityLine,

@@ -16,7 +16,7 @@ import type { GameState } from "@/domain/simulation/state.js";
  * legacy migration chain (user decision; no legacy saves exist).
  */
 
-export const SAVE_VERSION = 23;
+export const SAVE_VERSION = 24;
 /** Oldest save version this build can migrate forward. */
 export const MIGRATABLE_SAVE_VERSION = 13;
 /**

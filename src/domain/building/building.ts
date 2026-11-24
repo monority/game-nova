@@ -1,4 +1,8 @@
-import { BUILDING_DEFINITIONS, type BuildingType } from "@/content/buildings.js";
+import {
+  BUILDING_DEFINITIONS,
+  RESIDENCE_STARTING_LEVEL,
+  type BuildingType,
+} from "@/content/buildings.js";
 
 export type BuildingStatus = "underConstruction" | "operational";
 
@@ -18,6 +22,12 @@ export interface Building {
    * commerce. Reactivation takes effect at the next simulation tick.
    */
   active: boolean;
+  /**
+   * Residence level (Step104): 1 for every house as built, 2 and 3 bought with
+   * stone and then tools. Meaningless for other types, which stay at 1. Older
+   * saves carry no field and load as level 1.
+   */
+  level: number;
 }
 
 /** Operational AND active: the filter every production/economy phase uses. */
@@ -52,5 +62,6 @@ export function createBuilding(id: string, type: BuildingType, x: number, y: num
     constructionTicksLeft: definition.constructionTicks,
     staffed: false,
     active: true,
+    level: RESIDENCE_STARTING_LEVEL,
   };
 }

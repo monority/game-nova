@@ -1,4 +1,9 @@
-import { BUILDING_DEFINITIONS, type BuildingType } from "@/content/buildings.js";
+import {
+  BUILDING_DEFINITIONS,
+  RESIDENCE_STARTING_LEVEL,
+  maxResidenceLevel,
+  type BuildingType,
+} from "@/content/buildings.js";
 import { TECH_DEFINITIONS } from "@/content/techs.js";
 import { cellKey, parseCellKey } from "@/domain/shared/cells.js";
 import type { Building, BuildingStatus } from "@/domain/building/building.js";
@@ -139,6 +144,20 @@ export function parseSave(input: unknown): GameState {
     if (status === "underConstruction" && constructionTicksLeft === 0) {
       throw new SaveValidationError(`building ${id} is under construction with no time left`);
     }
+    // v24 (Step104): the residence level. Absent in v23 and older, where every
+    // house was level 1 — that is exactly what the default says, so the load
+    // is value-preserving. The field is meaningless on other types, and a save
+    // claiming otherwise is corrupt data rather than a house with two lives.
+    const level =
+      raw.level === undefined
+        ? RESIDENCE_STARTING_LEVEL
+        : expectPositiveInt(raw.level, "building.level");
+    if (type !== "residence" && level !== RESIDENCE_STARTING_LEVEL) {
+      throw new SaveValidationError(`building ${id} is a ${type} with level ${level}`);
+    }
+    if (level > maxResidenceLevel()) {
+      throw new SaveValidationError(`building ${id} has an unknown residence level: ${level}`);
+    }
     buildings[id] = {
       id,
       type,
@@ -148,6 +167,7 @@ export function parseSave(input: unknown): GameState {
       constructionTicksLeft,
       staffed: expectBoolean(raw.staffed, "building.staffed"),
       active: expectBoolean(raw.active, "building.active"),
+      level,
     };
   }
   if (!buildings["colony-center"]) {

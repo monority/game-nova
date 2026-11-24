@@ -157,3 +157,55 @@ export const BUILDING_DEFINITIONS: Record<BuildingType, BuildingDefinition> = {
 };
 
 export const ROAD_MONEY_COST_PER_CELL = 5;
+
+/**
+ * Residence levels — the colony's spine (Step104, owner decision 2026-11-24:
+ * "la pierre doit être un matériau de construction" and a single progress
+ * object).
+ *
+ * Everything the colony extracts can now be spent on the same question: how
+ * many people does one house sleep? Level 1 is the shipped house; level 2 is
+ * masonry, so it is the first real consumer of stone; level 3 is fitted with
+ * workshop tools. Each level adds one housing slot, which is what the
+ * population phase admits colonists against (`housingCapacity`), so the
+ * materials chain — planks, then stone, then tools — is the growth path.
+ *
+ * Costs are content, not rules: changing a price here changes the game and
+ * nothing else. They are sized on the measured yields (a staffed workshop makes
+ * 2 planks/tick, a staffed quarry 2 stone/tick), i.e. one upgrade is a handful
+ * of ticks of one building, never a stockpile target.
+ */
+export interface ResidenceLevelDefinition {
+  level: number;
+  /** Colonists this house sleeps at that level. */
+  housing: number;
+  /** Age required to buy the upgrade (`0` for the level every house starts at). */
+  requiredAge: number;
+  plankCost: number;
+  stoneCost: number;
+  toolCost: number;
+}
+
+export const RESIDENCE_LEVELS: readonly ResidenceLevelDefinition[] = [
+  { level: 1, housing: 1, requiredAge: 1, plankCost: 0, stoneCost: 0, toolCost: 0 },
+  // The stone step, open from Age 1: the owner's rule is that stone IS a
+  // construction material, so the first house upgrade must not wait for an age
+  // (a warehouse was stone's only use before this, and only ever eight units).
+  { level: 2, housing: 2, requiredAge: 1, plankCost: 2, stoneCost: 4, toolCost: 0 },
+  // The tool step: one upgrade now competes with the wear reserve, which is
+  // the trade-off old houses were supposed to pose and never did.
+  { level: 3, housing: 3, requiredAge: 3, plankCost: 4, stoneCost: 6, toolCost: 2 },
+];
+
+/** The level a house is built at, and the last one it can reach. */
+export const RESIDENCE_STARTING_LEVEL = 1;
+export function maxResidenceLevel(): number {
+  return RESIDENCE_LEVELS.length;
+}
+
+/** The definition for a level, or undefined when the level does not exist. */
+export function residenceLevelDefinition(
+  level: number,
+): ResidenceLevelDefinition | undefined {
+  return RESIDENCE_LEVELS.find((definition) => definition.level === level);
+}

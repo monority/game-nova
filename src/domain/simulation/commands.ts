@@ -3,7 +3,14 @@ import { validatePlacement, validateRoads, validateRemoval, validateRoadRemoval,
 import { createBuilding } from "@/domain/building/building.js";
 import { createRoad } from "@/domain/road/road.js";
 import { parseCellKey } from "@/domain/shared/cells.js";
-import { deductMoney, deductPlanks, deductStone, deductWater } from "@/domain/resource/resource.js";
+import {
+  deductMoney,
+  deductPlanks,
+  deductStone,
+  deductTools,
+  deductWater,
+} from "@/domain/resource/resource.js";
+import { validateResidenceUpgrade } from "@/domain/building/residence.js";
 import { canAdvanceAge, hasTech } from "@/domain/progression/progression.js";
 import { TECH_DEFINITIONS } from "@/content/techs.js";
 import type { EventFrequency } from "@/domain/events/events.js";
@@ -22,6 +29,7 @@ export type Command =
   | { kind: "removeBuilding"; id: string }
   | { kind: "removeRoads"; cells: readonly string[] }
   | { kind: "setBuildingActive"; id: string; active: boolean }
+  | { kind: "upgradeResidence"; id: string }
   | { kind: "researchTech"; techId: string }
   | { kind: "advanceAge" }
   | { kind: "configureEvents"; enabled: boolean; frequency: EventFrequency };
@@ -42,6 +50,8 @@ export function applyCommand(state: GameState, command: Command): CommandResult 
       return applyRemoveRoads(state, command.cells);
     case "setBuildingActive":
       return applySetBuildingActive(state, command.id, command.active);
+    case "upgradeResidence":
+      return applyUpgradeResidence(state, command.id);
     case "researchTech":
       return applyResearchTech(state, command.techId);
     case "advanceAge":
@@ -72,6 +82,25 @@ function applyPlaceBuilding(
   const id = `building-${state.buildingCounter}`;
   state.buildingCounter += 1;
   state.buildings[id] = createBuilding(id, type, x, y);
+  return { ok: true };
+}
+
+/**
+ * Buy the next rung of a house (Step104). Same contract as placement: the
+ * validation runs first, then the stores are deducted atomically, then the
+ * level moves. An upgrade is instant — the two-tick wait belongs to the
+ * building, not to the materials already on site.
+ */
+function applyUpgradeResidence(state: GameState, id: string): CommandResult {
+  const building = state.buildings[id];
+  if (!building) return { ok: false, reason: "unknownBuilding" };
+  const validation = validateResidenceUpgrade(state, id);
+  if (!validation.ok) return validation;
+  const { next } = validation;
+  deductPlanks(state.resources, next.plankCost);
+  deductStone(state.resources, next.stoneCost);
+  deductTools(state.resources, next.toolCost);
+  building.level = next.level;
   return { ok: true };
 }
 

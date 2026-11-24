@@ -243,6 +243,21 @@ export function boot(root: HTMLElement, options: InitialStateOptions = {}): { st
       if (building) input.inspectAt(building.x, building.y);
       else ui.showInspection(null);
     },
+    onUpgradeResidence: (id) => {
+      if (!ui) return;
+      const result = applyCommand(state, { kind: "upgradeResidence", id });
+      const level = state.buildings[id]?.level;
+      ui.setStatus(
+        result.ok
+          ? `House upgraded to level ${String(level)} — the new slot admits at the next tick.`
+          : `Cannot upgrade — ${refusalLine(result.reason)}.`,
+      );
+      renderer.update(state);
+      refreshStats();
+      // the offer, the price and the label all move with the level
+      const building = state.buildings[id];
+      if (building) input.inspectAt(building.x, building.y);
+    },
     onOverlayChanged: (mode) => {
       if (!ui) return;
       overlayMode = mode;

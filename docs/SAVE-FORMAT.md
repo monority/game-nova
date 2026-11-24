@@ -30,8 +30,11 @@ Save
 
 Exact schema is an implementation decision.
 
-> **Current implementation (2026-11-17):** `SAVE_VERSION = 22`,
-> `MIGRATABLE_SAVE_VERSION = 13`, sequential migration chain v13 → v22:
+> **Current implementation (2026-11-24, Step104):** `SAVE_VERSION = 24`,
+> `MIGRATABLE_SAVE_VERSION = 13`, sequential migration chain v13 → v22 plus two
+> optional fields whose absence means the old behaviour, so they need no step:
+> `wearEnabled` (v23, absent = the shipped law) and `building.level` (v24,
+> absent = level 1, which is what every house was). The chain:
 > mothball flag (v14), pollution (v15), age + techs (v16), deposit capacity
 > (v17), controlled events (v18), food spoilage carry (v19), water pressure
 > (v20), water crisis counter (v21), hydric reserve latch (v22). Each step is a

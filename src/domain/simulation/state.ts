@@ -174,6 +174,9 @@ function prePlaceColonyCenter(state: GameState): void {
         constructionTicksLeft: 0,
         staffed: false,
         active: true,
+        // after `active`, like createBuilding: the save is a JSON string and
+        // two states that differ only in key order would not round-trip
+        level: 1,
       };
       state.buildings[COLONY_CENTER_ID] = anchor;
       return;

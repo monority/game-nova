@@ -5,18 +5,23 @@ import {
   MIN_QUALITY_FOR_ADMISSION,
 } from "@/domain/environment/environment.js";
 import { BUILDING_DEFINITIONS } from "@/content/buildings.js";
+import { housingOf } from "@/domain/building/residence.js";
 import {
   WATER_DEPARTURE_INTERVAL_TICKS,
   WATER_DEPARTURE_POPULATION_FLOOR,
   WATER_PRESSURE_MAX,
 } from "@/domain/water/water.js";
 
-/** Housing capacity = active operational residences × capacity (1 each). */
+/**
+ * Housing capacity = what the active operational houses sleep (Step104: a
+ * house holds one colonist at level 1, two at level 2, three at level 3, so the
+ * residence ladder is the growth path rather than a footprint count).
+ */
 export function housingCapacity(state: GameState): number {
   let capacity = 0;
   for (const building of Object.values(state.buildings)) {
     if (!isActive(building)) continue;
-    capacity += BUILDING_DEFINITIONS[building.type].housingCapacity;
+    capacity += housingOf(building, BUILDING_DEFINITIONS[building.type].housingCapacity);
   }
   return capacity;
 }

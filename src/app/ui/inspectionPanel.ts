@@ -29,6 +29,12 @@ export interface RemoveBuildingInfo {
    * a camp, the anchor's trickle, the park's regrowth. States only.
    */
   wood?: string;
+  /**
+   * Residence upgrade offer (Step104): the label states the price, and the
+   * button exists only when the command would accept it — the panel never
+   * shows an upgrade the simulation would refuse.
+   */
+  upgrade?: string;
 }
 
 export interface RemoveRoadInfo {
@@ -49,6 +55,7 @@ export function createInspectionPanel(callbacks: {
   onRemoveBuilding(id: string): void;
   onRemoveRoadCell(cell: string): void;
   onSetBuildingActive(id: string, active: boolean): void;
+  onUpgradeResidence(id: string): void;
 }): InspectionPanel {
   let currentInspection: InspectionInfo = null;
 
@@ -65,6 +72,10 @@ export function createInspectionPanel(callbacks: {
   const reactivateButton = textButton("Reactivate", "reactivate-building", () => {
     const info = currentInspection;
     if (info && info.kind === "building") callbacks.onSetBuildingActive(info.id, true);
+  });
+  const upgradeButton = textButton("Upgrade", "upgrade-residence", () => {
+    const info = currentInspection;
+    if (info && info.kind === "building") callbacks.onUpgradeResidence(info.id);
   });
   const removeBuildingButton = textButton("Remove", "remove-building", () => {
     const info = currentInspection;
@@ -152,6 +163,10 @@ export function createInspectionPanel(callbacks: {
         const wood = staticNote(info.wood, "nova-note--mb");
         wood.dataset.wood = info.id;
         element.appendChild(wood);
+      }
+      if (info.upgrade) {
+        element.appendChild(staticNote(info.upgrade, "nova-note--mb"));
+        element.appendChild(upgradeButton);
       }
       if (info.id === "colony-center") {
         element.appendChild(
