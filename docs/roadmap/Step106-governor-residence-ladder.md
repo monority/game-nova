@@ -43,8 +43,10 @@ que 60, de quoi quinze marches). 1 500 ticks.
 | croissance · maisons nues | **84** | 84 | 84 | L1 84 | 88 | 40 | 4 606 | 165 | 0 | 0/4 |
 | croissance · échelle d'abord | 72 | 66 | 79 | L1 53 · L2 13 | 13 | 0 | 5 571 | 135 | 0 | 0/4 |
 | croissance · échelle en secours | 84 | 84 | 84 | L1 84 | 88 | 40 | 4 606 | 165 | 0 | 0/4 |
-| âge 3 · maisons nues | 24 | 24 | 24 | L1 24 | 104 | 1 227 | 6 845 | 56 | 0 | 0/4 |
-| âge 3 · échelle d'abord | 41 | 24 | 41 | L1 7 · L2 17 | 0 | 50 | 6 988 | 70 | 0 | 0/4 |
+| âge 3 · maisons nues | 24 | 24 | 24 | L1 24 | 104 | 1 477 | 6 063 | 56 | 4 | 0/4 |
+| âge 3 · échelle d'abord | 48 | 24 | 49 | L2 23 · **L3 1** | 0 | 64 | 4 707 | 70 | 38 | 1/4 |
+| 14 maisons · nues (reste en âge 2) | 14 | 14 | 14 | L1 14 | 120 | 2 529 | 11 211 | 37 | 0 | 1/4 |
+| 14 maisons · échelle | 28 | 14 | 29 | L2 13 · **L3 1** | 7 | 59 | 3 614 | 50 | 2 | 0/4 |
 
 ## 4. Ce que ça dit — et c'est l'inverse de l'intuition
 
@@ -63,23 +65,31 @@ tick près : la colonie n'est jamais à court de planches au moment où les plac
 planches ne sont donc pas le verrou ; le prix d'une marche n'est pas un problème de monnaie
 d'échange mais de **rareté de la pierre**.
 
-**La marche « outils » n'est jamais achetée, et la cause immédiate est le bois.** Les deux lignes
-s'arrêtent en âge 2, donc le banc ajoute une paire « âge 3 » qui suit la queue dirigée du garde de
-Step035 (rechercher les deux technologies d'âge 2 quand la trésorerie le permet, puis passer
-l'âge) et rejoue la règle pendant 600 ticks. Résultat : 17 marches à 4 pierre payées, **aucune
-maison de niveau 3**, 0 outil. Sondé à l'état d'arrivée (pop 41) : **0 bois en stock**, les 4
-ateliers sont construits et tous les quatre sont écartés par la loi W1 avec le motif `no-input`
-(pas de lot de bois), 12 fermes et 22 puits occupent 34 des 41 habitants, et le bûcheron n'a
-**aucun ouvrier**. La chaîne est donc : pas d'ouvrier au bûcheron → pas de bois → pas de planche ni
-d'outil → la marche reste fermée.
+**La marche « outils » s'achète, et elle a coûté 6 pierre + 2 outils.** Les deux premières lignes
+s'arrêtent en âge 2, donc le banc ajoute des paires « âge 3 » qui suivent la queue dirigée du garde
+de Step035 (rechercher les deux technologies d'âge 2 quand la trésorerie le permet, puis passer
+l'âge) et rejouent la règle pendant 600 ticks. Avec l'industrie ouverte, **la première maison de
+niveau 3 arrive au tick 1 503** (ligne à 14 maisons) et au tick 1 518 (ligne à 24 maisons), payée
+en pierre et en outils sans que rien d'autre ne bouge.
 
-**Ce que cette mesure ne prouve pas.** Que ce soit impossible pour un joueur. Le maillon suspect est
-le bûcheron, pas le prix : sur la carte livrée en 24×24, une sonde a trouvé le bûcheron et la
-carrière **sans route adjacente** (`isEligibleWorkplace` faux, donc hors de l'ordre d'embauche pour
-toute la partie) — c'est un problème de placement du gouverneur, pas une règle du jeu. Tant que ce
-maillon n'est pas diagnostiqué, il serait malhonnête de conclure « la marche 3 est du contenu
-mort » : on sait seulement qu'**aucune ligne de référence ne l'atteint**, et que le gouverneur ne
-creuse pas le bois qu'il faudrait pour l'atteindre.
+**Pourquoi elle n'y arrivait pas avant : le gouverneur, pas le jeu.** Trois sondes successives l'ont
+établi, et deux de mes hypothèses sont tombées en route (c'est pour ça qu'elles sont notées) :
+
+- le bûcheron a bien une route — la piste « placement » était fausse ;
+- il était **endormi** : le triage alimentaire (`food < pop × 2`) repose le bûcheron et la carrière,
+  et **rien ne les réveille jamais**. Le triage ne fait que reposer ;
+- les ateliers, eux, dorment pour une autre raison connue depuis Step085 : la bande d'eau
+  (`water < pop`) les éteint, et à production égale à la consommation le stock ne remonte jamais à
+  `pop × 2`. Résultat : **0 bois, 0 planche, 0 outil**, pour toute la partie.
+
+Ce sont deux **postures du gouverneur**, pas des règles du jeu. Le banc ne les réécrit donc pas :
+la queue de l'âge 3 nomme l'action qu'un joueur ferait — ouvrir l'industrie — et l'applique
+**identiquement aux deux lignes**, pour mesurer le prix d'une marche et non la politique de repos.
+
+**Et à empreinte fixe, l'échelle décide de l'âge.** Avec 14 maisons pour toujours, la ligne nue
+reste en **âge 2** : la porte demande 20 places et 14 maisons nues n'en font que 14. La même
+empreinte, mais améliorée, entre en âge 3 et y achète une maison de niveau 3. C'est le seul cas où
+l'échelle change la partie au lieu de la ralentir, et il est net.
 
 La raison est arithmétique et vérifiable dans le contenu : une carrière rend 2 pierre/tick, donc une
 marche à 4 pierre coûte deux ticks de carrière ; un atelier rend 2 planches/tick, donc une maison à
@@ -97,9 +107,10 @@ plafond de maisons, ni prix du sol. Trois directions possibles, aucune n'est pri
    l'échelle sa raison d'être — mais c'est une règle nouvelle ;
 3. **changer le prix de la marche** (moins de pierre, ou de la pierre *et* autre chose) — c'est ton
    appel, et Step104 a déjà fixé « pas de planches » pour une bonne raison ;
-4. **débloquer les outils** : la marche 3 demande un atelier qui tourne, et aucune colonie de
-   référence n'en fait tourner un. Soit un levier d'embauche (un atelier prioritaire, ou un ordre
-   qui laisse un ouvrier à l'industrie), soit un outil qui ne vienne pas d'un atelier.
+4. **ouvrir l'industrie plus tôt** : la marche 3 n'a besoin d'aucun déblocage — il suffit qu'un
+   atelier tourne. Mais aujourd'hui le gouverneur l'éteint pour toujours ; si tu veux que le joueur
+   voie l'échelle en jeu, la question devient « pourquoi l'industrie dort-elle ? », et c'est une
+   décision de posture, pas de prix.
 
 Tant que ce n'est pas tranché, le gouverneur joue **sans** l'échelle (`never`), comme avant : les
 gardes décrivent toujours la colonie livrée.
@@ -116,14 +127,14 @@ gardes décrivent toujours la colonie livrée.
 ## 7. Ce que ce pas ne change pas, et ce qu'il laisse ouvert
 
 - **Aucun prix, aucune règle, aucun format de sauvegarde, aucun réglage de rendu** n'a bougé.
-- La **troisième marche est mesurée depuis** (paire « âge 3 » ci-dessus) : elle n'est pas achetée,
-  et le maillon qui la bloque est nommé — pas de bois, donc pas d'atelier qui tourne, donc pas
-  d'outil. La *loi* du niveau 3, elle, est déjà couverte par `tests/residence-levels.test.ts`.
-- **Le prochain pas de diagnostic est le bûcheron**, pas le prix : sur la carte 24×24, bûcheron et
-  carrière sortent de l'ordre d'embauche faute de route adjacente. À vérifier avant toute décision
-  d'équilibrage ; le banc garde donc la carte 16×16, où le gouverneur fonctionne.
-- Une mesure reste ouverte : **le prix de la marche 3 une fois qu'un outil existe**. Pour l'obtenir
-  il faut une colonie qui fait tourner un atelier en âge 3, et aucune ligne de référence n'y arrive
-  aujourd'hui — le banc le dit au lieu de l'inventer.
+- La **troisième marche est mesurée et achetée** (paires « âge 3 » ci-dessus) : 6 pierre + 2 outils,
+  première maison de niveau 3 au tick 1 503. La *loi* du niveau 3 était déjà couverte par
+  `tests/residence-levels.test.ts` ; c'est maintenant l'**économie** qui est suivie de bout en bout.
+- **Ce qui reste ouvert n'est plus un prix** : c'est la posture d'industrie du gouverneur (triage
+  alimentaire qui endort le bûcheron sans jamais le réveiller, bande d'eau qui éteint les ateliers —
+  Step085). Le banc la contourne explicitement au lieu de la réécrire, et les gardes de Step085 n'ont
+  pas bougé d'un tick.
+- Le banc garde la carte 16×16 : sur la 24×24 livrée, le gouverneur laisse bûcheron et carrière hors
+  de l'ordre d'embauche (mesuré), ce qui est un sujet de harnais à part.
 - Les planches qui s'accumulent (1 529 dans l'ouverture avec échelle) sont le surplus déjà connu de
   D4, pas un effet de ce pas.
