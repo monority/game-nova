@@ -36,13 +36,15 @@ Banc opt-in `tests/measure-residence-ladder.test.ts` (`MEASURE_LADDER=1`), même
 seule la posture change ; la carte porte les 360 pierre de la carte livrée (celle du self-play n'en a
 que 60, de quoi quinze marches). 1 500 ticks.
 
-| Ligne | pop | maisons | places | niveaux | pierre | planches | argent | bâtiments |
-|---|---|---|---|---|---|---|---|---|
-| ouverture · maisons nues | 14 | 14 | 14 | L1 14 | 120 | 1 529 | 6 476 | 37 |
-| ouverture · échelle d'abord | **28** | 14 | 28 | L2 14 | 6 | 59 | 3 605 | 50 |
-| croissance · maisons nues | **84** | 84 | 84 | L1 84 | 88 | 40 | 4 606 | 165 |
-| croissance · échelle d'abord | 72 | 66 | 79 | L1 53 · L2 13 | 13 | 0 | 5 571 | 135 |
-| croissance · échelle en secours | 84 | 84 | 84 | L1 84 | 88 | 40 | 4 606 | 165 |
+| Ligne | pop | maisons | places | niveaux | pierre | planches | argent | bâtiments | outils | ateliers |
+|---|---|---|---|---|---|---|---|---|---|---|
+| ouverture · maisons nues | 14 | 14 | 14 | L1 14 | 120 | 1 529 | 6 476 | 37 | 0 | 0/4 |
+| ouverture · échelle d'abord | **28** | 14 | 28 | L2 14 | 6 | 59 | 3 605 | 50 | 0 | 0/4 |
+| croissance · maisons nues | **84** | 84 | 84 | L1 84 | 88 | 40 | 4 606 | 165 | 0 | 0/4 |
+| croissance · échelle d'abord | 72 | 66 | 79 | L1 53 · L2 13 | 13 | 0 | 5 571 | 135 | 0 | 0/4 |
+| croissance · échelle en secours | 84 | 84 | 84 | L1 84 | 88 | 40 | 4 606 | 165 | 0 | 0/4 |
+| âge 3 · maisons nues | 24 | 24 | 24 | L1 24 | 104 | 1 227 | 6 845 | 56 | 0 | 0/4 |
+| âge 3 · échelle d'abord | 41 | 24 | 41 | L1 7 · L2 17 | 0 | 50 | 6 988 | 70 | 0 | 0/4 |
 
 ## 4. Ce que ça dit — et c'est l'inverse de l'intuition
 
@@ -61,6 +63,17 @@ tick près : la colonie n'est jamais à court de planches au moment où les plac
 planches ne sont donc pas le verrou ; le prix d'une marche n'est pas un problème de monnaie
 d'échange mais de **rareté de la pierre**.
 
+**La marche « outils » n'est pas chère : elle est verrouillée.** Les deux lignes s'arrêtent en âge 2,
+donc le banc ajoute une paire « âge 3 » qui suit la queue dirigée du garde de Step035 (rechercher
+les deux technologies d'âge 2 quand la trésorerie le permet, puis passer l'âge) et rejoue la règle
+pendant 600 ticks. Résultat : 24 maisons, 17 marches à 4 pierre payées (`prefer`), et **aucune
+maison de niveau 3** — parce que la colonie a **0 outil**. Non pas faute de pierre (il en reste
+104 dans la ligne nue), mais parce que les 4 ateliers sont construits et **aucun n'a d'ouvrier** :
+l'ordre d'embauche sert les fermes puis les puits, et à 24 habitants comme à 84 il ne reste personne
+pour un atelier. Sans ouvrier, pas d'outil ; sans outil, la marche ne s'ouvre jamais. Le prix
+« 2 outils » n'est donc pas un prix, c'est un verrou : la seule ressource que la colonie ne produit
+jamais.
+
 La raison est arithmétique et vérifiable dans le contenu : une carrière rend 2 pierre/tick, donc une
 marche à 4 pierre coûte deux ticks de carrière ; un atelier rend 2 planches/tick, donc une maison à
 1 planche coûte un demi-tick. L'échelle n'est avantageuse que si la parcelle, elle, coûte quelque
@@ -76,7 +89,11 @@ plafond de maisons, ni prix du sol. Trois directions possibles, aucune n'est pri
 2. **rendre le terrain rare** : plafond de résidences par âge, ou prix du sol, ce qui donnerait à
    l'échelle sa raison d'être — mais c'est une règle nouvelle ;
 3. **changer le prix de la marche** (moins de pierre, ou de la pierre *et* autre chose) — c'est ton
-   appel, et Step104 a déjà fixé « pas de planches » pour une bonne raison.
+   appel, et Step104 a déjà fixé « pas de planches » pour une bonne raison ;
+4. **débloquer les outils** : la marche 3 demande un atelier qui tourne, et aucune colonie de
+   référence n'en fait tourner un. Soit un levier d'embauche (un atelier prioritaire, ou un ordre
+   qui laisse un ouvrier à l'industrie), soit un outil qui ne vienne pas d'un atelier. Sans ça, la
+   marche 3 est du contenu mort, quel que soit son prix.
 
 Tant que ce n'est pas tranché, le gouverneur joue **sans** l'échelle (`never`), comme avant : les
 gardes décrivent toujours la colonie livrée.
@@ -93,9 +110,12 @@ gardes décrivent toujours la colonie livrée.
 ## 7. Ce que ce pas ne change pas, et ce qu'il laisse ouvert
 
 - **Aucun prix, aucune règle, aucun format de sauvegarde, aucun réglage de rendu** n'a bougé.
-- La **troisième marche (outils, âge 3) reste non mesurée** : les deux lignes s'arrêtent à l'âge 2,
-  faute de nourriture/trésorerie pour le palier, donc aucun essai n'a acheté les 6 pierre + 2 outils.
-  Le dire vaut mieux que de laisser croire qu'elle est couverte : c'est le prochain trou de mesure,
-  et il demandera une ligne qui atteint l'âge 3 avec des maisons à monter.
+- La **troisième marche est mesurée depuis** (paire « âge 3 » ci-dessus) : elle n'est pas achetée,
+  et la raison est nommée — 0 atelier avec un ouvrier, donc 0 outil. La *loi* du niveau 3, elle, est
+  déjà couverte par `tests/residence-levels.test.ts` ; ce n'est pas la règle qui manque, c'est
+  l'économie qui ne mène jamais jusque-là.
+- Une mesure reste ouverte : **le prix de la marche 3 une fois qu'un outil existe**. Pour l'obtenir
+  il faudrait une colonie qui fait tourner un atelier en âge 3, et aucune ligne de référence n'y
+  arrive aujourd'hui — le banc le dit au lieu de l'inventer.
 - Les planches qui s'accumulent (1 529 dans l'ouverture avec échelle) sont le surplus déjà connu de
   D4, pas un effet de ce pas.

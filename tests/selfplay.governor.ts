@@ -56,6 +56,26 @@ export const SELFPLAY_TICK_BUDGET = 1500;
 
 /** Step106: how the scripted player regards the residence ladder. */
 export type ResidenceUpgradePolicy = "never" | "prefer" | "planksShort";
+
+/**
+ * Step106: pay for one slot by raising a house instead of sprawling. Cheapest
+ * rung first, so stone is spread over the settlement rather than hoisted into
+ * one tower, and only operational houses — an unfinished house has no slots
+ * yet, so upgrading it would buy capacity nobody can sleep in. The command
+ * validates the rung, the age and the stores: the governor proposes, the game
+ * law decides (age 3 gates the tools rung, which is why this is exported: the
+ * bench replays it after a directed age transition).
+ */
+export function upgradeCheapestResidence(state: GameState): boolean {
+  const houses = Object.values(state.buildings)
+    .filter((b) => b.type === "residence" && isActive(b))
+    .sort((a, b) => a.level - b.level || a.y - b.y || a.x - b.x);
+  for (const house of houses) {
+    if (!validateResidenceUpgrade(state, house.id).ok) continue;
+    return applyCommand(state, { kind: "upgradeResidence", id: house.id }).ok;
+  }
+  return false;
+}
 /**
  * Research order for the automated player (Step071). The three Age-1 techs
  * come first because the Age-1 gate needs three, then the rest of the catalog
@@ -334,24 +354,7 @@ export function playGame(
     return false;
   };
 
-  /**
-   * Step106: pay for one slot by raising a house instead of sprawling. Lowest
-   * level first, so stone is spread over the settlement rather than hoisted
-   * into one tower, and only operational houses — an unfinished house has no
-   * slots yet, so upgrading it would buy capacity nobody can sleep in.
-   * The command validates the rung, the age and the stores: the governor
-   * proposes, the game law decides.
-   */
-  const tryUpgradeResidence = (): boolean => {
-    const houses = Object.values(state.buildings)
-      .filter((b) => b.type === "residence" && isActive(b))
-      .sort((a, b) => a.level - b.level || a.y - b.y || a.x - b.x);
-    for (const house of houses) {
-      if (!validateResidenceUpgrade(state, house.id).ok) continue;
-      return applyCommand(state, { kind: "upgradeResidence", id: house.id }).ok;
-    }
-    return false;
-  };
+  const tryUpgradeResidence = (): boolean => upgradeCheapestResidence(state);
 
   for (let t = 0; t < tickBudget; t++) {
     if (t === crisisAt) {

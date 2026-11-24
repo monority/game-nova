@@ -1,5 +1,9 @@
 import { expect, it } from "vitest";
-import { playGame, type ResidenceUpgradePolicy } from "./selfplay.governor.js";
+import { playGame, upgradeCheapestResidence, type ResidenceUpgradePolicy } from "./selfplay.governor.js";
+import { applyCommand } from "@/domain/simulation/commands.js";
+import { canAdvanceAge } from "@/domain/progression/progression.js";
+import { housingCapacity } from "@/domain/population/population.js";
+import { stepTicks } from "@/domain/simulation/tick.js";
 import type { GameState } from "@/domain/simulation/state.js";
 import type { WorldConfig } from "@/domain/world/world.js";
 
@@ -39,6 +43,7 @@ interface Snapshot {
   slots: number;
   levels: string;
   stoneLeft: number;
+  food: number;
   planks: number;
   money: number;
   buildings: number;
@@ -46,6 +51,11 @@ interface Snapshot {
   fullTicks: number;
   age: number;
   techs: number;
+  tools: number;
+  /** Workshops, and how many of them have a worker — tools only come from those. */
+  shops: string;
+  /** Tick at which the first level-3 house appeared (age-3 rows only). */
+  firstL3: number;
 }
 
 function snapshot(state: GameState, label: string, fullTicks: number): Snapshot {
@@ -59,12 +69,19 @@ function snapshot(state: GameState, label: string, fullTicks: number): Snapshot 
     slots: byLevel.reduce((sum, count, index) => sum + count * (index + 1), 0),
     levels: `L1 ${byLevel[0]} · L2 ${byLevel[1]} · L3 ${byLevel[2]}`,
     stoneLeft: Math.floor(state.resources.stone),
+    food: Math.floor(state.resources.food),
     planks: Math.floor(state.resources.planks),
     money: Math.floor(state.resources.money),
     buildings: Object.keys(state.buildings).length,
     fullTicks,
     age: state.age,
     techs: state.researchedTechs.length,
+    tools: Math.floor(state.resources.tools),
+    shops: (() => {
+      const shops = Object.values(state.buildings).filter((b) => b.type === "workshop");
+      return `${shops.filter((s) => s.staffed).length}/${shops.length}`;
+    })(),
+    firstL3: -1,
   };
 }
 
@@ -100,6 +117,43 @@ function run(
   return snapshot(state, label, fullTicks);
 }
 
+/**
+ * The tools rung (6 stone + 2 tools, Age 3) is outside the plain lines: both
+ * end in Age 2, so nothing ever asked whether a level-3 house is reachable at
+ * all. This runner follows the Age-3 guard's directed tail — research the two
+ * Age-2 technologies once the treasury allows, then advance — and then plays
+ * the governor's rung rule for 600 ticks, reporting the tick the first level-3
+ * house appears and what it cost.
+ */
+function runToAge3(label: string, residencePolicy: ResidenceUpgradePolicy): Snapshot {
+  const { state } = playGame(
+    -1, false, 14, 24, false, undefined, BENCH_CONFIG, TICKS, 1, 4,
+    "conditional-wood", undefined, residencePolicy,
+  );
+  for (const techId of ["irrigation", "deepMining"]) {
+    if (state.researchedTechs.includes(techId)) continue;
+    for (let i = 0; i < 400 && state.resources.money < 160; i++) stepTicks(state, 1);
+    applyCommand(state, { kind: "researchTech", techId });
+  }
+  if (canAdvanceAge(state)) applyCommand(state, { kind: "advanceAge" });
+
+  let fullTicks = 0;
+  let firstL3 = -1;
+  for (let i = 0; i < 600; i++) {
+    const full = state.population >= housingCapacity(state);
+    if (full) {
+      fullTicks += 1;
+      if (residencePolicy !== "never") upgradeCheapestResidence(state);
+    }
+    if (firstL3 < 0 && Object.values(state.buildings).some((b) => b.type === "residence" && b.level === 3)) {
+      firstL3 = state.tick;
+      break;
+    }
+    stepTicks(state, 1);
+  }
+  return { ...snapshot(state, label, fullTicks), firstL3 };
+}
+
 it.skipIf(!ENABLED)("mesure l'échelle des maisons dans le self-play", () => {
   const rows = [
     // The opening line: the governor stops adding houses at 14.
@@ -109,6 +163,9 @@ it.skipIf(!ENABLED)("mesure l'échelle des maisons dans le self-play", () => {
     run("croissance · maisons nues", "never", 240, 86),
     run("croissance · échelle d'abord", "prefer", 240, 86),
     run("croissance · échelle en secours", "planksShort", 240, 86),
+    // The third rung: a directed Age-3 transition, then the same rule.
+    runToAge3("âge 3 · maisons nues", "never"),
+    runToAge3("âge 3 · échelle d'abord", "prefer"),
   ];
   const off = rows[0]!;
   const on = rows[1]!;
@@ -120,12 +177,16 @@ it.skipIf(!ENABLED)("mesure l'échelle des maisons dans le self-play", () => {
     "slots",
     "levels",
     "stoneLeft",
+    "food",
     "planks",
     "money",
     "buildings",
     "fullTicks",
     "age",
     "techs",
+    "tools",
+    "shops",
+    "firstL3",
   ];
   const header = keys.map((k) => String(k).padEnd(width)).join("");
   const table = rows
@@ -137,4 +198,4 @@ it.skipIf(!ENABLED)("mesure l'échelle des maisons dans le self-play", () => {
   // The bench exists to compare, not to pin a balance number: the only
   // assertion is that the two runs really differ, so a silent no-op fails.
   expect(on.levels).not.toBe(off.levels);
-});
+}, 240000);
