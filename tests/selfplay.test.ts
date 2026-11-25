@@ -8,7 +8,13 @@ import { waterServed } from "@/domain/water/water.js";
 import { waterProductionPerTick } from "@/domain/production/production.js";
 import { WATER_PRESSURE_GRAVE_THRESHOLD } from "@/domain/water/water.js";
 import { mustOk } from "./helpers.js";
-import { playGame, SELFPLAY_CONFIG, SELFPLAY_TICK_BUDGET } from "./selfplay.governor.js";
+import {
+  playGame,
+  SELFPLAY_CONFIG,
+  SELFPLAY_TICK_BUDGET,
+  SHIPPED_TUNING,
+} from "./selfplay.governor.js";
+import { scoreGame } from "./selfplay.objectives.js";
 
 /**
  * Self-play verifier: gate assertions over the shared governor
@@ -159,6 +165,34 @@ describe("self-play verifier", () => {
     expect(slots).toBeGreaterThan(houses.length);
     const restored = parseSave(serialize(state));
     expect(restored).toEqual(state);
+  }, 240000);
+
+  it("marks a managed industry above the shipped one (Step107)", () => {
+    // Step107 wrote the goals down as data (tests/selfplay.objectives.ts) so a
+    // posture can be ranked instead of argued about in two comments. This guard
+    // keeps the ranking honest on the one posture the Step106 report named as
+    // the blocker: the shipped player rests its wood chain and never wakes it,
+    // so an Age-3 run ends with no tools and a half-idle industry. The managed
+    // player wakes the workshops when the chain is short of wood, planks or
+    // tools, and must mark higher — on the same seed, same map, same budget.
+    // 2 400 ticks and the opportunist age advance: the posture only separates
+    // once a growing colony's cistern drops back to `water < pop` (measured: at
+    // 1 200-1 800 ticks both players still mark 0.804, the shipped band waking
+    // the workshops because the stock is comfortable). Tools need Age 3.
+    const mark = (tuning: typeof SHIPPED_TUNING) =>
+      scoreGame(
+        playGame(
+          -1, false, 24, 24, false, undefined, SELFPLAY_CONFIG,
+          2400, 1, 4, "conditional-wood", undefined, "never", tuning,
+        ).state,
+      );
+    const shipped = mark({ ...SHIPPED_TUNING, advance: "opportunist" });
+    const managed = mark({ ...SHIPPED_TUNING, workshops: "managed", advance: "opportunist" });
+    // The weights are a declaration, not an accident: they add up to one mark.
+    expect(managed.rows.reduce((sum, row) => sum + row.weight, 0)).toBeCloseTo(1, 6);
+    expect(managed.total).toBeGreaterThan(shipped.total);
+    const tools = (score: typeof shipped) => score.rows.find((row) => row.id === "tools")?.value ?? 0;
+    expect(tools(managed)).toBeGreaterThan(tools(shipped));
   }, 240000);
 
   it("spends the whole endgame surplus on the Age-3 technologies (Step087)", () => {

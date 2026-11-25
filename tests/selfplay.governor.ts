@@ -58,6 +58,38 @@ export const SELFPLAY_TICK_BUDGET = 1500;
 export type ResidenceUpgradePolicy = "never" | "prefer" | "planksShort";
 
 /**
+ * Step107: the postures the learner is allowed to try. Each field is a
+ * decision the shipped governor takes once, in a rule that can never revisit
+ * it — that is exactly how the wood chain ended up asleep for a whole run
+ * (Step106). Making the choice a named value turns it into something a bench
+ * can vary and a score can rank, without a single default moving:
+ *
+ *  - `workshops: "shipped"` rests workshops below `water < pop` and wakes them
+ *    only above `water > pop * 2` (a band a colony living hand-to-mouth never
+ *    reaches); `"managed"` also wakes them whenever the chain is short of
+ *    wood, planks or tools, which is the player action Step106 had to force.
+ *  - `getters: "shipped"` rests the lumber camp and the quarry under the food
+ *    triage floor and NEVER wakes them; `"managed"` keeps resting them only
+ *    while the granary is structurally short (production below consumption)
+ *    and wakes them as soon as it is not.
+ *  - `advance: "shipped"` moves from Age 1 to Age 2 once; `"opportunist"`
+ *    moves on again whenever the next gate opens, which is how a colony can
+ *    reach Age 3 inside one run.
+ */
+export interface GovernorTuning {
+  workshops: "shipped" | "managed";
+  getters: "shipped" | "managed";
+  advance: "shipped" | "opportunist";
+}
+
+/** The shipped player, to the letter: every guard keeps its baseline. */
+export const SHIPPED_TUNING: GovernorTuning = {
+  workshops: "shipped",
+  getters: "shipped",
+  advance: "shipped",
+};
+
+/**
  * Step106: pay for one slot by raising a house instead of sprawling. Cheapest
  * rung first, so stone is spread over the settlement rather than hoisted into
  * one tower, and only operational houses — an unfinished house has no slots
@@ -115,7 +147,10 @@ function countType(state: GameState, type: BuildingType): number {
  * it would measure a colony whose woodcutter is asleep for a reason nobody
  * re-checks.
  */
-export function manageMothballs(state: GameState): void {
+export function manageMothballs(
+  state: GameState,
+  tuning: GovernorTuning = SHIPPED_TUNING,
+): void {
   const pop = state.population;
   // Water triage (Step065): with no market draining the granary, food sits
   // high, so the food triage below never fires and the workforce ends up in
@@ -146,11 +181,19 @@ export function manageMothballs(state: GameState): void {
   const workshops = Object.values(state.buildings)
     .filter((b) => b.type === "workshop")
     .sort((a, b) => a.y - b.y || a.x - b.x);
+  // Step107: the input shortage is what makes a dormant workshop the wrong
+  // answer — it is the only building that turns wood into planks and planks
+  // into tools, so a colony that rests it for lack of a comfortable cistern
+  // can never make the next rung's tools. The shipped band is untouched.
+  const shortsInputs =
+    state.resources.wood < pop * 2 ||
+    state.resources.planks < pop ||
+    state.resources.tools < pop;
   if (state.resources.water < pop) {
     for (const b of workshops) {
       if (b.active) applyCommand(state, { kind: "setBuildingActive", id: b.id, active: false });
     }
-  } else if (state.resources.water > pop * 2) {
+  } else if (state.resources.water > pop * 2 || (tuning.workshops === "managed" && shortsInputs)) {
     for (const b of workshops) {
       if (!b.active) applyCommand(state, { kind: "setBuildingActive", id: b.id, active: true });
     }
@@ -193,8 +236,23 @@ export function manageMothballs(state: GameState): void {
     // colonists went unserved while the treasury was drained by the bill. A
     // colony short of food still has to drink, so wells follow the water band
     // below, which already rests them above `pop * 4 + 8`.
-    if (state.resources.food < reserve.triageFloor && (b.type === "lumberCamp" || b.type === "quarry")) {
-      if (b.active) applyCommand(state, { kind: "setBuildingActive", id: b.id, active: false });
+    if (b.type === "lumberCamp" || b.type === "quarry") {
+      const thin = state.resources.food < reserve.triageFloor;
+      // Step107: "thin" is not the same as "starving". The shipped rule rests
+      // the getters whenever the granary is under two ticks of food and never
+      // wakes them, so a colony sitting at its (correct) reserve keeps the
+      // whole wood chain asleep forever. A managed player rests them only on a
+      // structural gap — the granary thin AND production under consumption —
+      // and puts them back to work once production carries the mouths.
+      const structuralGap = foodProductionPerTick(state) < state.population;
+      const rest = tuning.getters === "shipped" ? thin : thin && structuralGap;
+      if (rest) {
+        if (b.active) applyCommand(state, { kind: "setBuildingActive", id: b.id, active: false });
+        continue;
+      }
+      if (tuning.getters === "managed" && !b.active) {
+        applyCommand(state, { kind: "setBuildingActive", id: b.id, active: true });
+      }
       continue;
     }
     if (b.type === "well") {
@@ -212,6 +270,22 @@ export function manageMothballs(state: GameState): void {
       }
     }
   }
+}
+
+/**
+ * Save round-trip for a run that advanced an age.
+ *
+ * Step107: `restingWorkplaces` is transient BY LAW — the tool-wear module
+ * recomputes it every tick and the loader starts empty, which wear.test.ts
+ * already pins (`loaded.restingWorkplaces` is `{}`). Until now no governed run
+ * ever had a workplace resting for tools ON the tick it advanced an age, so a
+ * strict `toEqual` never met the difference. A managed industry produces
+ * tools, so it does. The comparison clears that one field, and nothing else:
+ * a real loss anywhere else still fails.
+ */
+function expectLosslessIncludingTransient(state: GameState): void {
+  const restored = parseSave(serialize(state));
+  expect(restored).toEqual({ ...state, restingWorkplaces: {} });
 }
 
 export function checkInvariants(state: GameState): void {
@@ -269,6 +343,9 @@ export function playGame(
   //  - `planksShort` keeps the parcel first and treats the rung as insurance,
   //    buying it only when a house cannot be paid for in planks.
   residencePolicy: ResidenceUpgradePolicy = "never",
+  // Step107: the postures the learner may try. Default = the shipped player,
+  // so this parameter cannot move a guard that does not ask for it.
+  tuning: GovernorTuning = SHIPPED_TUNING,
 ): PlayResult {
   const state = createInitialState(config);
   if (events) {
@@ -374,7 +451,7 @@ export function playGame(
     // Step035: phased housing cap — run the proven early path (Age 1 to
     // Age 2), then open growth. Undefined growthCap = legacy behavior.
     const capNow = growthCap !== undefined && seen.has("age2") ? growthCap : housingCap;
-    manageMothballs(state);
+    manageMothballs(state, tuning);
 
     // Step031: storage pressure — a pinned stock means the surplus
     // engine outgrew capacity (farm rest thresholds and project buffers
@@ -481,19 +558,24 @@ export function playGame(
     }
 
     if (state.population >= 12) mark("pop12");
-    if (canAdvanceAge(state) && state.age === 1) {
+    // Step107: the opportunist stops at Age 3. `advanceAge` itself has no
+    // ceiling, and Age 3's milestones stay satisfied, so an unguarded loop
+    // walked the colony into an Age 4 the catalog does not describe — a
+    // harness question (where does the AI stop?), not a game rule to change.
+    const mayAdvance =
+      tuning.advance === "opportunist" ? state.age < 3 : state.age === 1;
+    if (canAdvanceAge(state) && mayAdvance) {
       mark("ready");
       mustOk(applyCommand(state, { kind: "advanceAge" }));
       mark("age2");
-      const restored = parseSave(serialize(state));
-      expect(restored).toEqual(state);
+      if (state.age >= 3) mark("age3");
+      expectLosslessIncludingTransient(state);
     }
     // Stop once the whole MVP loop is proven: Age 2 AND growth past the
     // opening's housing cap (pop 12). Stopping at age2 alone would cut the
     // run before the pop12 gate is observable (Step065).
     if (stopEarly && seen.has("pop12")) {
-      const restored = parseSave(serialize(state));
-      expect(restored).toEqual(state);
+      expectLosslessIncludingTransient(state);
       mark("save-mid");
       break;
     }
