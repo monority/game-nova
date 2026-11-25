@@ -60,6 +60,15 @@ que la colonie ne manquait pas (elle finit avec 40 planches dans un cas, 0 dans 
 dit : **4 pierre pour une place coûte plus cher qu'une planche pour une place**, parce que la pierre
 est la ressource rare de la carte et que les planches, elles, s'accumulent.
 
+> **Note datée (2026-11-25, Steps 108-109) — cette conclusion est conditionnelle.** Le coût de
+> 12 colons a été mesuré dans l'**ordre de construction livré**, où l'échelle passe avant les fermes,
+> et avec une cible de population à 24 qui cesse de payer au-delà. Quand les fermes passent devant
+> (`foodFirst`), la même échelle remonte de 0,707 à 0,840-0,884 ; quand la cible `people`/`home`
+> passe à 36, elle devient la **meilleure** posture du banc (0,801). Ce qui reste vrai : la pierre
+> est rare et une place coûte 4 pierre contre 1 planche. Ce qui ne l'est plus : « l'échelle n'est
+> jamais un bon achat ». Voir `Step108-governor-build-order.md` et
+> `Step109-governor-stricter-targets.md`.
+
 **L'échelle en secours ne sert jamais.** La variante `planksShort` est identique à la ligne nue au
 tick près : la colonie n'est jamais à court de planches au moment où les places manquent. Les
 planches ne sont donc pas le verrou ; le prix d'une marche n'est pas un problème de monnaie

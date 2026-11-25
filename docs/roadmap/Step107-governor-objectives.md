@@ -183,3 +183,22 @@ Coût : 9 postures × 3 cartes × 2 400 ticks ≈ 26 s, toujours opt-in. Bornes 
 cartes d'une même famille (16×16, gisements uniques), une seule politique d'âge (`opportunist`), et
 l'ordre de construction reste celui du gouverneur — un espace plus large (ordre, priorités, prix)
 est une autre question, et elle demande ta décision, pas une recherche.
+
+## 9. Note datée (2026-11-25) — ce que les pas suivants ont fait de ce banc
+
+Trois choses ont bougé **dans le harnais seul**, pas dans le jeu, et elles datent les chiffres
+ci-dessus :
+
+- **L'ordre de construction est devenu un axe** (Step108) : la moitié « croissance » de la liste de
+  priorités est cinq groupes nommés, déroulés dans l'ordre de `BUILD_ORDERS`. Le banc énumère donc
+  maintenant 2×2×2×3 = **24 postures** au lieu de 8, et le gagnant change (`foodFirst`, 0,955).
+- **Les cibles sont renotables** (Step109) : `scoreGame(state, goals?)` accepte des cibles de
+  remplacement, ce qui permet de renoter les mêmes parties sans en rejouer une.
+- **La ligne `houses:prefer` du §8 n'est pas un verdict** : sa pénalité de `feed` dépend de l'ordre
+  (`foodFirst` la remonte à 0,840-0,884) et d'une cible `people`/`home` à 24, qui cesse de payer les
+  colons au-delà de 24. Avec ces cibles à 36, `houses:prefer foodFirst` est la meilleure posture du
+  banc. Le poids de 0,34 porté par `people`+`home` est donc devenu une décision de produit, pas un
+  fait mesuré.
+
+Rien de ce §9 ne corrige un chiffre de ce rapport : les mesures de Step107 restent celles du joueur
+livré, sur l'espace d'alors.

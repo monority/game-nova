@@ -110,6 +110,9 @@ réveil.
 1. **Faut-il durcir les objectifs ?** 1,000 est atteint sur deux cartes sur trois en `foodFirst` :
    les cibles (`people 24`, `home 24`, `techs 5`) sont maintenant faciles pour un bon ordre. Monter
    une cible change ce que « bien jouer » veut dire — c'est ton jugement, pas une mesure.
+   → **Step109 a mesuré la question** : la marge est faible partout (1,00 à 1,03 sur cinq lignes),
+   sauf sur `drink`/`techs`/`tools` ; seule une cible `people`/`home` relevée déplace le classement,
+   et elle fait alors passer `houses:prefer` devant `houses:never`.
 2. **Le joueur livré doit-il passer en `foodFirst` ?** C'est la posture gagnante et elle ne coûte
    aucun prix ; mais elle déplace la référence de Step085 et des pins du self-play. Rien n'a bougé
    aujourd'hui : `ordering: "shipped"` reste le défaut.
