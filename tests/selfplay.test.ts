@@ -9,10 +9,12 @@ import { waterProductionPerTick } from "@/domain/production/production.js";
 import { WATER_PRESSURE_GRAVE_THRESHOLD } from "@/domain/water/water.js";
 import { mustOk } from "./helpers.js";
 import {
+  BUILD_ORDERS,
   playGame,
   SELFPLAY_CONFIG,
   SELFPLAY_TICK_BUDGET,
   SHIPPED_TUNING,
+  type GovernorTuning,
 } from "./selfplay.governor.js";
 import { scoreGame } from "./selfplay.objectives.js";
 
@@ -193,6 +195,33 @@ describe("self-play verifier", () => {
     expect(managed.total).toBeGreaterThan(shipped.total);
     const tools = (score: typeof shipped) => score.rows.find((row) => row.id === "tools")?.value ?? 0;
     expect(tools(managed)).toBeGreaterThan(tools(shipped));
+  }, 240000);
+
+  it("marks the colony-first build order above the shipped one (Step108)", () => {
+    // Step108 turned the growth half of the priority list into five named groups
+    // so the ORDER could become a posture. This guard keeps the cheapest of the
+    // three: the shipped switches untouched (workshops and getters `shipped`),
+    // only the sequence moved, farms and wells before beds. Measured on the
+    // self-play map at 2 400 ticks: 0.957 -> 1.000, because a colony that pays
+    // its granary before its beds reaches every declared objective instead of
+    // losing ticks to a queue. The other two orders are permutations of the
+    // same five groups, which is the invariant the second assertion pins — an
+    // "order" that quietly dropped a group would be a different player.
+    const mark = (ordering: GovernorTuning["ordering"]) =>
+      scoreGame(
+        playGame(
+          -1, false, 24, 24, false, undefined, SELFPLAY_CONFIG,
+          2400, 1, 4, "conditional-wood", undefined, "never",
+          { ...SHIPPED_TUNING, advance: "opportunist", ordering },
+        ).state,
+      );
+    const shipped = mark("shipped");
+    const colonyFirst = mark("foodFirst");
+    expect(colonyFirst.total).toBeGreaterThan(shipped.total);
+    expect(Object.values(BUILD_ORDERS)).toHaveLength(3);
+    for (const order of Object.values(BUILD_ORDERS)) {
+      expect([...order].sort()).toEqual([...BUILD_ORDERS.shipped].sort());
+    }
   }, 240000);
 
   it("spends the whole endgame surplus on the Age-3 technologies (Step087)", () => {

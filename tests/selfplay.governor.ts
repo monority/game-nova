@@ -75,18 +75,50 @@ export type ResidenceUpgradePolicy = "never" | "prefer" | "planksShort";
  *  - `advance: "shipped"` moves from Age 1 to Age 2 once; `"opportunist"`
  *    moves on again whenever the next gate opens, which is how a colony can
  *    reach Age 3 inside one run.
+ *  - `ordering` (Step108) is the sequence of the five growth groups. The
+ *    shipped order is the list Step106 shipped; the other two are the two
+ *    answers a player gives when asked what comes first — the colony, or the
+ *    means that feed it.
  */
 export interface GovernorTuning {
   workshops: "shipped" | "managed";
   getters: "shipped" | "managed";
   advance: "shipped" | "opportunist";
+  /** Step108: the order of the five growth groups (see `BUILD_ORDERS`). */
+  ordering: BuildOrder;
 }
+
+/** Step108: which growth group the governor tries first. */
+export type BuildOrder = "shipped" | "foodFirst" | "industryFirst";
+
+/** The five groups the growth half of the priority list is made of. */
+export type BuildGroup = "housing" | "farm" | "well" | "industry" | "park";
+
+/**
+ * Step108: three build orders, the same entries in a different sequence. The
+ * fixed core above them (emergency food, banking workshops, research, the
+ * workshop cap, warehouses) does not move: those are the rules Step085 proved,
+ * and reordering them would test a different player, not a different order.
+ *
+ *  - `shipped` is the list Step106 shipped, entry for entry;
+ *  - `foodFirst` is the "colony first" answer: farms and wells before beds,
+ *    which is what a player does when the granary is the binding constraint;
+ *  - `industryFirst` is the "means first" answer: the camp and the quarry
+ *    before anything they would feed, which is what a player does when the
+ *    tools and planks are the binding constraint.
+ */
+export const BUILD_ORDERS: Record<BuildOrder, BuildGroup[]> = {
+  shipped: ["housing", "farm", "well", "industry", "park"],
+  foodFirst: ["farm", "well", "housing", "industry", "park"],
+  industryFirst: ["industry", "housing", "farm", "well", "park"],
+};
 
 /** The shipped player, to the letter: every guard keeps its baseline. */
 export const SHIPPED_TUNING: GovernorTuning = {
   workshops: "shipped",
   getters: "shipped",
   advance: "shipped",
+  ordering: "shipped",
 };
 
 /**
@@ -479,41 +511,19 @@ export function playGame(
     // Bank phase: at pop>=10 with a living colony, stop expanding and bank
     // 400 for the back-to-back tech run (tre200 must hold at advance).
     const banking = pop >= 10 && state.researchedTechs.length < 3 && money < 400;
-    // Priority list, first SUCCESSFUL action wins the tick.
-    const options: Array<[boolean, () => boolean]> = [
-      [banking && structuralFoodGap && farmHeadroom, () => tryBuild("farm", true, 0)],
-      [banking && countType(state, "workshop") < 2 && money > 50, () => tryBuild("workshop", true, 0)],
-      [!banking && structuralFoodGap && farmHeadroom, () => tryBuild("farm", true, 0)],
-      [
-        !banking,
-        () => {
-          for (const tech of TECH_ORDER) {
-            const def = TECH_DEFINITIONS[tech];
-            if (!def || state.researchedTechs.includes(tech)) continue;              // Age still gates a technology, and the player keeps a building
-              // budget: research comes after the warehouses and farms it can
-              // still afford (measured: a 40-unit buffer spent the granary's
-              // warehouse and left the endgame granary 7 units under target).
-              if (def.age > state.age || state.resources.money < def.cost + 200) continue;
-            if (applyCommand(state, { kind: "researchTech", techId: tech }).ok) return true;
-          }
-          return false;
-        },
-      ],
-      [!banking && countType(state, "workshop") < workshopCap && money > 50, () => tryBuild("workshop", true, 0)],
-      [
-        !banking &&
-          (foodPinned || waterPinned || (reserve.capacityShort && reserve.autonomy < reserve.targetTicks * 0.8)) &&
-          countType(state, "warehouse") < 4 &&
-          money > 60,
-        () => tryBuild("warehouse", false, 20),
-      ],
-      // Step106: a rung before a parcel. Both give exactly one slot; the rung
-      // costs stone (and later tools) and no plank, the parcel costs a plank
-      // and a cell. Gated on the colony actually being short of slots, so it
-      // never spends stone the opening needs. `planksShort` asks the same
-      // question from the other side: the ladder only exists for a colony that
-      // cannot pay a parcel, which is what makes it insurance rather than a
-      // second price list.
+    // Step106: a rung before a parcel. Both give exactly one slot; the rung
+    // costs stone (and later tools) and no plank, the parcel costs a plank
+    // and a cell. Gated on the colony actually being short of slots, so it
+    // never spends stone the opening needs. `planksShort` asks the same
+    // question from the other side: the ladder only exists for a colony that
+    // cannot pay a parcel, which is what makes it insurance rather than a
+    // second price list.
+    //
+    // Step108: the growth list is now five named groups so the ORDER becomes a
+    // posture a bench can vary (see `BUILD_ORDERS`). The groups are the same
+    // entries, in the same conditions, as the flat list Step106 shipped; only
+    // their sequence moves, and `shipped` is that sequence.
+    const housingGroup: Array<[boolean, () => boolean]> = [
       [
         !banking &&
           residencePolicy === "prefer" &&
@@ -528,18 +538,67 @@ export function playGame(
         tryUpgradeResidence,
       ],
       [!banking && housing < capNow && pop >= housing && money > 60, () => tryBuild("residence", false, 20)],
+    ];
+    const farmGroup: Array<[boolean, () => boolean]> = [
       [!banking && countType(state, "farm") < reserve.farms && money > 60, () => tryBuild("farm", true, 20)],
+    ];
+    const wellGroup: Array<[boolean, () => boolean]> = [
       // D2 (2026-11-19): size on the NOMINAL yield read from the law, never on a
       // written-down 2 — the +1 stays the margin, and a drought is absorbed by the
       // water stock rather than by capacity.
       [!banking && countType(state, "well") < Math.ceil(pop / nominalWaterPerWell(state)) + 1 && money > 60, () => tryBuild("well", true, 20)],
+    ];
+    const industryGroup: Array<[boolean, () => boolean]> = [
       [!banking && countType(state, "lumberCamp") < campCap && money > 60, () => tryBuildNearDeposit("lumberCamp", state.woodDeposits, true, 20)],
       [!banking && countType(state, "quarry") < 1 && state.resources.planks >= 5 && money > 60, () => tryBuildNearDeposit("quarry", state.stoneDeposits, true, 20)],
+    ];
+    const parkGroup: Array<[boolean, () => boolean]> = [
       // Step074: up to three parks. One was enough while growth stopped at
       // pop 24 for other reasons; with housing open the measured blocker is
       // air quality itself (quality 21 against the admission gate of 25,
       // pollution 79), so a single park left a big settlement unable to grow.
       [!banking && countType(state, "park") < 3 && (state.pollution > 25 || money > 200) && money > 60, () => tryBuildNearDeposit("park", state.woodDeposits, false, 20)],
+    ];
+    const group = (name: BuildGroup): Array<[boolean, () => boolean]> => {
+      if (name === "housing") return housingGroup;
+      if (name === "farm") return farmGroup;
+      if (name === "well") return wellGroup;
+      if (name === "industry") return industryGroup;
+      return parkGroup;
+    };
+
+    // Priority list, first SUCCESSFUL action wins the tick: the fixed core
+    // (emergency food, the banking path, research, workshops, warehouses),
+    // then the growth groups in the posture's order.
+    const options: Array<[boolean, () => boolean]> = [
+      [banking && structuralFoodGap && farmHeadroom, () => tryBuild("farm", true, 0)],
+      [banking && countType(state, "workshop") < 2 && money > 50, () => tryBuild("workshop", true, 0)],
+      [!banking && structuralFoodGap && farmHeadroom, () => tryBuild("farm", true, 0)],
+      [
+        !banking,
+        () => {
+          for (const tech of TECH_ORDER) {
+            const def = TECH_DEFINITIONS[tech];
+            if (!def || state.researchedTechs.includes(tech)) continue;
+            // Age still gates a technology, and the player keeps a building
+            // budget: research comes after the warehouses and farms it can
+            // still afford (measured: a 40-unit buffer spent the granary's
+            // warehouse and left the endgame granary 7 units under target).
+            if (def.age > state.age || state.resources.money < def.cost + 200) continue;
+            if (applyCommand(state, { kind: "researchTech", techId: tech }).ok) return true;
+          }
+          return false;
+        },
+      ],
+      [!banking && countType(state, "workshop") < workshopCap && money > 50, () => tryBuild("workshop", true, 0)],
+      [
+        !banking &&
+          (foodPinned || waterPinned || (reserve.capacityShort && reserve.autonomy < reserve.targetTicks * 0.8)) &&
+          countType(state, "warehouse") < 4 &&
+          money > 60,
+        () => tryBuild("warehouse", false, 20),
+      ],
+      ...BUILD_ORDERS[tuning.ordering].flatMap(group),
     ];
     for (const [cond, fn] of options) {
       if (cond && fn()) break;

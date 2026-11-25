@@ -19,12 +19,13 @@ import { formatScore, scoreGame, worstObjectives, type GameScore } from "./selfp
  * leaderboard — so "how should the AI play" becomes a measurement instead of
  * an argument between two comments.
  *
- * The posture space is small and finite on purpose (2 × 2 × 2 = 8, plus the
- * shipped player as a baseline): three decisions the shipped governor takes
- * once and can never revisit. Enumerating all of them is a complete search, so
- * there is no hill-climbing to tune and no randomness to seed. Bigger spaces
- * (build order, prices, priorities) are a different step, and they need the
- * owner's call, not a search.
+ * The posture space is small and finite on purpose (2 × 2 × 2 × 3 = 24, plus
+ * the shipped player as a baseline): three decisions the shipped governor takes
+ * once and can never revisit, and the order of the five growth groups
+ * (Step108). Enumerating all of them is a complete search, so there is no
+ * hill-climbing to tune and no randomness to seed. Bigger spaces (prices,
+ * priorities inside a group) are a different step, and they need the owner's
+ * call, not a search.
  *
  * Step107, second pass — the first leaderboard ranked nine postures on ONE
  * map, which is how a bench learns the map instead of the game. Three things
@@ -60,7 +61,10 @@ interface Candidate {
 }
 
 function candidateLabel(c: Candidate): string {
-  return `ws:${c.tuning.workshops} get:${c.tuning.getters} houses:${c.residence}`;
+  return (
+    `ws:${c.tuning.workshops} get:${c.tuning.getters}` +
+    ` houses:${c.residence} order:${c.tuning.ordering}`
+  );
 }
 
 /** Complete space of the postures the governor may try (age advance fixed). */
@@ -68,10 +72,12 @@ const CANDIDATES: Candidate[] = [];
 for (const workshops of ["shipped", "managed"] as const) {
   for (const getters of ["shipped", "managed"] as const) {
     for (const residence of ["never", "prefer"] as const) {
-      CANDIDATES.push({
-        tuning: { workshops, getters, advance: "opportunist" },
-        residence,
-      });
+      for (const ordering of ["shipped", "foodFirst", "industryFirst"] as const) {
+        CANDIDATES.push({
+          tuning: { workshops, getters, advance: "opportunist", ordering },
+          residence,
+        });
+      }
     }
   }
 }
@@ -124,7 +130,7 @@ describe.skipIf(!ENABLED)("learn the governor (Step107, opt-in)", () => {
       // The report asserts inside loops over maps and candidates, so pin their
       // size: a dataset that quietly shrank would make those loops vacuous.
       expect(MAPS).toHaveLength(3);
-      expect(CANDIDATES).toHaveLength(8);
+      expect(CANDIDATES).toHaveLength(24);
 
       const rows: Row[] = [];
       const play = (
@@ -173,12 +179,15 @@ describe.skipIf(!ENABLED)("learn the governor (Step107, opt-in)", () => {
         const perMap = [...runs.entries()]
           .map(([name, run]) => `${name} ${run.final.total.toFixed(3)}`)
           .join(" · ");
-        console.log(`${label.padEnd(44)} mean ${mean.toFixed(3)} (${perMap})`);
+        console.log(`${label.padEnd(56)} mean ${mean.toFixed(3)} (${perMap})`);
       };
 
       // The shipped player, to the letter: this is the baseline every posture
       // is compared with, and it must stay the reference even when it loses.
-      record("baseline · ws:shipped get:shipped houses:never", play("baseline", SHIPPED_TUNING, "never"));
+      record(
+        "baseline · ws:shipped get:shipped houses:never order:shipped",
+        play("baseline", SHIPPED_TUNING, "never"),
+      );
       for (const candidate of CANDIDATES) {
         record(candidateLabel(candidate), play(candidateLabel(candidate), candidate.tuning, candidate.residence));
       }
@@ -200,11 +209,11 @@ describe.skipIf(!ENABLED)("learn the governor (Step107, opt-in)", () => {
       });
 
       console.log("\nMid-run vs final (does the game hold?):");
-      ranked.slice(0, 4).forEach((row) => {
+      ranked.slice(0, 6).forEach((row) => {
         const cells = [...row.runs.entries()]
           .map(([name, run]) => `${name} ${run.mid.total.toFixed(3)}→${run.final.total.toFixed(3)}`)
           .join(" · ");
-        console.log(`  ${row.label.padEnd(44)} ${cells}`);
+        console.log(`  ${row.label.padEnd(56)} ${cells}`);
       });
 
       const best = ranked[0];
@@ -231,7 +240,9 @@ describe.skipIf(!ENABLED)("learn the governor (Step107, opt-in)", () => {
         expect(row.runs.size).toBe(MAPS.length);
         for (const [name, run] of row.runs) {
           expect(run.final.total, `${row.label} on ${name}`).toBeGreaterThan(0);
-          expect(run.final.total, `${row.label} on ${name}`).toBeLessThanOrEqual(1);
+          // The mark is a sum of 8 products, so an exact 1 can land one ulp
+          // above it; the weights' own sum is pinned by the Step107 guard.
+          expect(run.final.total, `${row.label} on ${name}`).toBeLessThanOrEqual(1 + 1e-9);
           expect(run.final.population, `${row.label} starved on ${name}`).toBeGreaterThan(0);
           expect(run.mid.total, `${row.label} mid on ${name}`).toBeGreaterThan(0);
         }
