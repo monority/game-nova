@@ -123,3 +123,17 @@ récompensent aucune de ses forces.
 - Le banc reste opt-in ; le jeu ne lit rien de tout cela.
 - Les 24 postures, les trois cartes et les 2 400 ticks sont ceux de Step107-108 : ce pas ne mesure
   que l'effet des cibles, à parties constantes.
+
+## 8. Note datée (2026-11-25, Step110) — la ligne `people` n'existe plus
+
+Step110 a remplacé la ligne `people` par `ladder` (les lits des maisons au dernier palier, cible 18),
+parce que la cible de 24 était le seul chiffre qui déplaçait le classement sans qu'aucune règle du jeu
+ne le justifie. Les tableaux de ce rapport restent les mesures de l'époque — cibles livrées et cibles
+dures telles qu'elles étaient alors — mais deux choses ont bougé depuis :
+
+- le jeu de cibles dures `STRICTER` porte désormais `ladder: 27` au lieu de `people: 36` ;
+- la garde de la surcharge de cible passe par `home: 48`, ligne que la colonie livrée sature, au lieu
+de `people: 48` (une ligne à 0 dans l'état mesuré ne pourrait pas bouger d'un chiffre).
+
+Ce que ce pas-ci avait démontré reste vrai et c'est ce que Step110 a utilisé : à 24, la note cesse de
+payer la population.
