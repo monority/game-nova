@@ -148,21 +148,36 @@ export interface GameScore {
 }
 
 /**
+ * Step109: goal overrides, one entry per objective, keyed by objective id.
+ *
+ * The targets above are a judgement of what a good game is, and Step108 showed
+ * they are now saturable (a perfect mark on two maps). Before any of them is
+ * moved, the bench needs to know what moving one would do — so a caller can be
+ * marked against a stricter set without a single default changing. An empty
+ * record is the shipped judgement, to the digit.
+ */
+export type GoalOverrides = Readonly<Record<string, number>>;
+
+/**
  * Mark one state. Progress is clamped per objective, so passing a target pays
  * nothing extra: a granary of 400 is not twice as good a game as one of 200,
  * it is a colony that stopped needing farms. Objectives the state cannot move
  * yet (tools before the industry runs) simply sit at 0 and are visible in the
  * breakdown, which is what the learner reads to decide what to try next.
+ *
+ * `goals` (Step109) re-marks the same state against other targets; see
+ * `GoalOverrides`. Absent ids keep the declared target.
  */
-export function scoreGame(state: GameState): GameScore {
+export function scoreGame(state: GameState, goals: GoalOverrides = {}): GameScore {
   const rows: ObjectiveRow[] = OBJECTIVES.map((objective) => {
     const value = objective.read(state);
-    const progress = objective.goal <= 0 ? 0 : Math.max(0, Math.min(1, value / objective.goal));
+    const goal = goals[objective.id] ?? objective.goal;
+    const progress = goal <= 0 ? 0 : Math.max(0, Math.min(1, value / goal));
     return {
       id: objective.id,
       label: objective.label,
       value,
-      goal: objective.goal,
+      goal,
       weight: objective.weight,
       progress,
       points: progress * objective.weight,

@@ -7,7 +7,14 @@ import {
   type GovernorTuning,
   type ResidenceUpgradePolicy,
 } from "./selfplay.governor.js";
-import { formatScore, scoreGame, worstObjectives, type GameScore } from "./selfplay.objectives.js";
+import {
+  formatScore,
+  scoreGame,
+  worstObjectives,
+  type GameScore,
+  type GoalOverrides,
+} from "./selfplay.objectives.js";
+import type { GameState } from "@/domain/simulation/state.js";
 
 /**
  * Step107 — the learner bench. Opt-in (`LEARN_GOVERNOR=1`), like the other
@@ -54,6 +61,22 @@ import { formatScore, scoreGame, worstObjectives, type GameScore } from "./selfp
 const ENABLED = import.meta.env.LEARN_GOVERNOR === "1";
 const TICKS = 2400;
 const MID_TICKS = 1200;
+
+/**
+ * Step109: a what-if target set, not a proposal and not a default. The same
+ * games are re-marked with it, so the question "if people and slots were 36,
+ * would the same posture still win?" gets an answer before the owner touches a
+ * declared target. Industry stays 6 (one camp, one quarry and four workshops is
+ * the ceiling the workshop cap allows) and money stays absent.
+ */
+const STRICTER: GoalOverrides = {
+  feed: 8,
+  drink: 3,
+  people: 36,
+  home: 36,
+  techs: 8,
+  tools: 12,
+};
 
 interface Candidate {
   tuning: GovernorTuning;
@@ -113,6 +136,8 @@ const MAPS: { name: string; config: WorldConfig }[] = [
 interface Run {
   mid: GameScore;
   final: GameScore;
+  /** Step109: kept so the same game can be re-marked against other targets. */
+  state: GameState;
 }
 
 interface Row {
@@ -159,35 +184,46 @@ describe.skipIf(!ENABLED)("learn the governor (Step107, opt-in)", () => {
             residence,
             tuning,
           );
-          runs.set(map.name, { mid: mid ?? scoreGame(state), final: scoreGame(state) });
+          runs.set(map.name, { mid: mid ?? scoreGame(state), final: scoreGame(state), state });
         }
         return runs;
       };
 
-      const record = (label: string, runs: Map<string, Run>): void => {
-        const totals = [...runs.values()].map((run) => run.final.total);
-        const mean = totals.reduce((sum, value) => sum + value, 0) / totals.length;
-        let worst = totals[0] ?? 0;
-        let worstMap = MAPS[0]?.name ?? "base";
-        for (const [name, run] of runs) {
-          if (run.final.total <= worst) {
-            worst = run.final.total;
-            worstMap = name;
+      /** The mean and worst map of a set of runs, under any target set. */
+      const summarize = (
+        label: string,
+        runs: Map<string, Run>,
+        goals: GoalOverrides = {},
+      ): Row => {
+        const totals = [...runs.entries()].map(([name, run]) => ({
+          name,
+          total: scoreGame(run.state, goals).total,
+        }));
+        const mean = totals.reduce((sum, cell) => sum + cell.total, 0) / totals.length;
+        let worst = totals[0]?.total ?? 0;
+        let worstMap = totals[0]?.name ?? "base";
+        for (const cell of totals) {
+          if (cell.total <= worst) {
+            worst = cell.total;
+            worstMap = cell.name;
           }
         }
-        rows.push({ label, runs, mean, worst, worstMap });
+        return { label, runs, mean, worst, worstMap };
+      };
+
+      const record = (label: string, runs: Map<string, Run>): void => {
+        const row = summarize(label, runs);
+        rows.push(row);
         const perMap = [...runs.entries()]
           .map(([name, run]) => `${name} ${run.final.total.toFixed(3)}`)
           .join(" · ");
-        console.log(`${label.padEnd(56)} mean ${mean.toFixed(3)} (${perMap})`);
+        console.log(`${label.padEnd(56)} mean ${row.mean.toFixed(3)} (${perMap})`);
       };
 
       // The shipped player, to the letter: this is the baseline every posture
       // is compared with, and it must stay the reference even when it loses.
-      record(
-        "baseline · ws:shipped get:shipped houses:never order:shipped",
-        play("baseline", SHIPPED_TUNING, "never"),
-      );
+      const BASELINE_LABEL = "baseline · ws:shipped get:shipped houses:never order:shipped";
+      record(BASELINE_LABEL, play("baseline", SHIPPED_TUNING, "never"));
       for (const candidate of CANDIDATES) {
         record(candidateLabel(candidate), play(candidateLabel(candidate), candidate.tuning, candidate.residence));
       }
@@ -216,6 +252,30 @@ describe.skipIf(!ENABLED)("learn the governor (Step107, opt-in)", () => {
         console.log(`  ${row.label.padEnd(56)} ${cells}`);
       });
 
+      // Step109: does the ranking survive stricter targets? Same games, same
+      // states, only the targets moved. A posture that wins because a granary of
+      // five ticks pays as much as a granary of forty is winning on the target,
+      // not on the colony — this table is how the owner can see that before
+      // deciding to move a declared target.
+      const stricterRanked = rows
+        .map((row) => summarize(row.label, row.runs, STRICTER))
+        .sort((a, b) => b.mean - a.mean || b.worst - a.worst);
+      console.log(
+        `\nStep109 — the same ${rows.length * MAPS.length} games re-marked against stricter targets:`,
+      );
+      stricterRanked.slice(0, 10).forEach((row, i) => {
+        console.log(
+          `  ${String(i + 1).padStart(2)}. ${row.mean.toFixed(3)}` +
+            ` (worst ${row.worst.toFixed(3)} on ${row.worstMap})  ${row.label}`,
+        );
+      });
+      const rankOf = (label: string): number =>
+        stricterRanked.findIndex((row) => row.label === label) + 1;
+      console.log(
+        `  shipped player: rank ${rankOf(BASELINE_LABEL)} of ${stricterRanked.length}` +
+          ` (${stricterRanked[rankOf(BASELINE_LABEL) - 1]?.mean.toFixed(3) ?? "–"})`,
+      );
+
       const best = ranked[0];
       if (!best) throw new Error("no run");
       console.log("\nBest posture:");
@@ -229,6 +289,17 @@ describe.skipIf(!ENABLED)("learn the governor (Step107, opt-in)", () => {
               .map((r) => `${r.id} −${r.lost.toFixed(3)} (${r.value.toFixed(1)}/${r.goal})`)
               .join(", "),
         );
+      }
+
+      // Step109: how far past each target the winner actually is — value over
+      // declared goal, so 1.00 means "just met" and 4.00 means "the target is a
+      // quarter of what this colony already holds".
+      console.log("\nStep109 — headroom of the best posture (value / declared target):");
+      for (const [name, run] of best.runs) {
+        const cells = run.final.rows
+          .map((row) => `${row.id} ${(row.value / row.goal).toFixed(2)}`)
+          .join(" · ");
+        console.log(`  ${name.padEnd(7)} ${cells}`);
       }
 
       // Sanity only: the mark is a 0..1 sum over declared objectives, and

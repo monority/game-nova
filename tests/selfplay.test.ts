@@ -207,17 +207,26 @@ describe("self-play verifier", () => {
     // losing ticks to a queue. The other two orders are permutations of the
     // same five groups, which is the invariant the second assertion pins — an
     // "order" that quietly dropped a group would be a different player.
-    const mark = (ordering: GovernorTuning["ordering"]) =>
-      scoreGame(
-        playGame(
-          -1, false, 24, 24, false, undefined, SELFPLAY_CONFIG,
-          2400, 1, 4, "conditional-wood", undefined, "never",
-          { ...SHIPPED_TUNING, advance: "opportunist", ordering },
-        ).state,
-      );
-    const shipped = mark("shipped");
-    const colonyFirst = mark("foodFirst");
+    const play = (ordering: GovernorTuning["ordering"]) =>
+      playGame(
+        -1, false, 24, 24, false, undefined, SELFPLAY_CONFIG,
+        2400, 1, 4, "conditional-wood", undefined, "never",
+        { ...SHIPPED_TUNING, advance: "opportunist", ordering },
+      ).state;
+    const shippedState = play("shipped");
+    const shipped = scoreGame(shippedState);
+    const colonyFirst = scoreGame(play("foodFirst"));
     expect(colonyFirst.total).toBeGreaterThan(shipped.total);
+    // Step109: a goal override re-marks the same state and moves only its own
+    // line. The targets are a judgement a bench is allowed to question, so the
+    // mark has to be able to answer "what if people were 48?" without the
+    // shipped targets moving a digit.
+    const stricter = scoreGame(shippedState, { people: 48 });
+    expect(stricter.total).toBeLessThan(shipped.total);
+    expect(stricter.rows.find((row) => row.id === "people")?.goal).toBe(48);
+    expect(stricter.rows.filter((row) => row.id !== "people")).toEqual(
+      shipped.rows.filter((row) => row.id !== "people"),
+    );
     expect(Object.values(BUILD_ORDERS)).toHaveLength(3);
     for (const order of Object.values(BUILD_ORDERS)) {
       expect([...order].sort()).toEqual([...BUILD_ORDERS.shipped].sort());
