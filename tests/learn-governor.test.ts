@@ -64,15 +64,18 @@ const MID_TICKS = 1200;
 
 /**
  * Step109: a what-if target set, not a proposal and not a default. The same
- * games are re-marked with it, so the question "if people and slots were 36,
- * would the same posture still win?" gets an answer before the owner touches a
+ * games are re-marked with it, so the question "if the bar were higher, would
+ * the same posture still win?" gets an answer before the owner touches a
  * declared target. Industry stays 6 (one camp, one quarry and four workshops is
  * the ceiling the workshop cap allows) and money stays absent.
+ *
+ * Step110 moved the population target to the ladder, so `people` is gone from
+ * here and `ladder` takes its place: 27 is nine houses at the top rung.
  */
 const STRICTER: GoalOverrides = {
   feed: 8,
   drink: 3,
-  people: 36,
+  ladder: 27,
   home: 36,
   techs: 8,
   tools: 12,
@@ -233,13 +236,14 @@ describe.skipIf(!ENABLED)("learn the governor (Step107, opt-in)", () => {
       ranked.forEach((row, i) => {
         const base = row.runs.get("base")?.final;
         const slots = base?.rows.find((r) => r.id === "home")?.value ?? 0;
+        const ladder = base?.rows.find((r) => r.id === "ladder")?.value ?? 0;
         const tools = base?.rows.find((r) => r.id === "tools")?.value ?? 0;
         const industry = base?.rows.find((r) => r.id === "industry")?.value ?? 0;
         const lost = base ? worstObjectives(base, 1)[0] : undefined;
         console.log(
           `  ${String(i + 1).padStart(2)}. ${row.mean.toFixed(3)}` +
             ` (worst ${row.worst.toFixed(3)} on ${row.worstMap})  ${row.label}` +
-            `  (base: pop ${base?.population ?? 0}, age ${base?.age ?? 0}, slots ${slots}, tools ${tools}, industry ${industry}` +
+            `  (base: pop ${base?.population ?? 0}, age ${base?.age ?? 0}, slots ${slots}, top rung ${ladder}, tools ${tools}, industry ${industry}` +
             `${lost ? `, biggest miss ${lost.id} −${lost.lost.toFixed(3)}` : ""})`,
         );
       });

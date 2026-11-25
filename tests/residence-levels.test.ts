@@ -5,6 +5,7 @@ import { housingCapacity } from "@/domain/population/population.js";
 import { evaluateMilestones } from "@/domain/progression/progression.js";
 import { freeCell, mustOk, stockedState } from "./helpers.js";
 import { parseSave, serialize } from "@/application/persistence/save.js";
+import { scoreGame } from "./selfplay.objectives.js";
 
 /**
  * The residence ladder (Step104) — the colony's spine. One test per promise:
@@ -113,6 +114,23 @@ describe("residence levels (the stone-and-tools spine)", () => {
     // surely as building ten more houses used to
     expect(gate()?.value).toBe(20);
     expect(gate()?.done).toBe(true);
+  });
+
+  // Step110 put the ladder at the centre of the bench's mark, so the row has to
+  // be knowable from one house: a stone-step house counts nothing, a top-rung
+  // house counts its three beds. The failure this pins is silent — a row that
+  // always reads 0 would look exactly like "no posture climbs" (which the bench
+  // also reports), and nothing else would catch it.
+  it("counts only the last rung in the bench's mark (Step110)", () => {
+    const { state, id } = colonyWithHouse(3);
+    const topRung = () => scoreGame(state).rows.find((row) => row.id === "ladder")?.value ?? 0;
+
+    expect(topRung()).toBe(0);
+    mustOk(applyCommand(state, { kind: "upgradeResidence", id }));
+    expect(topRung()).toBe(0);
+    state.resources.tools = 3;
+    mustOk(applyCommand(state, { kind: "upgradeResidence", id }));
+    expect(topRung()).toBe(3);
   });
 
   it("keeps the level across a save, and loads a document without one as level 1", () => {

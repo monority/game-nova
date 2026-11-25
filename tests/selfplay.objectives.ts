@@ -1,5 +1,6 @@
 import type { GameState } from "@/domain/simulation/state.js";
 import { housingCapacity } from "@/domain/population/population.js";
+import { maxResidenceLevel, residenceLevelDefinition } from "@/content/buildings.js";
 import { FOOD_PER_COLONIST_PER_TICK } from "@/domain/production/production.js";
 import { FOOD_RESERVE_TICKS } from "@/domain/storage/reserve.js";
 
@@ -21,9 +22,10 @@ import { FOOD_RESERVE_TICKS } from "@/domain/storage/reserve.js";
  *
  * This is the harness's judgement of a game, NOT a game rule: nothing here is
  * read by the tick, and changing a weight changes no colony. The weights say
- * what the owner's game is for — people first, then the age they live in, then
- * the things that make an age reachable. Money is deliberately absent: it is a
- * means (the governor banks for techs), not a goal in itself.
+ * what the owner's game is for — a colony that houses people well, then the age
+ * they live in, then the things that make an age reachable. Money is
+ * deliberately absent: it is a means (the governor banks for techs), not a goal
+ * in itself.
  *
  * Targets are the game's own doors where a door exists (the Age-3 gate wants
  * 20 slots, the reserve doctrine wants 5 ticks of food), so the score grades
@@ -42,8 +44,28 @@ export interface Objective {
   read: (state: GameState) => number;
 }
 
-/** Colonists housed and fed: the number every age gate is really about. */
-export const POPULATION_GOAL = 24;
+/**
+ * Step110: beds in houses at the last rung of the residence ladder.
+ *
+ * Until this step the mark counted colonists (`POPULATION_GOAL = 24`), and
+ * Step109 showed what that costs: at 24 the mark stops paying for people, so a
+ * colony of 39 ranked ninth and the only number that changed the ranking was a
+ * number nobody could derive from the game. Counting bodies also rewards the
+ * cheapest way to a body — sprawl, one plank per bed — and is blind to whether
+ * anybody lives *well*.
+ *
+ * The owner's genre settles it: in Kingdoms Reborn the goal is not a headcount,
+ * it is a settlement whose houses have climbed their tiers with their needs
+ * held. Nova already has that ladder (`RESIDENCE_LEVELS`, stone then tools) and
+ * calls it the colony's spine, so the mark now counts the top rung instead of
+ * the queue outside it. It also cannot saturate the way a headcount does: the
+ * top rung needs a quarry and a workshop that actually run.
+ *
+ * 18 = six houses at three beds, below the Age-3 gate's 20 slots on purpose: a
+ * goal a colony can pass while still small. Like every other target this is a
+ * judgement to be measured, not a rule — move it and the bench re-marks.
+ */
+export const LADDER_GOAL = 18;
 /** Slots, not houses: the Age-3 gate asks 20, and a small margin keeps the
  *  ladder in play rather than the footprint. */
 export const SLOTS_GOAL = 24;
@@ -54,6 +76,19 @@ export const TOOLS_GOAL = 8;
 /** Workplaces that turn wood into planks and planks into tools: one lumber
  *  camp, one quarry, four workshops on the reference line. */
 export const INDUSTRY_GOAL = 6;
+
+/**
+ * Beds in houses that reached the last rung. Needs are graded by `feed` and
+ * `drink`, not multiplied into this line: folding two doors into one number
+ * would hide which one failed, and the breakdown is the point of the mark.
+ */
+function bedsAtTopLevel(state: GameState): number {
+  const top = maxResidenceLevel();
+  return Object.values(state.buildings).reduce((sum, building) => {
+    if (building.type !== "residence" || building.level < top) return sum;
+    return sum + (residenceLevelDefinition(building.level)?.housing ?? 0);
+  }, 0);
+}
 
 function ticksOf(state: GameState, stock: number): number {
   return state.population === 0 ? 0 : stock / (state.population * FOOD_PER_COLONIST_PER_TICK);
@@ -75,11 +110,11 @@ export const OBJECTIVES: Objective[] = [
     read: (state) => ticksOf(state, state.resources.water),
   },
   {
-    id: "people",
-    label: "Faire grandir la colonie",
+    id: "ladder",
+    label: "Monter les maisons au dernier palier",
     weight: 0.2,
-    goal: POPULATION_GOAL,
-    read: (state) => state.population,
+    goal: LADDER_GOAL,
+    read: (state) => bedsAtTopLevel(state),
   },
   {
     id: "home",

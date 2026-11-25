@@ -202,11 +202,15 @@ describe("self-play verifier", () => {
     // so the ORDER could become a posture. This guard keeps the cheapest of the
     // three: the shipped switches untouched (workshops and getters `shipped`),
     // only the sequence moved, farms and wells before beds. Measured on the
-    // self-play map at 2 400 ticks: 0.957 -> 1.000, because a colony that pays
-    // its granary before its beds reaches every declared objective instead of
-    // losing ticks to a queue. The other two orders are permutations of the
-    // same five groups, which is the invariant the second assertion pins — an
-    // "order" that quietly dropped a group would be a different player.
+    // self-play map at 2 400 ticks: 0.957 -> 1.000 under the Step107 mark,
+    // because a colony that pays its granary before its beds reaches every
+    // declared objective instead of losing ticks to a queue. Step110 replaced
+    // the population row with the residence ladder, so the same two lines now
+    // read 0.664 -> 0.800 — the ladder row is 0 on both (no posture reaches the
+    // last rung at 2 400 ticks, on any map) and the difference is food and
+    // industry. The other two orders are permutations of the same five groups,
+    // which is the invariant the second assertion pins — an "order" that
+    // quietly dropped a group would be a different player.
     const play = (ordering: GovernorTuning["ordering"]) =>
       playGame(
         -1, false, 24, 24, false, undefined, SELFPLAY_CONFIG,
@@ -217,15 +221,23 @@ describe("self-play verifier", () => {
     const shipped = scoreGame(shippedState);
     const colonyFirst = scoreGame(play("foodFirst"));
     expect(colonyFirst.total).toBeGreaterThan(shipped.total);
+    // Step110: the last rung is the goal, and it is out of reach in this
+    // window — that is the finding, not a missing measurement.
+    const ladder = (score: typeof shipped) =>
+      score.rows.find((row) => row.id === "ladder")?.value ?? 0;
+    expect(ladder(shipped)).toBe(0);
+    expect(ladder(colonyFirst)).toBe(0);
     // Step109: a goal override re-marks the same state and moves only its own
     // line. The targets are a judgement a bench is allowed to question, so the
-    // mark has to be able to answer "what if people were 48?" without the
-    // shipped targets moving a digit.
-    const stricter = scoreGame(shippedState, { people: 48 });
+    // mark has to be able to answer "what if a colony had to sleep 48?"
+    // without the shipped targets moving a digit. `home` is the row to ask it
+    // of: it is the one the shipped line saturates, so a stricter target has a
+    // non-zero value to bite into.
+    const stricter = scoreGame(shippedState, { home: 48 });
     expect(stricter.total).toBeLessThan(shipped.total);
-    expect(stricter.rows.find((row) => row.id === "people")?.goal).toBe(48);
-    expect(stricter.rows.filter((row) => row.id !== "people")).toEqual(
-      shipped.rows.filter((row) => row.id !== "people"),
+    expect(stricter.rows.find((row) => row.id === "home")?.goal).toBe(48);
+    expect(stricter.rows.filter((row) => row.id !== "home")).toEqual(
+      shipped.rows.filter((row) => row.id !== "home"),
     );
     expect(Object.values(BUILD_ORDERS)).toHaveLength(3);
     for (const order of Object.values(BUILD_ORDERS)) {
