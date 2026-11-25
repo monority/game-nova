@@ -51,26 +51,43 @@ Les trois défauts sont inchangés : aucune garde existante ne bouge d'un tick.
 ### 2.3 Un banc qui essaie, note et classe
 
 `tests/learn-governor.test.ts`, opt-in (`LEARN_GOVERNOR=1`) : 2 × 2 × 2 postures + la ligne livrée
-en référence, même graine, même carte, 2 400 ticks, âge opportuniste, et la politique de résidence
-(`never` / `prefer`) dans l'essai. L'espace est fini et petit, donc l'énumération **est** la
-recherche complète : pas de hasard, pas de réglage de méta-heuristique, et le même résultat à chaque
-exécution.
+en référence, 2 400 ticks, âge opportuniste, et la politique de résidence (`never` / `prefer`) dans
+l'essai. L'espace est fini et petit, donc l'énumération **est** la recherche complète : pas de
+hasard, pas de réglage de méta-heuristique, et le même résultat à chaque exécution.
+
+Deuxième passe (voir §8) : chaque posture joue **trois cartes** de même taille mais de graines et de
+distances de gisement différentes, et chaque partie est notée **deux fois** (mi-parcours à 1 200
+ticks, puis à 2 400) pour qu'un effondrement tardif ne se cache pas derrière le reste.
 
 ## 3. Mesures
 
-`LEARN_GOVERNOR=1 node node_modules/vitest/vitest.mjs run tests/learn-governor.test.ts` (~7 s) :
+`LEARN_GOVERNOR=1 node node_modules/vitest/vitest.mjs run tests/learn-governor.test.ts` (~26 s) :
 
-| Rang | Note | Posture | pop | âge | places | outils | industrie |
-|---|---|---|---|---|---|---|---|
-| 1 | **0,963** | ateliers `managed`, récolteurs `shipped`, maisons `never` | 24 | 3 | 24 | 15 | 6 |
-| 2 | 0,963 | ateliers `managed`, récolteurs `managed`, maisons `never` | 24 | 3 | 24 | 15 | 6 |
-| 3 | 0,957 | ateliers `shipped`, récolteurs `shipped`, maisons `never` | 24 | 3 | 24 | 3 | 6 |
-| 4 | 0,957 | ateliers `shipped`, récolteurs `managed`, maisons `never` | 24 | 3 | 24 | 3 | 6 |
-| 5 | 0,829 | ateliers `shipped`, récolteurs `managed`, maisons `prefer` | 39 | 3 | 39 | 6 | 6 |
-| 6 | 0,814 | ateliers `managed`, récolteurs `managed`, maisons `prefer` | 39 | 3 | 39 | 4 | 6 |
-| 7 | 0,731 | **ligne livrée** (tous `shipped`, maisons `never`) | 24 | 2 | 24 | 0 | 2 |
-| 8 | 0,694 | ateliers `shipped`, récolteurs `shipped`, maisons `prefer` | 38 | 3 | 39 | 0 | 4 |
-| 9 | 0,694 | ateliers `managed`, récolteurs `shipped`, maisons `prefer` | 38 | 3 | 39 | 0 | 4 |
+| Rang | Note moyenne | pire carte | Posture | pop | âge | places | outils | industrie |
+|---|---|---|---|---|---|---|---|---|
+| 1 | **0,929** | 0,864 (`far`) | ateliers `managed`, récolteurs `managed`, maisons `never` | 24 | 3 | 24 | 15 | 6 |
+| 2 | 0,897 | 0,864 (`far`) | ateliers `shipped`, récolteurs `managed`, maisons `never` | 24 | 3 | 24 | 3 | 6 |
+| 3 | 0,884 | 0,732 (`far`) | ateliers `managed`, récolteurs `shipped`, maisons `never` | 24 | 3 | 24 | 15 | 6 |
+| 4 | 0,853 | 0,732 (`far`) | ateliers `shipped`, récolteurs `shipped`, maisons `never` | 24 | 3 | 24 | 3 | 6 |
+| 5 | 0,841 | 0,829 (`mirror`) | ateliers `shipped`, récolteurs `managed`, maisons `prefer` | 39 | 3 | 39 | 6 | 6 |
+| 6 | 0,831 | 0,814 (`mirror`) | ateliers `managed`, récolteurs `managed`, maisons `prefer` | 39 | 3 | 39 | 4 | 6 |
+| 7 | 0,752 | 0,731 (`mirror`) | **ligne livrée** (tous `shipped`, maisons `never`) | 24 | 2 | 24 | 0 | 2 |
+| 8 | 0,707 | 0,694 (`mirror`) | ateliers `shipped`, récolteurs `shipped`, maisons `prefer` | 38 | 3 | 39 | 0 | 4 |
+| 9 | 0,707 | 0,694 (`mirror`) | ateliers `managed`, récolteurs `shipped`, maisons `prefer` | 38 | 3 | 39 | 0 | 4 |
+
+Détail par carte (`base` / `mirror` / `far`) :
+
+| Posture | base | mirror | far |
+|---|---|---|---|
+| `ws:m get:m never` | 0,963 | 0,959 | 0,864 |
+| `ws:s get:m never` | 0,957 | 0,870 | 0,864 |
+| `ws:m get:s never` | 0,963 | 0,959 | 0,732 |
+| `ws:s get:s never` | 0,957 | 0,870 | 0,732 |
+| `ws:m get:m prefer` | 0,814 | 0,814 | 0,864 |
+| `ws:s get:m prefer` | 0,829 | 0,829 | 0,864 |
+| ligne livrée | 0,731 | 0,731 | 0,794 |
+| `ws:m get:s prefer` | 0,694 | 0,694 | 0,732 |
+| `ws:s get:s prefer` | 0,694 | 0,694 | 0,732 |
 
 ## 4. Ce que ça dit
 
@@ -80,16 +97,17 @@ outils et l'industrie complète. Ce que la note perd encore sur la meilleure lig
 ligne : `drink` 1,3 tick sur 2 (−0,038). C'est exactement le diagnostic de Step106, maintenant
 chiffré et reproductible.
 
-**Le réveil des récolteurs ne sert à rien tout seul.** Les lignes 1 et 2 sont identiques à la
-décimale, et 3 et 4 aussi : `getters: "managed"` ne change rien tant que les ateliers restent
-éteints, parce qu'un bûcheron qui travaille sans atelier ne produit pas d'outil. La moitié « réveil »
-manquait, mais c'est l'atelier qui décide.
+**Le réveil des récolteurs ne paie que là où il y a quelque chose à réveiller.** Sur `base` et
+`mirror`, `getters: "managed"` ne change **rien** (0,957 = 0,957, 0,870 = 0,870) : le triage ne
+repose jamais les récolteurs, donc la règle n'a pas de prise. Sur `far` (bois et pierre aux coins
+éloignés), il fait **0,732 → 0,864** avec les deux postures d'atelier. La version à une seule carte
+de ce rapport concluait « sans effet » ; c'était vrai de `base`, pas du jeu. Voir §8.
 
 **L'échelle des maisons coûte de la note.** Les trois dernières lignes montrent 38-39 colons — plus
 que les 24 de la meilleure — mais une réserve de nourriture tombée à **0 tick** : la pierre partie
 dans les marches n'a plus payé les fermes. C'est la conclusion de Step106 (la pierre est la ressource
-rare) vue par la note : 0,694-0,829 contre 0,963. Le score ne dit pas que l'échelle est mauvaise ; il
-dit que dans **cette** partie, à ce prix, elle n'est pas rentable.
+rare) vue par la note : 0,694-0,864 contre 0,963. Le score ne dit pas que l'échelle est mauvaise ; il
+dit que dans **ces** parties, à ce prix, elle n'est pas rentable.
 
 **Deux choses trouvées en chemin, et laissées telles quelles :**
 
@@ -115,7 +133,8 @@ dit que dans **cette** partie, à ce prix, elle n'est pas rentable.
 ## 6. Vérifications exécutées
 
 - `tsc --noEmit` : propre. `eslint .` : propre.
-- `vitest run` : **262 passés, 4 ignorés** (43 fichiers) — le nouveau garde
+- `vitest run` : **262 passés, 4 ignorés** (43 fichiers), inchangé par la seconde passe (même
+  fichier, même nombre de tests) — le nouveau garde
   `marks a managed industry above the shipped one (Step107)` joue 2 × 2 400 ticks, vérifie que les
   poids font bien 1, que la posture `managed` note plus haut et qu'elle produit plus d'outils.
 - `audit-vacuity` : 51 fichiers, 282 déclarations, 0 constat.
@@ -127,4 +146,40 @@ dit que dans **cette** partie, à ce prix, elle n'est pas rentable.
   sont opt-in, et le défaut reproduit le joueur livré au tick près (les gardes Step085 et Step106
   passent inchangées).
 - Le gouverneur livré continue de jouer `never` sur l'échelle et `shipped` sur l'industrie.
-- Le banc garde la carte 16×16 du self-play ; la carte 24×24 livrée n'est pas mesurée ici.
+- Le banc garde des cartes 16×16 ; la carte 24×24 livrée n'est pas mesurée ici.
+
+## 8. Deuxième passe — la note tient-elle hors d'une carte ?
+
+La première version classait neuf postures sur **une** carte. Un banc qui ne voit qu'une graine
+apprend la carte, pas le jeu : le gagnant pouvait être un accident de distance au gisement. Trois
+changements, tous dans le harnais :
+
+1. **Trois cartes** de 16×16, mêmes 60 bois / 60 pierre, mais graines et coins différents — `base`
+   (la carte livrée du self-play), `mirror` (gisements échangés), `far` (bois et pierre dans des
+   coins opposés). Le rang est la **moyenne** des trois, et le tableau affiche la **pire** carte :
+   une posture qui ne gagne que sur une carte se voit.
+2. **Deux notes par partie** — à 1 200 ticks puis à 2 400 — parce que le défaut que ce banc existe
+   pour attraper (une industrie endormie) est un effondrement **tardif**, qu'une note finale peut
+   manquer si autre chose a payé entre-temps. Le rapport imprime les quatre premières lignes en
+   `mi → fin`.
+3. **La plus grosse perte de chaque posture** est affichée dans le leaderboard : une ligne qui perd
+   dit maintenant quoi.
+
+Ce que ça change :
+
+- **Le gagnant change.** `ws:managed get:managed houses:never` (0,929 de moyenne) au lieu de
+  `ws:managed get:shipped`. Sur `base` les deux étaient à égalité à la décimale ; c'est `mirror` et
+  `far` qui départagent.
+- **La conclusion « récolteurs sans effet » était un artefact d'une seule carte.** Elle est fausse
+  sur `far` (+0,132). Le §4 est corrigé.
+- **Aucun effondrement tardif** : sur les quatre meilleures postures, la note de mi-parcours est
+  déjà à 0,857-0,874 et ne recule nulle part (au pire 0,874 → 0,870 sur `mirror`). Le défaut de
+  Step106 ne revient pas.
+- Le classement reste net sur la **queue** : les quatre postures `houses:prefer` perdent 0,09 à 0,22
+  de moyenne à cause de `feed` (−0,156 à −0,180). L'échelle des maisons n'est pas un piège de
+  mesure.
+
+Coût : 9 postures × 3 cartes × 2 400 ticks ≈ 26 s, toujours opt-in. Bornes de cette passe : trois
+cartes d'une même famille (16×16, gisements uniques), une seule politique d'âge (`opportunist`), et
+l'ordre de construction reste celui du gouverneur — un espace plus large (ordre, priorités, prix)
+est une autre question, et elle demande ta décision, pas une recherche.
