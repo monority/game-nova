@@ -66,7 +66,9 @@ test.describe("NOVA progression", () => {
     await expect(panel).toContainText("Population 20");
     await expect(panel).toContainText("Food 75");
     await expect(panel).toContainText("30 operational buildings");
-    await expect(panel).toContainText("20 residences");
+    // Step104: the row reads housing SLOTS, not houses — ten level-1 houses
+    // are ten beds, so the panel says "20 housing" and the value below is 10.
+    await expect(panel).toContainText("20 housing");
     // current values against thresholds (none complete at this point)
     await expect(panel).toContainText("15/20");
     // 23 buildings since Step065 dropped the market, plus the D2 park that

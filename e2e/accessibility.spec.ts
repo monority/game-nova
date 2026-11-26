@@ -61,7 +61,10 @@ test.describe("accessibility (Tier2)", () => {
     });
     await page.getByRole("button", { name: "8x", exact: true }).click();
     const announcer = page.locator("[data-announcer='alerts']");
-    await expect(announcer).toContainText("Alerts: Environment");
+    // The environment line is not necessarily first: the granary's spoilage
+    // notice (Step067) rides ahead of it and also stays quiet between ticks,
+    // so the assertion names the environment line, not the opening of the region.
+    await expect(announcer).toContainText("Environment: quality");
     const first = await announcer.textContent();
     const firstPollution = Number(first?.match(/pollution (\d+)/)?.[1] ?? -1);
     await page.waitForTimeout(600); // several ticks — numbers change, kind stays
