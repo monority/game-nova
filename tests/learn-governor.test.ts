@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { WorldConfig } from "@/domain/world/world.js";
 import {
   playGame,
-  SELFPLAY_CONFIG,
+  SHIPPED_BENCH_CONFIG,
   SHIPPED_TUNING,
   type GovernorTuning,
   type ResidenceUpgradePolicy,
@@ -53,9 +53,20 @@ import type { GameState } from "@/domain/simulation/state.js";
  *  - the runs are 2 400 ticks and advance the age whenever the gate opens
  *    (`advance: "opportunist"`), because an AI that stops at Age 2 cannot be
  *    asked what it thinks of the Age-3 ladder;
- *  - the residence policy is part of the trial too (`never` vs `prefer`), so
- *    the bench can see whether a rung is worth the stone — the Step106
- *    question, now asked by the score rather than by hand.
+ *  - the residence policy is part of the trial too (`never`, `prefer`,
+ *    `depth`), so the bench can see whether a rung is worth the stone — the
+ *    Step106 question, now asked by the score rather than by hand — and
+ *    whether hoisting one house at a time (Step111) is worth more than
+ *    spreading the stone.
+ *
+ * Step113 — the bench now plays the game the player gets. Until this step the
+ * maps carried the self-play seed's 60 stone and 60 wood, i.e. a third of the
+ * shipped stone (Step112: 3 × 240) and three fifths of its wood, so every
+ * ranking was measured on a map where the ladder is a wall and the forest has
+ * no room to regrow. The three maps now carry the shipped budget (720 stone,
+ * 100 wood over two deposits), and `depth` joins the trial: Step111 measured
+ * that the breadth-first order never reaches the last rung, so a learner that
+ * cannot try the order that does was ranking a ladder it could not climb.
  */
 
 const ENABLED = import.meta.env.LEARN_GOVERNOR === "1";
@@ -97,7 +108,7 @@ function candidateLabel(c: Candidate): string {
 const CANDIDATES: Candidate[] = [];
 for (const workshops of ["shipped", "managed"] as const) {
   for (const getters of ["shipped", "managed"] as const) {
-    for (const residence of ["never", "prefer"] as const) {
+    for (const residence of ["never", "prefer", "depth"] as const) {
       for (const ordering of ["shipped", "foodFirst", "industryFirst"] as const) {
         CANDIDATES.push({
           tuning: { workshops, getters, advance: "opportunist", ordering },
@@ -109,29 +120,47 @@ for (const workshops of ["shipped", "managed"] as const) {
 }
 
 /**
- * Three maps, same 16×16 size and same 60/60 deposits, different seeds and
+ * Three maps, same 16×16 size and the shipped budget, different seeds and
  * distances: the shipped layout, a mirror, and a far-corner variant. The
  * governor's placement scans for a free road-adjacent cell, so it needs no
  * map-specific knowledge — which is exactly the claim being tested.
+ *
+ * Step113: the budget is the shipped one — 3 × 240 stone (Step112) and 100 wood
+ * over two deposits (60 + 40, `src/app/boot.ts`) — because a learner ranked on
+ * 60 stone and 60 wood was learning a map the player never plays.
  */
 const MAPS: { name: string; config: WorldConfig }[] = [
-  { name: "base", config: SELFPLAY_CONFIG },
+  { name: "base", config: SHIPPED_BENCH_CONFIG },
   {
     name: "mirror",
     config: {
-      ...SELFPLAY_CONFIG,
+      ...SHIPPED_BENCH_CONFIG,
       seed: "selfplay-mirror",
-      woodDeposits: [{ x: 10, y: 5, amount: 60 }],
-      stoneDeposits: [{ x: 5, y: 10, amount: 60 }],
+      woodDeposits: [
+        { x: 10, y: 5, amount: 60 },
+        { x: 4, y: 4, amount: 40 },
+      ],
+      stoneDeposits: [
+        { x: 5, y: 10, amount: 240 },
+        { x: 12, y: 12, amount: 240 },
+        { x: 2, y: 4, amount: 240 },
+      ],
     },
   },
   {
     name: "far",
     config: {
-      ...SELFPLAY_CONFIG,
+      ...SHIPPED_BENCH_CONFIG,
       seed: "selfplay-far",
-      woodDeposits: [{ x: 3, y: 3, amount: 60 }],
-      stoneDeposits: [{ x: 12, y: 12, amount: 60 }],
+      woodDeposits: [
+        { x: 3, y: 3, amount: 60 },
+        { x: 12, y: 4, amount: 40 },
+      ],
+      stoneDeposits: [
+        { x: 12, y: 12, amount: 240 },
+        { x: 11, y: 3, amount: 240 },
+        { x: 4, y: 9, amount: 240 },
+      ],
     },
   },
 ];
@@ -158,7 +187,7 @@ describe.skipIf(!ENABLED)("learn the governor (Step107, opt-in)", () => {
       // The report asserts inside loops over maps and candidates, so pin their
       // size: a dataset that quietly shrank would make those loops vacuous.
       expect(MAPS).toHaveLength(3);
-      expect(CANDIDATES).toHaveLength(24);
+      expect(CANDIDATES).toHaveLength(36);
 
       const rows: Row[] = [];
       const play = (

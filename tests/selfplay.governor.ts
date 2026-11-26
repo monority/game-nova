@@ -122,6 +122,59 @@ export const SHIPPED_TUNING: GovernorTuning = {
 };
 
 /**
+ * Step113: the budget the PLAYER gets, on the self-play seed (`src/app/boot.ts`:
+ * three 240-unit stone piles, and 60 + 40 wood).
+ *
+ * `SELFPLAY_CONFIG` keeps its 60/60 on purpose — it is the 2026-10 seed every
+ * measured line and every pin was recorded on, and moving it would move all of
+ * them. A bench that claims to measure the shipped game therefore has to SAY so
+ * by spreading these deposits over that config; the learner does (three maps),
+ * and the Step113 guard plays exactly this one.
+ */
+export const SHIPPED_WOOD_DEPOSITS = [
+  { x: 5, y: 5, amount: 60 },
+  { x: 11, y: 4, amount: 40 },
+] as const;
+export const SHIPPED_STONE_DEPOSITS = [
+  { x: 10, y: 10, amount: 240 },
+  { x: 3, y: 12, amount: 240 },
+  { x: 13, y: 4, amount: 240 },
+] as const;
+
+/** The shipped-budget map on the self-play seed: what the player really plays. */
+export const SHIPPED_BENCH_CONFIG: WorldConfig = {
+  ...SELFPLAY_CONFIG,
+  woodDeposits: [...SHIPPED_WOOD_DEPOSITS],
+  stoneDeposits: [...SHIPPED_STONE_DEPOSITS],
+};
+
+/**
+ * Step113: the best player the learner has measured, kept as a NAMED posture
+ * instead of a line of prose. It is not the default — `SHIPPED_TUNING` stays
+ * frozen so Steps 085/106/107 keep describing the player they measured — and it
+ * is not a proposal about the game: it is the harness's answer to "what would a
+ * competent player have done", and the Step113 guard pins that it beats the
+ * shipped one on the shipped budget.
+ *
+ * Three decisions, each one measured by the learner (36 postures × 3 maps):
+ *  - `getters: "managed"` — rest the wood chain only on a STRUCTURAL food gap
+ *    and wake it again, instead of leaving it asleep forever;
+ *  - `residence: "prefer"` — when the slots are full, buy a rung instead of
+ *    waiting for a parcel;
+ *  - `ordering: "foodFirst"` — farms and wells before beds, so the granary is
+ *    paid before the settlement grows into it.
+ */
+export const BEST_MEASURED_TUNING: GovernorTuning = {
+  workshops: "shipped",
+  getters: "managed",
+  advance: "opportunist",
+  ordering: "foodFirst",
+};
+
+/** The ladder order that best posture carries (`prefer`, not `depth`). */
+export const BEST_MEASURED_RESIDENCE: ResidenceUpgradePolicy = "prefer";
+
+/**
  * Step106: pay for one slot by raising a house instead of sprawling. Cheapest
  * rung first, so stone is spread over the settlement rather than hoisted into
  * one tower, and only operational houses — an unfinished house has no slots

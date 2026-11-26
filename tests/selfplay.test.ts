@@ -9,12 +9,16 @@ import { waterProductionPerTick } from "@/domain/production/production.js";
 import { WATER_PRESSURE_GRAVE_THRESHOLD } from "@/domain/water/water.js";
 import { mustOk } from "./helpers.js";
 import {
+  BEST_MEASURED_RESIDENCE,
+  BEST_MEASURED_TUNING,
   BUILD_ORDERS,
   playGame,
   SELFPLAY_CONFIG,
   SELFPLAY_TICK_BUDGET,
+  SHIPPED_BENCH_CONFIG,
   SHIPPED_TUNING,
   type GovernorTuning,
+  type ResidenceUpgradePolicy,
 } from "./selfplay.governor.js";
 import { scoreGame } from "./selfplay.objectives.js";
 
@@ -324,6 +328,39 @@ describe("self-play verifier", () => {
     // Cobbled Roads is the same kind of purchase, one age gate closer in cost.
     const roads = applyCommand(state, { kind: "researchTech", techId: "cobbledRoads" });
     expect(roads.ok || roads.reason === "insufficientMoney", JSON.stringify(roads)).toBe(true);
+  }, 240000);
+
+  it("plays the shipped budget better once taught (Step113 guard)", () => {
+    // Step112 doubled the shipped stone and the learner still ranked on the
+    // self-play seed's 60/60, i.e. on a map where the ladder is a wall and the
+    // forest has no room to regrow. Step113 taught the bench the shipped budget
+    // (720 stone, 100 wood) and let it try `depth`, and the taught player is a
+    // NAMED posture instead of three comments: wake the wood chain on a
+    // structural gap (`getters: managed`), buy a rung when the slots are full
+    // (`residence: prefer`), and pay the farms before the beds
+    // (`ordering: foodFirst`).
+    //
+    // The guard keeps the teaching honest on one map, no leaderboard needed:
+    // the taught player must mark higher than the shipped one, put houses on
+    // the last rung where the shipped one reaches none, and still hold the
+    // Age-3 door. The shipped player stays the reference — `SHIPPED_TUNING`
+    // and every Step085/106/107 pin are untouched.
+    const play = (tuning: GovernorTuning, residence: ResidenceUpgradePolicy) =>
+      playGame(
+        -1, false, 24, 24, false, undefined, SHIPPED_BENCH_CONFIG,
+        2400, 1, 4, "conditional-wood", undefined, residence, tuning,
+      ).state;
+    const shipped = scoreGame(play(SHIPPED_TUNING, "never"));
+    const taught = scoreGame(play(BEST_MEASURED_TUNING, BEST_MEASURED_RESIDENCE));
+    const row = (score: typeof shipped, id: string) => score.rows.find((r) => r.id === id)?.value ?? 0;
+    console.log(
+      `taught ${taught.total.toFixed(3)} (pop ${taught.population}, top rung ${row(taught, "ladder")}, age ${taught.age})` +
+        ` vs shipped ${shipped.total.toFixed(3)} (pop ${shipped.population}, top rung ${row(shipped, "ladder")}, age ${shipped.age})`,
+    );
+    expect(taught.total).toBeGreaterThan(shipped.total);
+    expect(row(taught, "ladder")).toBeGreaterThan(0);
+    expect(row(shipped, "ladder")).toBe(0);
+    expect(taught.age).toBe(3);
   }, 240000);
 
   it("dates every mothball band the growing line stops satisfying (Step085 guard)", () => {
