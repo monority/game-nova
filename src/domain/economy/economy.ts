@@ -50,6 +50,29 @@ export function commerceUnlocked(state: GameState): boolean {
 }
 export const MAINTENANCE_PER_OPERATIONAL_BUILDING_PER_TICK = 1;
 
+/**
+ * Tax quality (Step112, owner decision 2026-11-26: "les impôts rapportent plus
+ * en fonction du nombre de maisons / de la qualité de l'impôt").
+ *
+ * A house pays a per-head tax (unchanged, 1/inhabitant) AND a quality tax of
+ * one money per level above the first: level 1 pays nothing extra, level 2 one,
+ * level 3 two. Two properties made this the shape rather than a flat per-house
+ * fee:
+ *
+ *   - the opening does not move. Every house starts at level 1, so a colony
+ *     that never buys a rung earns exactly what it earned before this constant
+ *     existed — no pin, no reference line, no measured wall changes;
+ *   - it answers the finding Step111 recorded. The ladder was a pure cost: a
+ *     rung buys one bed and, in money, nothing at all. Now the stone a player
+ *     spends on masonry is repaid by the tax roll, so height competes with
+ *     sprawl on the same board — and sprawl still wins on beds per stone,
+ *     which is the trade-off the ladder is supposed to pose.
+ *
+ * Only operational, non-mothballed houses pay (mothballing already removes
+ * their housing and their upkeep exemption, Step009).
+ */
+export const TAX_PER_RESIDENCE_LEVEL_ABOVE_FIRST_PER_TICK = 1;
+
 /** Active buildings of one type that have road access. */
 function countConnectedOfType(state: GameState, type: BuildingType): number {
   const roadCells = allRoadCells(state.roads);
@@ -68,9 +91,21 @@ export function connectedWorkshops(state: GameState): number {
  * alerts views compute from these, so UI and simulation cannot drift.
  */
 
-/** Taxes: 1 money per inhabitant per tick. */
+/** The quality half of the tax roll: one money per level a house gained. */
+export function residenceTaxPerTick(state: GameState): number {
+  let quality = 0;
+  for (const building of Object.values(state.buildings)) {
+    if (building.type !== "residence") continue;
+    if (!isActive(building)) continue;
+    const gained = Math.max(0, building.level - 1);
+    quality += gained * TAX_PER_RESIDENCE_LEVEL_ABOVE_FIRST_PER_TICK;
+  }
+  return quality;
+}
+
+/** Taxes: 1 money per inhabitant per tick, plus the houses' quality (Step112). */
 export function taxesPerTick(state: GameState): number {
-  return state.population * TAX_PER_INHABITANT_PER_TICK;
+  return state.population * TAX_PER_INHABITANT_PER_TICK + residenceTaxPerTick(state);
 }
 
 /**

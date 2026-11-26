@@ -8,8 +8,10 @@ import {
   MAINTENANCE_PER_OPERATIONAL_BUILDING_PER_TICK,
   MIN_POP_FOR_COMMERCE,
   TAX_PER_INHABITANT_PER_TICK,
+  TAX_PER_RESIDENCE_LEVEL_ABOVE_FIRST_PER_TICK,
   collectRevenue,
   payMaintenance,
+  taxesPerTick,
 } from "@/domain/economy/economy.js";
 import { adjacentFree, freeCell, mustOk, stripToAnchor , stockedState} from "./helpers.js";
 
@@ -60,6 +62,38 @@ describe("revenue", () => {
     state.researchedTechs = ["tradeRoutes"];
     state.events = [{ kind: "tradeClosure", ticksLeft: 5 }];
     expect(collectRevenue(state)).toEqual({ taxes: 8, commerce: 2 });
+  });
+
+  // Step112 (owner decision 2026-11-26): "les impôts rapportent plus en fonction
+  // du nombre de maisons / de la qualité de l'impôt". Two promises, and the
+  // second is what makes the change safe: a house still on level 1 pays its
+  // per-head tax and not one coin more, so every pinned line keeps its numbers.
+  it("adds one tax per level a house gained, and nothing at level 1 (Step112)", () => {
+    const state = freshState();
+    stripToAnchor(state);
+    state.population = 5;
+    for (let i = 0; i < 3; i++) {
+      const spot = freeCell(state);
+      mustOk(applyCommand(state, { kind: "placeBuilding", type: "residence", x: spot.x, y: spot.y }));
+    }
+    stepTicks(state, 2);
+    const houses = Object.values(state.buildings).filter((b) => b.type === "residence");
+    expect(houses).toHaveLength(3);
+    expect(state.population).toBe(5);
+
+    // Every house as built: the shipped roll, unchanged.
+    expect(taxesPerTick(state)).toBe(5);
+
+    // Two on the stone step, one on the top rung: 1 + 1 + 2.
+    houses[0]!.level = 2;
+    houses[1]!.level = 2;
+    houses[2]!.level = 3;
+    // 1 (level 2) + 1 (level 2) + 2 (level 3) = 4
+    expect(taxesPerTick(state)).toBe(5 + 4 * TAX_PER_RESIDENCE_LEVEL_ABOVE_FIRST_PER_TICK);
+
+    // A mothballed house houses no one and taxes no one (Step009).
+    houses[2]!.active = false;
+    expect(taxesPerTick(state)).toBe(5 + 2 * TAX_PER_RESIDENCE_LEVEL_ABOVE_FIRST_PER_TICK);
   });
 
 });

@@ -70,10 +70,18 @@ const DEFAULT_CONFIG = {
   // plus 8 per warehouse. One 50-unit pile supported twelve upgrades and then
   // nothing forever; three 120-unit deposits leave room to build, store and
   // upgrade, while still being finite.
+  //
+  // Step112 (owner decision 2026-11-26: "les pierres en début de partie doivent
+  // être conséquentes"): the piles double to 240 each. The Step111 bench put a
+  // number on the wall — the top rung of the ladder is never reached at 360
+  // stone (0 of 18 runs, blocked by `insufficientStone` on 2 270 of 2 387
+  // ticks) and is reached at 600 (36 beds for a goal of 18). 720 is that
+  // measured need plus the margin a colony spends on storage (8 stone per
+  // warehouse), and the deposits stay finite on purpose.
   stoneDeposits: [
-    { x: 7, y: 18, amount: 120 },
-    { x: 17, y: 17, amount: 120 },
-    { x: 4, y: 15, amount: 120 },
+    { x: 7, y: 18, amount: 240 },
+    { x: 17, y: 17, amount: 240 },
+    { x: 4, y: 15, amount: 240 },
   ],
 };
 

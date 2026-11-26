@@ -3,7 +3,15 @@ import type { GameState } from "@/domain/simulation/state.js";
 import { applyCommand } from "@/domain/simulation/commands.js";
 import { housingCapacity } from "@/domain/population/population.js";
 import { evaluateMilestones } from "@/domain/progression/progression.js";
-import { freeCell, mustOk, stockedState } from "./helpers.js";
+import { freeCell, mustOk, stockedState, stripToAnchor } from "./helpers.js";
+import { stepTicks } from "@/domain/simulation/tick.js";
+import {
+  RESIDENCE_UPKEEP_INTERVAL_TICKS,
+  RESIDENCE_UPKEEP_STONE_PER_HOUSE,
+  RESIDENCE_UPKEEP_TOOLS_PER_HOUSE,
+  payResidenceUpkeep,
+  residenceUpkeepDue,
+} from "@/domain/building/residence.js";
 import { parseSave, serialize } from "@/application/persistence/save.js";
 import { scoreGame } from "./selfplay.objectives.js";
 import { upgradeCheapestResidence } from "./selfplay.governor.js";
@@ -169,6 +177,76 @@ describe("residence levels (the stone-and-tools spine)", () => {
     expect(upgradeCheapestResidence(depth, true)).toBe(true);
     expect(levels(depth).filter((level) => level === 3)).toHaveLength(1);
     expect(levels(depth).filter((level) => level === 1)).toHaveLength(1);
+  });
+
+  // Step112 (owner decision 2026-11-26): the top rung has to cost something to
+  // KEEP, in materials. The bill rides the global tick like the D7 tool bill, so
+  // the promises are: nothing before the interval, stone plus a tool on it,
+  // nothing for a stone-step house, no debt when the stores are empty — and the
+  // tick really calls it (a law nobody calls is a comment).
+  it("charges the top rung's material bill every interval, and only to the top rung (Step112)", () => {
+    const { state, id } = colonyWithHouse(3);
+    const house = houseOf(state, id);
+    house.level = 3; // set directly: the BILL is the subject, not the purchase
+    state.resources.stone = 50;
+    state.resources.tools = 10;
+
+    state.tick = RESIDENCE_UPKEEP_INTERVAL_TICKS - 1;
+    expect(residenceUpkeepDue(state)).toEqual({ stone: 0, tools: 0 });
+    expect(payResidenceUpkeep(state)).toBe(0);
+    expect(state.resources.stone).toBe(50);
+    expect(state.resources.tools).toBe(10);
+
+    state.tick = RESIDENCE_UPKEEP_INTERVAL_TICKS;
+    expect(residenceUpkeepDue(state)).toEqual({
+      stone: RESIDENCE_UPKEEP_STONE_PER_HOUSE,
+      tools: RESIDENCE_UPKEEP_TOOLS_PER_HOUSE,
+    });
+    expect(payResidenceUpkeep(state)).toBe(0);
+    expect(state.resources.stone).toBe(50 - RESIDENCE_UPKEEP_STONE_PER_HOUSE);
+    expect(state.resources.tools).toBe(10 - RESIDENCE_UPKEEP_TOOLS_PER_HOUSE);
+
+    // A stone-step house owes nothing: the bill prices the fittings.
+    house.level = 2;
+    state.tick = RESIDENCE_UPKEEP_INTERVAL_TICKS * 2;
+    const served = { stone: state.resources.stone, tools: state.resources.tools };
+    expect(payResidenceUpkeep(state)).toBe(0);
+    expect(state.resources.stone).toBe(served.stone);
+    expect(state.resources.tools).toBe(served.tools);
+
+    // Empty stores: partial payment, no debt, and the house is NOT degraded —
+    // this law charges materials, it does not add a failure rule.
+    house.level = 3;
+    state.resources.tools = 0;
+    state.tick = RESIDENCE_UPKEEP_INTERVAL_TICKS * 3;
+    expect(payResidenceUpkeep(state)).toBe(1);
+    expect(state.resources.tools).toBe(0);
+    expect(state.resources.stone).toBeGreaterThanOrEqual(0);
+    expect(house.level).toBe(3);
+  });
+
+  it("is charged by the tick itself, on the same clock as the tool bill (Step112)", () => {
+    // A stripped colony: the anchor and one top-rung house, no workplace, so a
+    // stone or a tool that moves can only be the residence bill.
+    const state = stockedState(CONFIG);
+    stripToAnchor(state);
+    state.age = 3;
+    const spot = freeCell(state);
+    mustOk(applyCommand(state, { kind: "placeBuilding", type: "residence", x: spot.x, y: spot.y }));
+    const house = Object.values(state.buildings).find((b) => b.type === "residence");
+    if (!house) throw new Error("the house was not placed");
+    house.status = "operational";
+    house.constructionTicksLeft = 0;
+    house.level = 3;
+    state.resources.stone = 50;
+    state.resources.tools = 10;
+    state.tick = RESIDENCE_UPKEEP_INTERVAL_TICKS - 1;
+
+    stepTicks(state, 1);
+
+    expect(state.tick).toBe(RESIDENCE_UPKEEP_INTERVAL_TICKS);
+    expect(state.resources.stone).toBe(50 - RESIDENCE_UPKEEP_STONE_PER_HOUSE);
+    expect(state.resources.tools).toBe(10 - RESIDENCE_UPKEEP_TOOLS_PER_HOUSE);
   });
 
   it("keeps the level across a save, and loads a document without one as level 1", () => {

@@ -63,8 +63,10 @@ const POLICIES: ResidenceUpgradePolicy[] = ["prefer", "depth"];
  * run of this bench, every row ended at **stone 0** with 9 346 idle coins, so
  * the top rung could not be bought by anyone and the trial was answering a
  * map-defect question instead of a game one (the same finding Step106 recorded).
- * These maps therefore carry the shipped map's 360 stone (three 120 deposits),
- * so the ladder is limited by play, not by a deposit the harness forgot.
+ * These maps therefore carry the shipped map's stone, so the ladder is limited
+ * by play, not by a deposit the harness forgot. Step112 doubled the shipped
+ * piles to 240 each: the three maps moved with them (720 total), which is the
+ * whole point of a bench that claims to measure the game the player gets.
  */
 const MAPS: { name: string; config: WorldConfig }[] = [
   {
@@ -72,9 +74,9 @@ const MAPS: { name: string; config: WorldConfig }[] = [
     config: {
       ...SELFPLAY_CONFIG,
       stoneDeposits: [
-        { x: 10, y: 10, amount: 120 },
-        { x: 3, y: 12, amount: 120 },
-        { x: 13, y: 4, amount: 120 },
+        { x: 10, y: 10, amount: 240 },
+        { x: 3, y: 12, amount: 240 },
+        { x: 13, y: 4, amount: 240 },
       ],
     },
   },
@@ -85,9 +87,9 @@ const MAPS: { name: string; config: WorldConfig }[] = [
       seed: "selfplay-mirror",
       woodDeposits: [{ x: 10, y: 5, amount: 60 }],
       stoneDeposits: [
-        { x: 5, y: 10, amount: 120 },
-        { x: 12, y: 12, amount: 120 },
-        { x: 2, y: 4, amount: 120 },
+        { x: 5, y: 10, amount: 240 },
+        { x: 12, y: 12, amount: 240 },
+        { x: 2, y: 4, amount: 240 },
       ],
     },
   },
@@ -98,9 +100,9 @@ const MAPS: { name: string; config: WorldConfig }[] = [
       seed: "selfplay-far",
       woodDeposits: [{ x: 3, y: 3, amount: 60 }],
       stoneDeposits: [
-        { x: 12, y: 12, amount: 120 },
-        { x: 11, y: 3, amount: 120 },
-        { x: 4, y: 9, amount: 120 },
+        { x: 12, y: 12, amount: 240 },
+        { x: 11, y: 3, amount: 240 },
+        { x: 4, y: 9, amount: 240 },
       ],
     },
   },
@@ -273,10 +275,10 @@ describe.skipIf(!ENABLED)("ladder depth (Step111, opt-in)", () => {
       // The first trial's answer: on every tick where the housing group fires,
       // the closest house is blocked by STONE, not by the order it is raised in.
       // So the next question is the cheap one — if stone were not the wall, would
-      // the rung be reachable? The base map is replayed at 360 (shipped), 600 and
-      // 900 stone with both orders. A probe, not a proposal: nothing in `src/`
-      // reads this, and the shipped deposits do not move.
-      const levels = [360, 600, 900];
+      // the rung be reachable? The base map is replayed at 360 (the Step111
+      // shipped figure), 720 (the Step112 shipped figure) and 900 stone with
+      // both orders. A probe, not a proposal: nothing in `src/` reads this.
+      const levels = [360, 720, 900];
       const top = TUNINGS[0];
       if (!top) throw new Error("no tuning");
       expect(levels).toHaveLength(3);
