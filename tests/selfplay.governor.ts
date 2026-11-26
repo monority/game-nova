@@ -55,7 +55,7 @@ export const SELFPLAY_CONFIG = {
 export const SELFPLAY_TICK_BUDGET = 1500;
 
 /** Step106: how the scripted player regards the residence ladder. */
-export type ResidenceUpgradePolicy = "never" | "prefer" | "planksShort";
+export type ResidenceUpgradePolicy = "never" | "prefer" | "planksShort" | "depth";
 
 /**
  * Step107: the postures the learner is allowed to try. Each field is a
@@ -129,11 +129,22 @@ export const SHIPPED_TUNING: GovernorTuning = {
  * validates the rung, the age and the stores: the governor proposes, the game
  * law decides (age 3 gates the tools rung, which is why this is exported: the
  * bench replays it after a directed age transition).
+ *
+ * Step111: `depth` hoists the HIGHEST house first instead, so one house reaches
+ * the last rung before the next one starts climbing. Step110 measured that the
+ * breadth-first order never reaches it at all (37-39 slots, every one level 2),
+ * so the ladder mark needs this order to find out whether the rung is reachable
+ * by playing well or is out of reach whatever the player does. Still the
+ * harness's player policy, not a game rule: nothing in `src/` calls it.
  */
-export function upgradeCheapestResidence(state: GameState): boolean {
+export function upgradeCheapestResidence(state: GameState, depth = false): boolean {
   const houses = Object.values(state.buildings)
     .filter((b) => b.type === "residence" && isActive(b))
-    .sort((a, b) => a.level - b.level || a.y - b.y || a.x - b.x);
+    .sort((a, b) =>
+      depth
+        ? b.level - a.level || a.y - b.y || a.x - b.x
+        : a.level - b.level || a.y - b.y || a.x - b.x,
+    );
   for (const house of houses) {
     if (!validateResidenceUpgrade(state, house.id).ok) continue;
     return applyCommand(state, { kind: "upgradeResidence", id: house.id }).ok;
@@ -373,7 +384,9 @@ export function playGame(
   // instead of taking the claim on faith:
   //  - `prefer`  buys the rung before the parcel whenever slots are short;
   //  - `planksShort` keeps the parcel first and treats the rung as insurance,
-  //    buying it only when a house cannot be paid for in planks.
+  //    buying it only when a house cannot be paid for in planks;
+  //  - `depth` (Step111) is `prefer` that hoists the tallest house first, so a
+  //    house can reach the top rung instead of the whole quarter reaching 2.
   residencePolicy: ResidenceUpgradePolicy = "never",
   // Step107: the postures the learner may try. Default = the shipped player,
   // so this parameter cannot move a guard that does not ask for it.
@@ -470,7 +483,8 @@ export function playGame(
     return false;
   };
 
-  const tryUpgradeResidence = (): boolean => upgradeCheapestResidence(state);
+  const tryUpgradeResidence = (): boolean =>
+    upgradeCheapestResidence(state, residencePolicy === "depth");
 
   for (let t = 0; t < tickBudget; t++) {
     if (t === crisisAt) {
@@ -526,7 +540,7 @@ export function playGame(
     const housingGroup: Array<[boolean, () => boolean]> = [
       [
         !banking &&
-          residencePolicy === "prefer" &&
+          (residencePolicy === "prefer" || residencePolicy === "depth") &&
           pop >= housingCapacity(state),
         tryUpgradeResidence,
       ],

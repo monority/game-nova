@@ -6,6 +6,7 @@ import { evaluateMilestones } from "@/domain/progression/progression.js";
 import { freeCell, mustOk, stockedState } from "./helpers.js";
 import { parseSave, serialize } from "@/application/persistence/save.js";
 import { scoreGame } from "./selfplay.objectives.js";
+import { upgradeCheapestResidence } from "./selfplay.governor.js";
 
 /**
  * The residence ladder (Step104) — the colony's spine. One test per promise:
@@ -131,6 +132,43 @@ describe("residence levels (the stone-and-tools spine)", () => {
     state.resources.tools = 3;
     mustOk(applyCommand(state, { kind: "upgradeResidence", id }));
     expect(topRung()).toBe(3);
+  });
+
+  // Step111: the two orders the bench can climb in. `depth` exists so the
+  // question « is the top rung reachable when one house is hoisted at a time? »
+  // is asked about a different policy than `prefer`; if the flag were ignored,
+  // the bench would silently measure the same player twice and report « the
+  // order changes nothing » (which is exactly what its first run said).
+  it("hoists the tallest house under `depth`, the lowest by default (Step111)", () => {
+    const fixture = (): GameState => {
+      const state = stockedState(CONFIG);
+      state.age = 3;
+      state.resources.stone = 100;
+      state.resources.tools = 6;
+      const houses = Object.values(state.buildings).filter((b) => b.type === "residence");
+      if (houses.length < 2) throw new Error("the opening carries fewer than two houses");
+      // Every house on the stone step except one: unambiguously « lowest ».
+      for (const house of houses) house.level = 2;
+      const low = houses[0];
+      if (!low) throw new Error("no house");
+      low.level = 1;
+      return state;
+    };
+    const levels = (state: GameState): number[] =>
+      Object.values(state.buildings)
+        .filter((b) => b.type === "residence")
+        .map((b) => b.level)
+        .sort((a, b) => a - b);
+
+    const breadth = fixture();
+    expect(upgradeCheapestResidence(breadth)).toBe(true);
+    // Default: the bare house climbs to the stone step, nobody reaches the top.
+    expect(new Set(levels(breadth))).toEqual(new Set([2]));
+
+    const depth = fixture();
+    expect(upgradeCheapestResidence(depth, true)).toBe(true);
+    expect(levels(depth).filter((level) => level === 3)).toHaveLength(1);
+    expect(levels(depth).filter((level) => level === 1)).toHaveLength(1);
   });
 
   it("keeps the level across a save, and loads a document without one as level 1", () => {
