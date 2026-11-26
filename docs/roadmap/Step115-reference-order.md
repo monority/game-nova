@@ -19,12 +19,22 @@ manque qui décide, c'est ce qu'il coûte.**
 
 ## 2. Ce que les deux jeux disent, et ce que ça donne ici
 
+> **Correction du propriétaire (26 novembre, après la première version de ce rapport) :**
+> « l'oxygène est secondaire dans The Crust. L'important est surtout la gestion des matériaux et
+> du multi-layer, la transformation de ressource pour en avoir une autre, comme Kingdoms Reborn. »
+>
+> La première lecture de ce pas (« la vie d'abord ») prenait l'oxygène pour un pilote. Ce n'est pas
+> le cas : c'est une petite boucle qu'on fait tourner. Ce que ces jeux demandent, c'est de tenir la
+> chaîne de matière **et** ses étages (on creuse plus profond, on transforme pour produire autre
+> chose), et de ne faire passer la survie devant que quand elle bloque. C'est corrigé ci-dessous,
+> et mesuré au §3 bis.
+
 | Ce que dit le jeu | L'équivalent dans Nova | Rang |
 |---|---|---|
-| **The Crust** : la vie d'abord (oxygène, lit, nourriture, table) ; on répare l'infrastructure avant de prendre de nouveaux engagements | la colonie meurt d'un grenier vide ou d'une citerne sèche, rien d'autre ne la tue | `farm`, `well` — rang 0 |
-| **The Crust** : l'énergie et l'acier avant tout ; on n'agrandit que quand la base peut le porter. **Kingdoms Reborn** : le bois et le stockage avant les maisons qu'ils paient | la chaîne bois → planches → outils paie tout le reste : sans planches, ni lit ni parc ne se construisent | `industry` — rang 1 |
+| **The Crust** : l'oxygène et les rations sont une petite boucle permanente, pas un projet ; on ne les laisse jamais tomber, mais ce n'est pas là qu'on met ses décisions | la colonie meurt d'un grenier vide ou d'une citerne sèche, rien d'autre ne la tue : ce sont les deux seules boucles à ne jamais abandonner | `farm`, `well` — rang 0 |
+| **The Crust** : la matière et les étages avant tout, on transforme une ressource pour en obtenir une autre ; **Kingdoms Reborn** : le bois, la scierie et le stockage avant les maisons qu'ils paient | la chaîne bois → planches → outils paie tout le reste. Elle est dans le **cœur fixe** du joueur (ateliers construits et réveillés avant tout groupe de croissance), pas dans l'ordre : `industry` n'achète que le camp et la carrière, c'est-à-dire l'étage qui *alimente* la chaîne | `industry` — rang 1 |
 | **Kingdoms Reborn** : la maison protège du froid, ses niveaux viennent quand on a de quoi. **The Crust** : le lit est un contrôle de survie, mais il vient après l'oxygène et la nourriture | un lit manquant limite la croissance, il n'affame personne | `housing` — rang 2 |
-| **Kingdoms Reborn** : l'appeal, les luxes et les décorations en dernier. **The Crust** : le confort augmente le rendement, il ne sauve personne | la pollution est un plafond de croissance (qualité de l'air), pas une cause de mort | `park` — rang 3 |
+| **Kingdoms Reborn** : l'appeal, les luxes et les décorations en dernier. **The Crust** : le confort augmente le rendement, il ne sauve personne — et l'oxygène, qui est le confort de survie du jeu, ne pilote rien | la pollution est un plafond de croissance (qualité de l'air), pas une cause de mort : c'est l'« oxygène » de Nova, donc secondaire | `park` — rang 3 |
 
 Et la moitié « répare d'abord ce qui bloque » de The Crust : deux planchers du jeu lui-même (pas des
 seuils inventés) passent **devant toute la hiérarchie** — `farm` sous les deux ticks de triage
@@ -77,6 +87,39 @@ La meilleure posture finit pop 67, **57 lits au dernier palier** (cible 18), âg
 `houses:prefer order:layered` tombe à 0,762 (`far` 0,620) alors que `urgency` y tient 0,833. L'ordre
 amplifie l'effet de l'interrupteur d'atelier : il lui faut `ws:shipped`, que `ADAPTIVE_TUNING` porte
 déjà. Les deux ordres calculés partagent donc leur meilleure posture, pas leur pire.
+
+## 3 bis. La correction « l'oxygène est secondaire », mesurée
+
+La doctrine corrigée se lit de deux façons dans cet ordre, et les deux ont été jouées sur les trois
+mêmes cartes (183 parties, `ws:shipped get:managed houses:prefer`) :
+
+| Lecture | `base` | `mirror` | `far` | Moyenne |
+|---|---|---|---|---|
+| A — ce pas (survie rang 0, `industry` 1, `housing` 2, `park` 3) | 0,826 | **0,916** | **0,858** | **0,867** |
+| B — « la chaîne d'abord » (`industry` 0, `farm`/`well` 1, `housing` 2, `park` 3) | 0,826 | 0,855 | 0,851 | 0,844 |
+| C — les trois chaînes dans un seul étage (`industry`/`farm`/`well` 0, `housing` 1, `park` 2) | 0,826 | 0,855 | 0,851 | 0,844 |
+
+B et C marquent **exactement la même chose, carte par carte**, et A gagne 0,023. La raison n'est pas
+un arbitrage de goût, c'est la structure du joueur : le groupe `industry` n'achète que le camp de
+bûcherons et la carrière — deux bâtiments, plafonnés, qui *alimentent* la chaîne — tandis que la
+transformation elle-même (ateliers : bois → planches → outils) est dans le **cœur fixe**, au-dessus
+de tout groupe de croissance, depuis Step085. Mettre `industry` en tête ne fait donc pas passer la
+transformation devant : ça avance le camp de quelques ticks et retarde les fermes sur les deux
+cartes qui ont de la place.
+
+Ce qui est donc retenu de la correction du propriétaire, c'est là où elle mord vraiment :
+
+1. **la transformation est déjà devant** — les ateliers se construisent et se réveillent avant tout
+   groupe de croissance (`playGame`, `manageMothballs`), et leur nombre est plafonné à 4 ;
+2. **l'« oxygène » de Nova est dernier** — `park` (qualité de l'air) ferme la marche, ce que la
+   correction demande explicitement ;
+3. **la survie passe devant, mais seulement comme boucle** — `farm`/`well` restent en rang 0 parce
+   que ce sont les deux seules boucles qui tuent, et leurs planchers (famine, citerne vide) passent
+   devant la hiérarchie entière ; c'est le « répare d'abord ce qui bloque » des deux jeux.
+
+Si le propriétaire veut malgré tout garder la lecture B comme posture nommée (`chainFirst`) plutôt
+que comme mesure rejetée, c'est un changement de type plus un banc à 36 postures (271 parties, ~245 s)
+— donc une ligne à ajouter, pas une évidence à prendre.
 
 ## 4. Ce que la garde tient
 

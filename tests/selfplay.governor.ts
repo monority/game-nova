@@ -103,7 +103,9 @@ export type FixedBuildOrder = "shipped" | "foodFirst" | "industryFirst";
  *
  * Step115: `layered` is the same reading, put back in the order the two
  * reference games teach (see `layeredOrder`): the shortage that kills first,
- * then the means that pay for everything else, then shelter, then comfort.
+ * then the means that pay for everything else, then shelter, then comfort —
+ * whose last rank is the owner's correction of 2026-11-26 (oxygen, and so air
+ * quality, is secondary in The Crust).
  */
 export type BuildOrder = FixedBuildOrder | "urgency" | "layered";
 
@@ -165,28 +167,48 @@ export function urgencyOrder(state: GameState): BuildGroup[] {
 }
 
 /**
- * Step115 — the order the references put first.
+ * Step115 — the order the references put first, corrected by the owner
+ * (2026-11-26).
  *
  * The owner asked that the player be *logical and coherent with The Crust and
- * Kingdoms Reborn*, and both games say the same three things a colony player
- * learns the hard way:
+ * Kingdoms Reborn*, then corrected the reading of both games: **oxygen is
+ * SECONDARY there; what those games are about is the materials and the layers,
+ * turning one resource into another** — ore into steel, steel into parts and
+ * into science; wood into planks, planks into tools, grain into bread. Comfort
+ * and life-support quality are small loops you keep running, not the thing you
+ * spend decisions on.
  *
- *  - **The life-support shortage outranks everything** (The Crust checks
- *    oxygen, then a bed, then food, then a table; Kingdoms Reborn starves you in
- *    the first winter if you expanded before the granary). In Nova the colony
- *    dies of an empty granary or a dry cistern, and nothing else kills it, so
- *    `farm` and `well` are the life-support tier.
- *  - **The means before the settlement** (The Crust: rebuild power, steel and
- *    science before taking on new commitments; Kingdoms Reborn: the wood and
- *    the storage come before the houses they build). Nova's means are the wood
- *    chain — with no planks and no tools nothing else can even be paid — so
- *    `industry` sits above `housing`.
- *  - **Comfort last** (appeal, luxuries, decorations in both games): `park` is
- *    air quality, a growth ceiling, not a way to survive.
+ * Where that correction BITES in Nova is the fixed core, not this order: the
+ * transformation itself is the workshop chain (wood → planks → tools), and
+ * workshops are built and woken ABOVE every growth group in `playGame`, under
+ * the workshop cap and `manageMothballs`. This order only decides which of the
+ * five growth groups comes first once the core has had its turn, and its
+ * `industry` group buys the lumber camp and the quarry — extraction, the layer
+ * the chain is *fed* from, not the chain. Measured, not argued (three boards,
+ * same switches, both variants): reading the correction literally as "the chain
+ * comes first" (industry rank 0, `farm`/`well` rank 1) scores **0.844**
+ * (base 0.826 · mirror 0.855 · far 0.851) against **0.867** for the survival
+ * tiers below, and putting all three chains in one rank scores the same 0.844 to
+ * the digit. The literal version buys a marginally earlier camp and pays for it
+ * with later farms on the two boards that have room. So the hierarchy keeps the
+ * groups that kill in front — The Crust's "fix the blocker" — and expresses the
+ * owner's point where it can actually pay: comfort last, chain first in the core.
  *
- * The survival tier carries a floor of the game's own doctrine, and crossing it
- * puts the group in front of the whole hierarchy — that is the "fix the
- * blocker" half of The Crust's advice:
+ *  - **Rank 0 — the loops that kill** (`farm`, `well`): an empty granary or a dry
+ *    cistern is the only thing that ends a colony in Nova, so these two are
+ *    never left behind — the small permanent loops, kept alive before any
+ *    project (The Crust's oxygen and rations; Kingdoms Reborn's granary before
+ *    the first winter).
+ *  - **Rank 1 — the means** (`industry`): wood, and the camp and quarry that
+ *    feed the workshop chain. With no planks and no tools nothing else can
+ *    even be paid for.
+ *  - **Rank 2 — the settlement** (`housing`): a missing bed limits growth, it
+ *    starves nobody.
+ *  - **Rank 3 — the oxygen of Nova** (`park`): air quality is a growth ceiling,
+ *    and in both games comfort comes after everything that produces.
+ *
+ * The survival groups also carry a floor of the game's own doctrine, and
+ * crossing it puts the group in front of the whole hierarchy:
  *
  *  - `farm` is in the red below the triage floor (`FOOD_TRIAGE_TICKS` of
  *    consumption — where the tick itself rests the getters);
@@ -223,7 +245,9 @@ export function layeredOrder(state: GameState): BuildGroup[] {
 
 /**
  * Step115: what a shortage costs, in the order the references put them. Lower
- * is more urgent; two survival groups share a tier so their shortage decides.
+ * is more urgent; the two survival groups share a tier so their shortage
+ * decides between them. `park` is the oxygen analogue and comes last (see
+ * `layeredOrder` for why the chain leads in the core rather than here).
  */
 const TIER: Record<BuildGroup, number> = {
   farm: 0,

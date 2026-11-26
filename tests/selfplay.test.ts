@@ -443,6 +443,15 @@ describe("self-play verifier", () => {
     // make the order a hierarchy rather than a coincidence: a group in the red
     // goes in front of everything, and comfort never comes before the means.
     // It does NOT touch `SHIPPED_TUNING` and claims nothing about the game.
+    //
+    // The owner corrected the reading of the references on 2026-11-26: oxygen
+    // is SECONDARY in The Crust, what those games are about is the materials and
+    // the layers, turning one resource into another. That correction lives in
+    // the fixed core (the workshop chain is built above every growth group) and
+    // in `park` coming last; read literally as "the chain comes first in this
+    // order" it was measured too — industry rank 0, `farm`/`well` rank 1 gives
+    // 0.844 (0.826 · 0.855 · 0.851), and all three chains in one rank gives the
+    // same 0.844, against 0.867 here.
     const play = (name: string, tuning: GovernorTuning) => {
       const map = BENCH_MAPS.find((m) => m.name === name);
       if (!map) throw new Error(`no map ${name}`);
