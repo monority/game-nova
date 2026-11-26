@@ -17,7 +17,7 @@ import { foodCapacity, waterCapacity } from "@/domain/storage/storage.js";
 import { housingCapacity } from "@/domain/population/population.js";
 import { validateResidenceUpgrade } from "@/domain/building/residence.js";
 import { isActive } from "@/domain/building/building.js";
-import { planFoodReserve } from "@/domain/storage/reserve.js";
+import { FOOD_TRIAGE_TICKS, planFoodReserve } from "@/domain/storage/reserve.js";
 import { parseSave, serialize } from "@/application/persistence/save.js";
 import { freeCell, mustOk } from "./helpers.js";
 import type { WorldConfig } from "@/domain/world/world.js";
@@ -100,8 +100,12 @@ export type FixedBuildOrder = "shipped" | "foodFirst" | "industryFirst";
  * sequences are the answers a player writes down once; `urgency` is the answer
  * a player gives when asked again every tick — it recomputes the order from
  * what the colony is actually short of (see `urgencyOrder`).
+ *
+ * Step115: `layered` is the same reading, put back in the order the two
+ * reference games teach (see `layeredOrder`): the shortage that kills first,
+ * then the means that pay for everything else, then shelter, then comfort.
  */
-export type BuildOrder = FixedBuildOrder | "urgency";
+export type BuildOrder = FixedBuildOrder | "urgency" | "layered";
 
 /** The five groups the growth half of the priority list is made of. */
 export type BuildGroup = "housing" | "farm" | "well" | "industry" | "park";
@@ -154,6 +158,90 @@ export const BUILD_ORDERS: Record<FixedBuildOrder, BuildGroup[]> = {
  * next", not a rule.
  */
 export function urgencyOrder(state: GameState): BuildGroup[] {
+  const { deficit } = readGroups(state);
+  return [...BUILD_ORDERS.shipped].sort(
+    (a, b) => deficit[b] - deficit[a] || BUILD_ORDERS.shipped.indexOf(a) - BUILD_ORDERS.shipped.indexOf(b),
+  );
+}
+
+/**
+ * Step115 — the order the references put first.
+ *
+ * The owner asked that the player be *logical and coherent with The Crust and
+ * Kingdoms Reborn*, and both games say the same three things a colony player
+ * learns the hard way:
+ *
+ *  - **The life-support shortage outranks everything** (The Crust checks
+ *    oxygen, then a bed, then food, then a table; Kingdoms Reborn starves you in
+ *    the first winter if you expanded before the granary). In Nova the colony
+ *    dies of an empty granary or a dry cistern, and nothing else kills it, so
+ *    `farm` and `well` are the life-support tier.
+ *  - **The means before the settlement** (The Crust: rebuild power, steel and
+ *    science before taking on new commitments; Kingdoms Reborn: the wood and
+ *    the storage come before the houses they build). Nova's means are the wood
+ *    chain — with no planks and no tools nothing else can even be paid — so
+ *    `industry` sits above `housing`.
+ *  - **Comfort last** (appeal, luxuries, decorations in both games): `park` is
+ *    air quality, a growth ceiling, not a way to survive.
+ *
+ * The survival tier carries a floor of the game's own doctrine, and crossing it
+ * puts the group in front of the whole hierarchy — that is the "fix the
+ * blocker" half of The Crust's advice:
+ *
+ *  - `farm` is in the red below the triage floor (`FOOD_TRIAGE_TICKS` of
+ *    consumption — where the tick itself rests the getters);
+ *  - `well` is in the red below one tick of water, which is the cistern empty
+ *    rather than merely thin.
+ *
+ * Kingdoms Reborn's "stock before the winter" is already in the reading and
+ * needs no second clause: the farm deficit is measured against the reserve plan
+ * (`planFoodReserve`, five ticks of consumption) and the plan's own farm count,
+ * and `forecastLeanSeason` confirms that with today's conservation and season
+ * constants the store is only uncovered below `0.58 ticks` of consumption
+ * (`pop × (1 − 0.97^15) / 0.97^15`), well under the two-tick floor — so a winter
+ * flag would never fire before the floor already does. Measured, not assumed:
+ * the first bench of this step carried that flag and this one does not, and the
+ * 61 postures scored identically.
+ *
+ * Everything else is the same reading Step114 took: the five deficits, in the
+ * same units, only arranged by what a shortage costs instead of by how big it
+ * is. A group with nothing missing still waits in the shipped order, and the
+ * result is still a permutation of the five groups.
+ */
+export function layeredOrder(state: GameState): BuildGroup[] {
+  const { deficit, red } = readGroups(state);
+  const shipped = (group: BuildGroup) => BUILD_ORDERS.shipped.indexOf(group);
+  return [...BUILD_ORDERS.shipped].sort((a, b) => {
+    // The blocker first, whatever the hierarchy says: famine or a dry cistern.
+    if (red[a] !== red[b]) return red[a] ? -1 : 1;
+    // Inside the red, the biggest shortage; outside it, the tier decides and
+    // the shortage only separates two groups of the same tier.
+    if (!red[a] && TIER[a] !== TIER[b]) return TIER[a] - TIER[b];
+    return deficit[b] - deficit[a] || shipped(a) - shipped(b);
+  });
+}
+
+/**
+ * Step115: what a shortage costs, in the order the references put them. Lower
+ * is more urgent; two survival groups share a tier so their shortage decides.
+ */
+const TIER: Record<BuildGroup, number> = {
+  farm: 0,
+  well: 0,
+  industry: 1,
+  housing: 2,
+  park: 3,
+};
+
+/**
+ * The five readings themselves, shared by both orders so the deficits the two
+ * players compare can never drift apart: `urgency` sorts by `deficit` alone,
+ * `layered` sorts by `red` then `TIER` then `deficit`.
+ */
+function readGroups(state: GameState): {
+  deficit: Record<BuildGroup, number>;
+  red: Record<BuildGroup, boolean>;
+} {
   const pop = state.population;
   const reserve = planFoodReserve(state);
   const foodTicks =
@@ -182,9 +270,16 @@ export function urgencyOrder(state: GameState): BuildGroup[] {
     industry: industryDeficit,
     park: parkDeficit,
   };
-  return [...BUILD_ORDERS.shipped].sort(
-    (a, b) => deficit[b] - deficit[a] || BUILD_ORDERS.shipped.indexOf(a) - BUILD_ORDERS.shipped.indexOf(b),
-  );
+  // The two floors below are the game's own (triage ticks of food, one tick of
+  // water): crossing one is not "a bit short", it is the famine band.
+  const red: Record<BuildGroup, boolean> = {
+    farm: foodTicks < FOOD_TRIAGE_TICKS,
+    well: waterTicks < 1,
+    housing: false,
+    industry: false,
+    park: false,
+  };
+  return { deficit, red };
 }
 
 /** 0 = the need is met, 1 = nothing is there. Clamped, and never negative. */
@@ -193,9 +288,11 @@ function ratio(value: number, need: number): number {
   return Math.max(0, Math.min(1, 1 - value / need));
 }
 
-/** The order this tick: `urgency` is the only one computed from the state. */
+/** The order this tick: the two computed orders are the only ones that read the state. */
 export function buildOrderFor(state: GameState, order: BuildOrder): BuildGroup[] {
-  return order === "urgency" ? urgencyOrder(state) : BUILD_ORDERS[order];
+  if (order === "urgency") return urgencyOrder(state);
+  if (order === "layered") return layeredOrder(state);
+  return BUILD_ORDERS[order];
 }
 
 /** The shipped player, to the letter: every guard keeps its baseline. */
@@ -278,6 +375,21 @@ export const ADAPTIVE_TUNING: GovernorTuning = {
 
 /** The ladder order the adaptive player carries (the one Step113 elected). */
 export const ADAPTIVE_RESIDENCE: ResidenceUpgradePolicy = "prefer";
+
+/**
+ * Step115: the same player with the reference hierarchy (see `layeredOrder`).
+ * Named rather than made the default for the same reason as every posture
+ * above: the bench has to be able to rank it before anything relies on it.
+ */
+export const LAYERED_TUNING: GovernorTuning = {
+  workshops: "shipped",
+  getters: "managed",
+  advance: "opportunist",
+  ordering: "layered",
+};
+
+/** The ladder order the layered player carries (unchanged, `prefer`). */
+export const LAYERED_RESIDENCE: ResidenceUpgradePolicy = "prefer";
 
 /**
  * Step114: the three measuring maps, exported so a guard and the learner play

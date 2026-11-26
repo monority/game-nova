@@ -125,17 +125,25 @@ for (const workshops of ["shipped", "managed"] as const) {
  * tick what it is short of (see `urgencyOrder`). So it is not a 37th written
  * order, it is a different kind of player, and the fair comparison is the same
  * three switches and the same three residence policies with the order left to
- * the player: 2 × 2 × 3 = 12 runs. Listed separately so the fixed space stays
- * a complete 36 and this trial says exactly what it adds.
+ * the player: 2 × 2 × 3 = 12 runs.
+ *
+ * Step115 adds a second computed order, `layered` (the reference hierarchy of
+ * The Crust and Kingdoms Reborn: what kills first, then the means, then
+ * shelter, then comfort), so the same 12 postures are played twice on the same
+ * boards — 24 — and the two readings can be ranked against each other rather
+ * than against a hunch. Listed separately so the fixed space stays a complete
+ * 36 and this trial says exactly what it adds.
  */
 const ADAPTIVE_CANDIDATES: Candidate[] = [];
 for (const workshops of ["shipped", "managed"] as const) {
   for (const getters of ["shipped", "managed"] as const) {
     for (const residence of ["never", "prefer", "depth"] as const) {
-      ADAPTIVE_CANDIDATES.push({
-        tuning: { workshops, getters, advance: "opportunist", ordering: "urgency" },
-        residence,
-      });
+      for (const ordering of ["urgency", "layered"] as const) {
+        ADAPTIVE_CANDIDATES.push({
+          tuning: { workshops, getters, advance: "opportunist", ordering },
+          residence,
+        });
+      }
     }
   }
 }
@@ -178,7 +186,7 @@ describe.skipIf(!ENABLED)("learn the governor (Step107, opt-in)", () => {
       // size: a dataset that quietly shrank would make those loops vacuous.
       expect(MAPS).toHaveLength(3);
       expect(CANDIDATES).toHaveLength(36);
-      expect(ADAPTIVE_CANDIDATES).toHaveLength(12);
+      expect(ADAPTIVE_CANDIDATES).toHaveLength(24);
 
       const rows: Row[] = [];
       const play = (

@@ -15,6 +15,9 @@ import {
   BEST_MEASURED_RESIDENCE,
   BEST_MEASURED_TUNING,
   BUILD_ORDERS,
+  LAYERED_RESIDENCE,
+  LAYERED_TUNING,
+  layeredOrder,
   playGame,
   SELFPLAY_CONFIG,
   SELFPLAY_TICK_BUDGET,
@@ -421,6 +424,66 @@ describe("self-play verifier", () => {
     probe.resources.food = 500;
     probe.resources.water = 0;
     expect(urgencyOrder(probe)[0]).toBe("well");
+  }, 240000);
+
+  it("orders its build the way the references do (Step115 guard)", () => {
+    // The owner asked that the scripted player be logical and coherent with The
+    // Crust and Kingdoms Reborn. Both teach the same order: the shortage that
+    // kills first, then the means that pay for everything else, then shelter,
+    // then comfort. `layeredOrder` puts Step114's five deficits back into that
+    // hierarchy (see the module), and the learner measured it against the flat
+    // `urgency` on the same three boards at 2 400 ticks: mean **0.867 against
+    // 0.833**, `mirror` 0.841 → 0.916 and `far` 0.832 → 0.858, `base` identical
+    // at 0.826 — and rank 1 under Step109's stricter targets (0.818 against
+    // 0.785 for `urgency`, 0.804 for the written order and 0.379 for the
+    // shipped player).
+    //
+    // This guard keeps the comparison on the same boards, with the same
+    // switches and the same ladder policy, and pins the two properties that
+    // make the order a hierarchy rather than a coincidence: a group in the red
+    // goes in front of everything, and comfort never comes before the means.
+    // It does NOT touch `SHIPPED_TUNING` and claims nothing about the game.
+    const play = (name: string, tuning: GovernorTuning) => {
+      const map = BENCH_MAPS.find((m) => m.name === name);
+      if (!map) throw new Error(`no map ${name}`);
+      return scoreGame(
+        playGame(
+          -1, false, 24, 24, false, undefined, map.config,
+          2400, 1, 4, "conditional-wood", undefined, LAYERED_RESIDENCE, tuning,
+        ).state,
+      );
+    };
+    const urgencyTuning: GovernorTuning = { ...ADAPTIVE_TUNING, ordering: "urgency" };
+    const rows: string[] = [];
+    for (const name of ["base", "mirror", "far"]) {
+      const flat = play(name, urgencyTuning);
+      const layered = play(name, LAYERED_TUNING);
+      rows.push(
+        `${name} ${flat.total.toFixed(3)}→${layered.total.toFixed(3)}` +
+          ` (pop ${layered.population}, top rung ${layered.rows.find((r) => r.id === "ladder")?.value ?? 0})`,
+      );
+      expect(layered.total).toBeGreaterThanOrEqual(flat.total);
+      if (name !== "base") expect(layered.total).toBeGreaterThan(flat.total);
+    }
+    console.log("layered vs flat: " + rows.join(" · "));
+
+    // The hierarchy itself, on a state the governor actually produces: the
+    // order is still a permutation of the five groups (never a different list),
+    // the means come before the shelter they pay for, and comfort is last.
+    const probe = playGame().state;
+    const order = layeredOrder(probe);
+    expect([...order].sort()).toEqual([...BUILD_ORDERS.shipped].sort());
+    expect(order.indexOf("industry")).toBeLessThan(order.indexOf("housing"));
+    expect(order[order.length - 1]).toBe("park");
+
+    // A group in the red leads the whole hierarchy, whatever the rest is
+    // short of: famine first, then a cistern below one tick of water.
+    probe.population = 30; // more people than beds: housing is a full deficit
+    probe.resources.food = 0;
+    expect(layeredOrder(probe)[0]).toBe("farm");
+    probe.resources.food = 400;
+    probe.resources.water = 0;
+    expect(layeredOrder(probe)[0]).toBe("well");
   }, 240000);
 
   it("dates every mothball band the growing line stops satisfying (Step085 guard)", () => {
