@@ -9,6 +9,9 @@ import { waterProductionPerTick } from "@/domain/production/production.js";
 import { WATER_PRESSURE_GRAVE_THRESHOLD } from "@/domain/water/water.js";
 import { mustOk } from "./helpers.js";
 import {
+  ADAPTIVE_RESIDENCE,
+  ADAPTIVE_TUNING,
+  BENCH_MAPS,
   BEST_MEASURED_RESIDENCE,
   BEST_MEASURED_TUNING,
   BUILD_ORDERS,
@@ -17,6 +20,7 @@ import {
   SELFPLAY_TICK_BUDGET,
   SHIPPED_BENCH_CONFIG,
   SHIPPED_TUNING,
+  urgencyOrder,
   type GovernorTuning,
   type ResidenceUpgradePolicy,
 } from "./selfplay.governor.js";
@@ -361,6 +365,62 @@ describe("self-play verifier", () => {
     expect(row(taught, "ladder")).toBeGreaterThan(0);
     expect(row(shipped, "ladder")).toBe(0);
     expect(taught.age).toBe(3);
+  }, 240000);
+
+  it("works its build order out every tick (Step114 guard)", () => {
+    // Step113 taught the bench the shipped budget and elected a written order:
+    // farms and wells first, then beds. Step114 asks the harder question — can
+    // a player do better by READING the colony every tick instead of carrying a
+    // sequence? `urgency` re-ranks the same five growth groups from the
+    // deficits the state has right now (see `urgencyOrder`), and the learner
+    // measured it on the three Step113 maps at 2 400 ticks: mean 0.833 against
+    // 0.804 for the written order, and — the part that matters — worst map
+    // 0.826 against 0.792, because it is exactly on the two boards where the
+    // written order ignores what is short (mirror 0.795 → 0.841, far 0.792 →
+    // 0.832).
+    //
+    // This guard keeps that claim on the same boards, with the same switches,
+    // so a change to the deficits cannot flatter itself: the adaptive player
+    // must be at least as good on the base board and strictly better on the
+    // two variants. It does NOT touch `SHIPPED_TUNING`, and it makes no claim
+    // about the game: this is a harness player, and `src/` never reads it.
+    const play = (name: string, tuning: GovernorTuning) => {
+      const map = BENCH_MAPS.find((m) => m.name === name);
+      if (!map) throw new Error(`no map ${name}`);
+      return scoreGame(
+        playGame(
+          -1, false, 24, 24, false, undefined, map.config,
+          2400, 1, 4, "conditional-wood", undefined, ADAPTIVE_RESIDENCE, tuning,
+        ).state,
+      );
+    };
+    const writtenTuning: GovernorTuning = {
+      ...BEST_MEASURED_TUNING,
+      ordering: "foodFirst",
+    };
+    const rows: string[] = [];
+    for (const name of ["base", "mirror", "far"]) {
+      const written = play(name, writtenTuning);
+      const adaptive = play(name, ADAPTIVE_TUNING);
+      rows.push(
+        `${name} ${written.total.toFixed(3)}→${adaptive.total.toFixed(3)}` +
+          ` (pop ${adaptive.population}, top rung ${adaptive.rows.find((r) => r.id === "ladder")?.value ?? 0})`,
+      );
+      expect(adaptive.total).toBeGreaterThanOrEqual(written.total);
+      if (name !== "base") expect(adaptive.total).toBeGreaterThan(written.total);
+    }
+    console.log("adaptive vs written: " + rows.join(" · "));
+
+    // The order is a re-ranking, never a different list: a group the written
+    // orders have and `urgency` drops would be a different player.
+    const probe = playGame().state;
+    const order = urgencyOrder(probe);
+    expect([...order].sort()).toEqual([...BUILD_ORDERS.shipped].sort());
+    probe.resources.food = 0;
+    expect(urgencyOrder(probe)[0]).toBe("farm");
+    probe.resources.food = 500;
+    probe.resources.water = 0;
+    expect(urgencyOrder(probe)[0]).toBe("well");
   }, 240000);
 
   it("dates every mothball band the growing line stops satisfying (Step085 guard)", () => {

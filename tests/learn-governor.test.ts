@@ -1,8 +1,7 @@
 import { describe, expect, it } from "vitest";
-import type { WorldConfig } from "@/domain/world/world.js";
 import {
+  BENCH_MAPS,
   playGame,
-  SHIPPED_BENCH_CONFIG,
   SHIPPED_TUNING,
   type GovernorTuning,
   type ResidenceUpgradePolicy,
@@ -120,6 +119,28 @@ for (const workshops of ["shipped", "managed"] as const) {
 }
 
 /**
+ * Step114 — the intelligent order, measured against the written ones.
+ *
+ * `urgency` is not a sequence a bench can enumerate: it asks the colony every
+ * tick what it is short of (see `urgencyOrder`). So it is not a 37th written
+ * order, it is a different kind of player, and the fair comparison is the same
+ * three switches and the same three residence policies with the order left to
+ * the player: 2 × 2 × 3 = 12 runs. Listed separately so the fixed space stays
+ * a complete 36 and this trial says exactly what it adds.
+ */
+const ADAPTIVE_CANDIDATES: Candidate[] = [];
+for (const workshops of ["shipped", "managed"] as const) {
+  for (const getters of ["shipped", "managed"] as const) {
+    for (const residence of ["never", "prefer", "depth"] as const) {
+      ADAPTIVE_CANDIDATES.push({
+        tuning: { workshops, getters, advance: "opportunist", ordering: "urgency" },
+        residence,
+      });
+    }
+  }
+}
+
+/**
  * Three maps, same 16×16 size and the shipped budget, different seeds and
  * distances: the shipped layout, a mirror, and a far-corner variant. The
  * governor's placement scans for a free road-adjacent cell, so it needs no
@@ -129,41 +150,10 @@ for (const workshops of ["shipped", "managed"] as const) {
  * over two deposits (60 + 40, `src/app/boot.ts`) — because a learner ranked on
  * 60 stone and 60 wood was learning a map the player never plays.
  */
-const MAPS: { name: string; config: WorldConfig }[] = [
-  { name: "base", config: SHIPPED_BENCH_CONFIG },
-  {
-    name: "mirror",
-    config: {
-      ...SHIPPED_BENCH_CONFIG,
-      seed: "selfplay-mirror",
-      woodDeposits: [
-        { x: 10, y: 5, amount: 60 },
-        { x: 4, y: 4, amount: 40 },
-      ],
-      stoneDeposits: [
-        { x: 5, y: 10, amount: 240 },
-        { x: 12, y: 12, amount: 240 },
-        { x: 2, y: 4, amount: 240 },
-      ],
-    },
-  },
-  {
-    name: "far",
-    config: {
-      ...SHIPPED_BENCH_CONFIG,
-      seed: "selfplay-far",
-      woodDeposits: [
-        { x: 3, y: 3, amount: 60 },
-        { x: 12, y: 4, amount: 40 },
-      ],
-      stoneDeposits: [
-        { x: 12, y: 12, amount: 240 },
-        { x: 11, y: 3, amount: 240 },
-        { x: 4, y: 9, amount: 240 },
-      ],
-    },
-  },
-];
+// Step114: the maps now live in `selfplay.governor.ts` (`BENCH_MAPS`) so the
+// Step114 guard plays exactly these three boards. They were introduced here in
+// Step113 and moved, unchanged, when a guard needed them.
+const MAPS = BENCH_MAPS;
 
 interface Run {
   mid: GameScore;
@@ -188,6 +178,7 @@ describe.skipIf(!ENABLED)("learn the governor (Step107, opt-in)", () => {
       // size: a dataset that quietly shrank would make those loops vacuous.
       expect(MAPS).toHaveLength(3);
       expect(CANDIDATES).toHaveLength(36);
+      expect(ADAPTIVE_CANDIDATES).toHaveLength(12);
 
       const rows: Row[] = [];
       const play = (
@@ -257,6 +248,10 @@ describe.skipIf(!ENABLED)("learn the governor (Step107, opt-in)", () => {
       const BASELINE_LABEL = "baseline · ws:shipped get:shipped houses:never order:shipped";
       record(BASELINE_LABEL, play("baseline", SHIPPED_TUNING, "never"));
       for (const candidate of CANDIDATES) {
+        record(candidateLabel(candidate), play(candidateLabel(candidate), candidate.tuning, candidate.residence));
+      }
+      // Step114: the same switches with the order worked out every tick.
+      for (const candidate of ADAPTIVE_CANDIDATES) {
         record(candidateLabel(candidate), play(candidateLabel(candidate), candidate.tuning, candidate.residence));
       }
 

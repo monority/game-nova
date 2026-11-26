@@ -6,7 +6,11 @@ import { stepTicks, type TickFlows } from "@/domain/simulation/tick.js";
 import type { IndustryAllocationPolicy } from "@/domain/jobs/jobs.js";
 import { allRoadCells } from "@/domain/road/road.js";
 import { BUILDING_DEFINITIONS, type BuildingType } from "@/content/buildings.js";
-import { foodProductionPerTick, nominalWaterPerWell } from "@/domain/production/production.js";
+import {
+  FOOD_PER_COLONIST_PER_TICK,
+  foodProductionPerTick,
+  nominalWaterPerWell,
+} from "@/domain/production/production.js";
 import { TECH_DEFINITIONS } from "@/content/techs.js";
 import { canAdvanceAge } from "@/domain/progression/progression.js";
 import { foodCapacity, waterCapacity } from "@/domain/storage/storage.js";
@@ -88,8 +92,16 @@ export interface GovernorTuning {
   ordering: BuildOrder;
 }
 
-/** Step108: which growth group the governor tries first. */
-export type BuildOrder = "shipped" | "foodFirst" | "industryFirst";
+/** Step108: a fixed sequence of growth groups. */
+export type FixedBuildOrder = "shipped" | "foodFirst" | "industryFirst";
+
+/**
+ * Step114: which growth group the governor tries first. The three fixed
+ * sequences are the answers a player writes down once; `urgency` is the answer
+ * a player gives when asked again every tick — it recomputes the order from
+ * what the colony is actually short of (see `urgencyOrder`).
+ */
+export type BuildOrder = FixedBuildOrder | "urgency";
 
 /** The five groups the growth half of the priority list is made of. */
 export type BuildGroup = "housing" | "farm" | "well" | "industry" | "park";
@@ -107,11 +119,84 @@ export type BuildGroup = "housing" | "farm" | "well" | "industry" | "park";
  *    before anything they would feed, which is what a player does when the
  *    tools and planks are the binding constraint.
  */
-export const BUILD_ORDERS: Record<BuildOrder, BuildGroup[]> = {
+export const BUILD_ORDERS: Record<FixedBuildOrder, BuildGroup[]> = {
   shipped: ["housing", "farm", "well", "industry", "park"],
   foodFirst: ["farm", "well", "housing", "industry", "park"],
   industryFirst: ["industry", "housing", "farm", "well", "park"],
 };
+
+/**
+ * Step114 — the intelligent order: instead of a sequence written once, ask each
+ * tick what the colony is short of and pay the biggest gap first.
+ *
+ * Each growth group gets a deficit in its own unit, normalised to a share of
+ * the need (0 = nothing missing, 1 = nothing there), so the five numbers are
+ * comparable without pretending a bed and a tick of water are the same thing.
+ * The groups are then laid in descending deficit, and a group with nothing
+ * missing stays behind them in the shipped order — this only ever reorders the
+ * entries the fixed lists already contain.
+ *
+ *  - `farm`: ticks of food against the reserve target (`planFoodReserve`), and
+ *    the reserve plan's own farm count, whichever is further from met;
+ *  - `well`: wells the nominal yield asks for against wells built, or ticks of
+ *    water against two, whichever is further from met;
+ *  - `housing`: colonists with no bed at all;
+ *  - `industry`: the chain's three stocks (wood, planks, tools) against one per
+ *    colonist, as the worst of the three — a player with a full quarry and no
+ *    camp is not short of industry, they are short of wood;
+ *  - `park`: pollution over 60, which is where the air band starts resting
+ *    producers.
+ *
+ * The thresholds are the game's own (the reserve target, the water band's
+ * two ticks, one tool per colonist) or the governor's own existing bands, so
+ * the order is derived from the same facts the groups are gated on. Nothing in
+ * `src/` reads it: this is the harness's answer to "what would a player build
+ * next", not a rule.
+ */
+export function urgencyOrder(state: GameState): BuildGroup[] {
+  const pop = state.population;
+  const reserve = planFoodReserve(state);
+  const foodTicks =
+    pop === 0 ? 0 : state.resources.food / (pop * FOOD_PER_COLONIST_PER_TICK);
+  const foodDeficit = Math.max(
+    ratio(foodTicks, reserve.targetTicks),
+    ratio(countType(state, "farm"), reserve.farms),
+  );
+  const waterTicks = pop === 0 ? 0 : state.resources.water / pop;
+  const wellsWanted = Math.ceil(pop / nominalWaterPerWell(state)) + 1;
+  const waterDeficit = Math.max(
+    ratio(waterTicks, 2),
+    ratio(countType(state, "well"), wellsWanted),
+  );
+  const homeless = Math.max(0, pop - housingCapacity(state));
+  const industryDeficit = Math.max(
+    ratio(state.resources.wood, pop * 2),
+    ratio(state.resources.planks, pop),
+    ratio(state.resources.tools, pop),
+  );
+  const parkDeficit = state.pollution > 60 ? Math.min(1, (state.pollution - 60) / 40) : 0;
+  const deficit: Record<BuildGroup, number> = {
+    farm: foodDeficit,
+    well: waterDeficit,
+    housing: ratio(pop - homeless, pop),
+    industry: industryDeficit,
+    park: parkDeficit,
+  };
+  return [...BUILD_ORDERS.shipped].sort(
+    (a, b) => deficit[b] - deficit[a] || BUILD_ORDERS.shipped.indexOf(a) - BUILD_ORDERS.shipped.indexOf(b),
+  );
+}
+
+/** 0 = the need is met, 1 = nothing is there. Clamped, and never negative. */
+function ratio(value: number, need: number): number {
+  if (need <= 0) return 0;
+  return Math.max(0, Math.min(1, 1 - value / need));
+}
+
+/** The order this tick: `urgency` is the only one computed from the state. */
+export function buildOrderFor(state: GameState, order: BuildOrder): BuildGroup[] {
+  return order === "urgency" ? urgencyOrder(state) : BUILD_ORDERS[order];
+}
 
 /** The shipped player, to the letter: every guard keeps its baseline. */
 export const SHIPPED_TUNING: GovernorTuning = {
@@ -173,6 +258,68 @@ export const BEST_MEASURED_TUNING: GovernorTuning = {
 
 /** The ladder order that best posture carries (`prefer`, not `depth`). */
 export const BEST_MEASURED_RESIDENCE: ResidenceUpgradePolicy = "prefer";
+
+/**
+ * Step114: the player that reads its own colony every tick instead of carrying
+ * a sequence in its head. Same three switches Step113 elected, and the only
+ * thing that changes is HOW the growth groups are ordered: `urgency` asks what
+ * is short right now (`urgencyOrder`) rather than running a list written once.
+ *
+ * Why it is a named posture and not a new default: `SHIPPED_TUNING` is frozen
+ * for the same reason as in Step113 — every pin above it was recorded by
+ * playing that exact policy, and a harness decision is not a game decision.
+ */
+export const ADAPTIVE_TUNING: GovernorTuning = {
+  workshops: "shipped",
+  getters: "managed",
+  advance: "opportunist",
+  ordering: "urgency",
+};
+
+/** The ladder order the adaptive player carries (the one Step113 elected). */
+export const ADAPTIVE_RESIDENCE: ResidenceUpgradePolicy = "prefer";
+
+/**
+ * Step114: the three measuring maps, exported so a guard and the learner play
+ * the SAME three boards instead of two copies of them drifting apart. Each is
+ * 16×16 on the shipped budget (Step113), with a different seed and different
+ * deposit distances: the shipped layout, a mirror, and a far-corner variant.
+ */
+export const BENCH_MAPS: { name: string; config: WorldConfig }[] = [
+  { name: "base", config: SHIPPED_BENCH_CONFIG },
+  {
+    name: "mirror",
+    config: {
+      ...SHIPPED_BENCH_CONFIG,
+      seed: "selfplay-mirror",
+      woodDeposits: [
+        { x: 10, y: 5, amount: 60 },
+        { x: 4, y: 4, amount: 40 },
+      ],
+      stoneDeposits: [
+        { x: 5, y: 10, amount: 240 },
+        { x: 12, y: 12, amount: 240 },
+        { x: 2, y: 4, amount: 240 },
+      ],
+    },
+  },
+  {
+    name: "far",
+    config: {
+      ...SHIPPED_BENCH_CONFIG,
+      seed: "selfplay-far",
+      woodDeposits: [
+        { x: 3, y: 3, amount: 60 },
+        { x: 12, y: 4, amount: 40 },
+      ],
+      stoneDeposits: [
+        { x: 12, y: 12, amount: 240 },
+        { x: 11, y: 3, amount: 240 },
+        { x: 4, y: 9, amount: 240 },
+      ],
+    },
+  },
+];
 
 /**
  * Step106: pay for one slot by raising a house instead of sprawling. Cheapest
@@ -665,7 +812,8 @@ export function playGame(
           money > 60,
         () => tryBuild("warehouse", false, 20),
       ],
-      ...BUILD_ORDERS[tuning.ordering].flatMap(group),
+      // Step114: `urgency` re-reads the colony every tick (see `buildOrderFor`).
+      ...buildOrderFor(state, tuning.ordering).flatMap(group),
     ];
     for (const [cond, fn] of options) {
       if (cond && fn()) break;
