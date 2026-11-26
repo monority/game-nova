@@ -5,7 +5,8 @@ aucun poids ne bouge.** Seuls le joueur scripté des tests, le banc et une garde
 Date : 26 novembre 2026.
 Voir : `Step113-teach-the-governor.md` (le budget livré et le joueur élu),
 `Step108-governor-build-order.md` (les trois ordres écrits),
-`Step107-governor-objectives.md` (le barème).
+`Step107-governor-objectives.md` (le barème), et — pour la suite du point 2 ci-dessous —
+`Step115-reference-order.md` (les mêmes manques rangés selon The Crust et Kingdoms Reborn).
 
 ## 1. La demande, en une phrase
 
