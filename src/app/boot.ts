@@ -29,6 +29,7 @@ import {
   loadPreferences,
   savePreferences,
 } from "@/application/persistence/preferences.js";
+import { SHIPPED_WORLD_CONFIG } from "@/content/world.js";
 import { attachInput } from "./input.js";
 import { refusalLine } from "./refusals.js";
 import { nextEventFrequency } from "@/domain/events/events.js";
@@ -56,40 +57,11 @@ function syncScenarioUrl(id: ScenarioId): void {
 const EMPTY_HINT =
   "Empty colony — start: 2 residences, 1 farm, 1 well (each workplace needs a road cell and a worker).";
 
-const DEFAULT_CONFIG = {
-  seed: "nova-default",
-  width: 24,
-  height: 24,
-  woodDeposits: [
-    { x: 4, y: 4, amount: 60 },
-    { x: 18, y: 6, amount: 40 },
-  ],
-  // Stone became a growth material in Step104 (house upgrades cost 4 then 6),
-  // so the shipped map must be able to pay for a colony, not a dozen houses.
-  // Measured need for housing 60 at three per house: 20 × (4 + 6) = 200 stone,
-  // plus 8 per warehouse. One 50-unit pile supported twelve upgrades and then
-  // nothing forever; three 120-unit deposits leave room to build, store and
-  // upgrade, while still being finite.
-  //
-  // Step112 (owner decision 2026-11-26: "les pierres en début de partie doivent
-  // être conséquentes"): the piles double to 240 each. The Step111 bench put a
-  // number on the wall — the top rung of the ladder is never reached at 360
-  // stone (0 of 18 runs, blocked by `insufficientStone` on 2 270 of 2 387
-  // ticks) and is reached at 600 (36 beds for a goal of 18). 720 is that
-  // measured need plus the margin a colony spends on storage (8 stone per
-  // warehouse), and the deposits stay finite on purpose.
-  stoneDeposits: [
-    { x: 7, y: 18, amount: 240 },
-    { x: 17, y: 17, amount: 240 },
-    { x: 4, y: 15, amount: 240 },
-  ],
-};
-
 // Palette unlocks follow building ages (requiredAge on the content entries);
 // order comes from the single PALETTE_TYPES source in ui/kit.
 
 export function boot(root: HTMLElement, options: InitialStateOptions = {}): { stop(): void } {
-  let state: GameState = createInitialState(DEFAULT_CONFIG, options);
+  let state: GameState = createInitialState(SHIPPED_WORLD_CONFIG, options);
   // Session reading of what the last tick moved (Step067). Presentation data,
   // not state: it is never saved and never feeds the simulation.
   let flows: TickFlows = emptyTickFlows();
@@ -218,7 +190,7 @@ export function boot(root: HTMLElement, options: InitialStateOptions = {}): { st
       // Same act as Load: the running colony is replaced, not merged. No
       // confirmation — Save first to keep the colony being left behind.
       scenario = id;
-      swapState(createInitialState(DEFAULT_CONFIG, { opening: id }));
+      swapState(createInitialState(SHIPPED_WORLD_CONFIG, { opening: id }));
       syncScenarioUrl(id);
       ui.showInspection(null);
       ui.clearBuildSelection();

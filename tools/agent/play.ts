@@ -16,6 +16,7 @@ import { allRoadCells } from "@/domain/road/road.js";
 import { cellKey } from "@/domain/shared/cells.js";
 import { parseSaveString, saveToString } from "@/application/persistence/save.js";
 import type { WorldConfig } from "@/domain/world/world.js";
+import { SHIPPED_WORLD_CONFIG } from "@/content/world.js";
 
 /**
  * Headless agent play surface (Step058 tooling).
@@ -37,17 +38,13 @@ import type { WorldConfig } from "@/domain/world/world.js";
  *   {"cmd":"help"} | {"cmd":"quit"}
  */
 
-/** Mirrors DEFAULT_CONFIG in src/app/boot.ts: the agent plays the shipped game. */
-const DEFAULT_CONFIG: WorldConfig = {
-  seed: "nova-default",
-  width: 24,
-  height: 24,
-  woodDeposits: [
-    { x: 4, y: 4, amount: 60 },
-    { x: 18, y: 6, amount: 40 },
-  ],
-  stoneDeposits: [{ x: 7, y: 18, amount: 50 }],
-};
+/**
+ * The agent plays the shipped game: the board is imported, never re-declared
+ * (2026-11-27 audit, finding A4 — the bench's own copy had drifted to a single
+ * 50-unit stone pile while the game shipped three 240-unit piles). `init` still
+ * accepts explicit deposits for a scenario that wants another board on purpose.
+ */
+const DEFAULT_CONFIG: WorldConfig = SHIPPED_WORLD_CONFIG;
 
 interface Runner {
   argv: string[];
@@ -94,7 +91,7 @@ const GLYPHS: Record<string, string> = {
 const HELP = [
   "NOVA agent play — JSONL on stdin, one object per line.",
   "  {\"cmd\":\"init\",\"seed\":\"agent-1\",\"width\":24,\"height\":24,\"woodDeposits\":[{\"x\":4,\"y\":4,\"amount\":60}]}",
-  "  {\"cmd\":\"init\",\"wear\":true}  (D7 experiment: the tool bill on, shipped off)",
+  "  {\"cmd\":\"init\",\"wear\":true}  (D7 knob: the bill already ships on and only bites from Age 3)",
   "  {\"cmd\":\"tick\",\"n\":200}",
   "  {\"cmd\":\"build\",\"type\":\"farm\",\"x\":3,\"y\":5,\"road\":true}",
   "  {\"cmd\":\"plan\",\"buildings\":[{\"type\":\"residence\",\"x\":10,\"y\":3},{\"type\":\"farm\",\"x\":12,\"y\":3}]}",
@@ -176,9 +173,10 @@ async function handle(
   switch (kind) {
     case "init": {
       session.state = createInitialState(worldConfigFrom(message));
-      // D7 measurement knob: the wear law ships off (docs/rebalance/v0.1/
-      // decisions/D7-tools-wear.md §7). An agent measuring it turns it on here,
-      // on the real state and the real tick pipeline — no copy of the law.
+      // D7 measurement knob (docs/rebalance/v0.1/decisions/D7-tools-wear.md §7):
+      // the flag ships on but the bill only bites from WEAR_START_AGE (Age 3),
+      // so an agent measuring it on an early board forces it here — on the real
+      // state and the real tick pipeline, no copy of the law.
       if (message.wear === true) session.state.wearEnabled = true;
       session.history = [sampleOf(session.state)];
       return { ok: true, text: formatReport(session) };
