@@ -11,6 +11,10 @@ import {
 import { plankThroughput } from "@/domain/production/transformation.js";
 import { housingCapacity, ticksUntilWaterDeparture } from "@/domain/population/population.js";
 import {
+  RESIDENCE_UPKEEP_TOOLS_PER_HOUSE,
+  housesOwingUpkeep,
+} from "@/domain/building/residence.js";
+import {
   environmentalQuality,
   pollutionFlows,
   pollutionTicksToAdmissionBlock,
@@ -126,8 +130,22 @@ export interface ColonyStats {
    * Tools the coming bill cannot pay with the stock on hand — the workplaces
    * that would rest if nothing changed. Stable between bills, unlike the
    * rest itself, which lasts exactly one tick (D7's lost tick).
+   *
+   * Step119: this is ALSO the number of workplaces that rest, and the panel
+   * says so. Not a second estimate — the bill charges one tool per staffed
+   * workplace in canonical order and a workplace rests exactly when its own
+   * tool cannot be taken, so "tools missing" and "posts that rest" are the
+   * same integer by law. `tests/wear.test.ts` pins the equality on a real tick.
    */
   toolBillShort: number;
+  /**
+   * Step119: tools the level-3 houses will take at their own bill, on the same
+   * 20-tick clock, charged AFTER the workplace bill (`housesOwingUpkeep` ×
+   * `RESIDENCE_UPKEEP_TOOLS_PER_HOUSE`). The panel states it separately instead
+   * of folding it into `toolBill`: the two bills are not paid in one pass, and
+   * the houses' shortfall has no consequence in the shipped law yet (plan E).
+   */
+  residenceToolBill: number;
   pollution: number;
   envQuality: number;
   pollutionEmissionsPerTick: number;
@@ -237,6 +255,7 @@ export function getColonyStats(
     toolBill,
     toolBillTicksAway: ticksUntilToolBill(state),
     toolBillShort: Math.max(0, toolBill - Math.floor(state.resources.tools)),
+    residenceToolBill: housesOwingUpkeep(state).length * RESIDENCE_UPKEEP_TOOLS_PER_HOUSE,
     pollution: state.pollution,
     envQuality: environmentalQuality(state),
     pollutionEmissionsPerTick: pollution.emissions,

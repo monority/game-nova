@@ -23,6 +23,12 @@ import type { Alert } from "./types.js";
  * (`WEAR_INTERVAL_TICKS / 4`), while a colony still short there has stalled for
  * more than half the interval and pays the rest it cannot avoid. States the
  * numbers, never the instruction.
+ *
+ * Step119: the line also says what a missing tool DOES — the bill takes one
+ * tool per workplace and a workplace whose tool cannot be taken loses that
+ * tick, so the gap and the resting count are the same integer (`tests/
+ * wear.test.ts` pins it on a real bill). Without that half, "5 short" named a
+ * quantity and left a falling harvest unexplained.
  */
 export function toolBillAlert(state: GameState): Alert | null {
   const away = ticksUntilToolBill(state);
@@ -31,6 +37,8 @@ export function toolBillAlert(state: GameState): Alert | null {
   if (short === 0) return null;
   return {
     severity: "warning",
-    message: `Tools: ${short} short of the bill in ${away} ticks`,
+    message: `Tools: ${short} short of the bill in ${away} ticks — ${short} ${
+      short === 1 ? "post rests" : "posts rest"
+    } for 1 tick`,
   };
 }

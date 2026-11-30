@@ -75,6 +75,14 @@ export function createStatsPanel(callbacks: {
     // D7 legibility: the stock alone hides WHEN it is charged and how much
     // the stock cannot cover — the two facts that explain a falling plank line.
     nextBill: liveStatRow("  next bill"),
+    // Step119: the gap says how many tools are missing; this says what a
+    // missing tool DOES. Shown only while the gap is real, so a funded colony
+    // never pays a row for it.
+    nextBillUnpaid: liveStatRow("  if unpaid"),
+    // Step119: the second bill on the same 20-tick clock. Stated apart because
+    // it is paid apart, and impossible to fold into the workplace bill without
+    // inventing a total the tick never charges.
+    houseBill: liveStatRow("  house bill"),
     pollution: liveStatRow("Pollution"),
     emitted: liveStatRow("  emitted/tick"),
     absorbed: liveStatRow("  absorbed/tick"),
@@ -109,6 +117,15 @@ export function createStatsPanel(callbacks: {
   startHint.className = "nova-note";
   startHint.hidden = true;
   element.appendChild(startHint);
+
+  // Step119: where the tools go, on the row that holds the stock. The panel
+  // cannot afford another permanent line (the audit measured `#stats` asking
+  // 719 px for 404-500 px at 1024x640), so the law is stated where a player
+  // already looks — and it says the one thing the numbers do not: nothing is
+  // set aside, so a build can eat the bill.
+  statRows.tools.element.title =
+    "1 tool per staffed workplace every 20 ticks. Nothing is set aside: " +
+    "buildings and house upgrades spend the same stock. One workshop batch makes 4 tools.";
 
   for (const row of Object.values(statRows)) element.appendChild(row.element);
 
@@ -201,6 +218,29 @@ export function createStatsPanel(callbacks: {
           ? "nova-value--danger"
           : "nova-value--ok",
     );
+    // Step119: the consequence, in the same numbers the gap already shows (the
+    // bill takes one tool per post, so one missing tool is one resting post).
+    // Only while it can happen: a row that always says "none" is noise.
+    const billUnpaid = billTicksAway !== null && stats.toolBillShort > 0;
+    statRows.nextBillUnpaid.element.style.display = billUnpaid ? "" : "none";
+    if (billUnpaid) {
+      statRows.nextBillUnpaid.set(
+        `${stats.toolBillShort} ${stats.toolBillShort === 1 ? "post rests" : "posts rest"} for 1 tick`,
+        "nova-value--danger",
+      );
+    }
+    // Step119: the houses' own bill, same clock, paid after the workplaces.
+    statRows.houseBill.element.style.display = stats.residenceToolBill > 0 ? "" : "none";
+    if (stats.residenceToolBill > 0) {
+      // Danger only when the ONE stock cannot pay both bills: the houses are
+      // charged after the workplaces, so a short stock here is a fact, not a
+      // consequence the shipped law applies yet (plan E).
+      const bothBills = stats.toolBill + stats.residenceToolBill;
+      statRows.houseBill.set(
+        `${stats.residenceToolBill} ${stats.residenceToolBill === 1 ? "tool" : "tools"}, same tick`,
+        Math.floor(stats.resources.tools) < bothBills ? "nova-value--danger" : "nova-value--ok",
+      );
+    }
     statRows.pollution.set(
       `${Math.round(stats.pollution)} · net ${stats.pollutionNetPerTick >= 0 ? "+" : ""}${stats.pollutionNetPerTick}/tick`,
       stats.pollutionNetPerTick > 0 ? "nova-value--danger" : "nova-value--ok",
