@@ -144,6 +144,55 @@ describe("the bill read before it lands", () => {
     state.resources.tools = TOOLS_PER_WORKSHOP_BATCH;
     expect(getColonyStats(state).toolBillShort).toBe(0);
   });
+
+  // Step119: the player's four questions about the coming bill — zero stock,
+  // below the bill, exactly the bill, above it — are answered by two numbers
+  // (the size and the gap) and nothing else. The size follows the staffed
+  // posts, the gap never goes negative.
+  it("states the bill's size and the gap at every stock level (Step119)", () => {
+    const state = workshopColony();
+    const stats = () => getColonyStats(state);
+    expect(stats().toolBill).toBe(2); // a staffed farm and a staffed workshop
+
+    state.resources.tools = 0;
+    expect(stats().toolBillShort).toBe(2);
+    state.resources.tools = 1;
+    expect(stats().toolBillShort).toBe(1);
+    state.resources.tools = 2;
+    expect(stats().toolBillShort).toBe(0);
+    state.resources.tools = 5;
+    expect(stats().toolBillShort).toBe(0);
+
+    // One post loses its worker: the bill shrinks with the staffed set, and the
+    // stock that was short a moment ago now covers it.
+    state.resources.tools = 1;
+    const farm = Object.values(state.buildings).find((b) => b.type === "farm");
+    if (!farm) throw new Error("missing farm");
+    farm.staffed = false;
+    expect(stats().toolBill).toBe(1);
+    expect(stats().toolBillShort).toBe(0);
+  });
+
+  // Step119: the panel and the alert say "N short — N rest for 1 tick". That
+  // sentence is only true because the bill charges one tool per post in
+  // canonical order, so the gap and the resting set are the same integer. Pinned
+  // on the real tick, never on a re-derivation.
+  it("rests exactly the posts the gap announced (Step119)", () => {
+    const state = workshopColony();
+    // Stop one tick short of the bill and only THEN empty the stock: the
+    // workshops refill the reserve every tick they transform, so a zero set 18
+    // ticks early is paid for before the bill lands.
+    stepTicks(state, WEAR_INTERVAL_TICKS - state.tick - 1);
+    state.resources.tools = 0;
+    const announced = getColonyStats(state).toolBillShort;
+    expect(announced).toBe(2);
+
+    stepTicks(state, 1);
+
+    expect(state.tick).toBe(WEAR_INTERVAL_TICKS);
+    expect(Object.keys(state.restingWorkplaces)).toHaveLength(announced);
+    expect(getColonyStats(state).toolBillShort).toBe(announced);
+  });
 });
 
 describe("the alert before the bill", () => {
@@ -172,7 +221,9 @@ describe("the alert before the bill", () => {
     state.tick = WEAR_INTERVAL_TICKS - WEAR_INTERVAL_TICKS / 4;
     const away = ticksUntilToolBill(state) ?? 0;
     expect(away).toBe(WEAR_INTERVAL_TICKS / 4);
-    expect(toolAlert(state)).toBe(`Tools: 2 short of the bill in ${away} ticks`);
+    expect(toolAlert(state)).toBe(
+      `Tools: 2 short of the bill in ${away} ticks — 2 posts rest for 1 tick`,
+    );
   });
 
   it("stays silent when the stock covers the bill on the last tick", () => {
@@ -186,7 +237,9 @@ describe("the alert before the bill", () => {
     // No workshop at all: the window is the only signal, and it still arrives.
     const { state } = stateWithFarm(0);
     state.tick = WEAR_INTERVAL_TICKS - 1;
-    expect(toolAlert(state)).toBe("Tools: 1 short of the bill in 1 ticks");
+    expect(toolAlert(state)).toBe(
+      "Tools: 1 short of the bill in 1 ticks — 1 post rests for 1 tick",
+    );
   });
 
   it("says nothing while the law is off, even on the last tick", () => {

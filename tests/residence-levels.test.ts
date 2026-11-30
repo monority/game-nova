@@ -13,6 +13,7 @@ import {
   residenceUpkeepDue,
 } from "@/domain/building/residence.js";
 import { parseSave, serialize } from "@/application/persistence/save.js";
+import { getColonyStats } from "@/application/queries/stats.js";
 import { scoreGame } from "./selfplay.objectives.js";
 import { upgradeCheapestResidence } from "./selfplay.governor.js";
 
@@ -223,6 +224,28 @@ describe("residence levels (the stone-and-tools spine)", () => {
     expect(state.resources.tools).toBe(0);
     expect(state.resources.stone).toBeGreaterThanOrEqual(0);
     expect(house.level).toBe(3);
+  });
+
+  // Step119: the player reads the coming workplace bill in the stats panel, and
+  // the houses take tools on the very same tick. The size of that second bill is
+  // published as its own number — never folded into the workplace bill, which is
+  // paid in its own pass — and it is the size of the NEXT bill, not "due this
+  // tick", so the row does not blink on and off every 20 ticks.
+  it("publishes the houses' tool bill apart from the workplaces' (Step119)", () => {
+    const { state, id } = colonyWithHouse(3);
+    const house = houseOf(state, id);
+    house.level = 3;
+    state.tick = 7;
+    // Not the tick of the bill: the row still states what the next one costs.
+    expect(residenceUpkeepDue(state).tools).toBe(0);
+    expect(getColonyStats(state).residenceToolBill).toBe(RESIDENCE_UPKEEP_TOOLS_PER_HOUSE);
+
+    house.level = 2;
+    expect(getColonyStats(state).residenceToolBill).toBe(0);
+
+    house.level = 3;
+    house.active = false;
+    expect(getColonyStats(state).residenceToolBill).toBe(0);
   });
 
   it("is charged by the tick itself, on the same clock as the tool bill (Step112)", () => {

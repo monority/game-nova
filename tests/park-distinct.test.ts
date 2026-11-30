@@ -1,0 +1,261 @@
+import { describe, expect, it } from "vitest";
+import { cellKey } from "@/domain/shared/cells.js";
+import { applyCommand } from "@/domain/simulation/commands.js";
+import type { GameState } from "@/domain/simulation/state.js";
+import { mustOk, stockedState, stripToAnchor } from "./helpers.js";
+import {
+  BENCH_MAPS,
+  depositRegrows,
+  parkBuildOrder,
+  parkCovers,
+  playGame,
+  SHIPPED_TUNING,
+  tryBuildPark,
+  type BuildEvent,
+  type ParkPlacement,
+  type ParkPriority,
+} from "./selfplay.governor.js";
+
+/**
+ * Step128 — le parc doit couvrir un gisement distinct.
+ *
+ * La règle testée est une politique de JOUEUR : `parkBuildOrder` ne lit que
+ * l'état (quels gisements existent, quel bâtiment les borde) et `tryBuildPark`
+ * n'émet que les commandes que le joueur émettait déjà. Aucune règle du jeu
+ * n'est lue pour décider, aucune n'est modifiée.
+ *
+ * Géométrie : `A = (12,4)` et `B = (3,3)` reproduisent la carte `far` — `A`
+ * trie avant `B` comme chaîne, donc `first` va toujours à `A`. Un camp en
+ * `(13,4)` dessert `A`, un camp en `(4,3)` dessert `B`.
+ */
+
+const A = { x: 12, y: 4, amount: 40 };
+const B = { x: 3, y: 3, amount: 60 };
+
+function board(wood: Array<{ x: number; y: number; amount: number }>): GameState {
+  const state = stockedState({
+    seed: "park-distinct",
+    width: 16,
+    height: 16,
+    woodDeposits: wood,
+    stoneDeposits: [{ x: 0, y: 15, amount: 60 }],
+  });
+  stripToAnchor(state);
+  state.world.blockedCells = {};
+  state.population = 0;
+  state.resources.money = 10000;
+  state.resources.planks = 500;
+  state.resources.stone = 500;
+  state.resources.water = 500;
+  return state;
+}
+
+function placeCamp(state: GameState, x: number, y: number, road: [number, number]): void {
+  mustOk(applyCommand(state, { kind: "placeRoads", cells: [cellKey(road[0], road[1])] }));
+  mustOk(applyCommand(state, { kind: "placeBuilding", type: "lumberCamp", x, y }));
+}
+
+/**
+ * A park the environment phase actually runs: the game skips anything
+ * `isActive` rejects, and a freshly placed park is still under construction.
+ * The two fields are the ones the game writes when the works finish.
+ */
+function placePark(state: GameState, x: number, y: number): void {
+  mustOk(applyCommand(state, { kind: "placeBuilding", type: "park", x, y }));
+  const park = Object.values(state.buildings).find(
+    (b) => b.type === "park" && b.x === x && b.y === y,
+  );
+  if (!park) throw new Error("park not placed");
+  park.status = "operational";
+  park.constructionTicksLeft = 0;
+}
+
+/** Orthogonal wood keys around a cell, in canonical order. */
+function woodAround(state: GameState, x: number, y: number): string[] {
+  return Object.keys(state.woodDeposits)
+    .filter((key) => {
+      const [dx = 0, dy = 0] = key.split(",").map(Number);
+      return Math.abs(x - dx) + Math.abs(y - dy) === 1;
+    })
+    .sort();
+}
+
+const parks = (state: GameState) => Object.values(state.buildings).filter((b) => b.type === "park");
+
+const FAR = BENCH_MAPS.find((m) => m.name === "far")?.config;
+if (!FAR) throw new Error("the `far` bench map must exist");
+
+const WINDOW = 400;
+
+function play(parkPriority: ParkPriority, parkPlacement: ParkPlacement): BuildEvent[] {
+  const trace: BuildEvent[] = [];
+  playGame(
+    -1,
+    false,
+    24,
+    24,
+    false,
+    undefined,
+    FAR,
+    WINDOW,
+    2,
+    4,
+    "conditional-wood",
+    undefined,
+    "never",
+    SHIPPED_TUNING,
+    "guard",
+    3,
+    "stock",
+    "spread",
+    parkPriority,
+    parkPlacement,
+    trace,
+  );
+  return trace.filter((e) => e.tick > 100);
+}
+
+const campsOf = (trace: BuildEvent[]) => trace.filter((e) => e.type === "lumberCamp");
+const parksOf = (trace: BuildEvent[]) => trace.filter((e) => e.type === "park");
+
+describe("Step128 park placement", () => {
+  it("visits first a pile a camp serves and no park covers", () => {
+    // Only `B` is served: `first` (canonical string order) still starts at `A`.
+    const state = board([A, B]);
+    placeCamp(state, 4, 3, [5, 3]);
+    expect(parkBuildOrder(state, state.woodDeposits, "first")).toEqual(["12,4", "3,3"]);
+    expect(parkBuildOrder(state, state.woodDeposits, "distinct")).toEqual(["3,3", "12,4"]);
+  });
+
+  it("demotes a pile a park already covers", () => {
+    // `A` is served by a camp but already covered by a park: a second park
+    // there would regenerate nothing new.
+    const state = board([A, B]);
+    placeCamp(state, 13, 4, [14, 4]);
+    placePark(state, 12, 5);
+    expect(parkCovers(state, "12,4")).toBe(true);
+    expect(parkBuildOrder(state, state.woodDeposits, "distinct")).toEqual(["3,3", "12,4"]);
+  });
+
+  it("falls back to the canonical order when every pile is covered", () => {
+    // Explicit fallback: the last tier IS `first`, so a covered board cannot
+    // make the policy refuse a park the old player would have paid for.
+    const state = board([A, B]);
+    placePark(state, 12, 5);
+    placePark(state, 4, 3);
+    expect(parkCovers(state, "12,4")).toBe(true);
+    expect(parkCovers(state, "3,3")).toBe(true);
+    const distinct = parkBuildOrder(state, state.woodDeposits, "distinct");
+    expect(distinct).toEqual(parkBuildOrder(state, state.woodDeposits, "first"));
+    expect(distinct).toEqual(["12,4", "3,3"]);
+  });
+
+  it("counts a resting park as coverage, never as regrowth", () => {
+    // The two notions Step128 had to keep apart: coverage is any park, regrowth
+    // needs an ACTIVE one. A sleeping park still blocks a second park, and the
+    // pile it borders is not regrowing.
+    const state = board([A, B]);
+    placeCamp(state, 13, 4, [14, 4]);
+    placePark(state, 12, 5);
+    const park = parks(state)[0];
+    if (!park) throw new Error("the park must exist");
+    park.active = false;
+    expect(parkCovers(state, "12,4")).toBe(true);
+    expect(depositRegrows(state, state.woodDeposits, "12,4")).toBe(false);
+    // Awake, the very same park does regrow the pile: the difference is the
+    // park's state, not the pile's.
+    park.active = true;
+    expect(depositRegrows(state, state.woodDeposits, "12,4")).toBe(true);
+  });
+
+  it("puts the park itself next to the uncovered pile", () => {
+    // Two identical boards: `first` spends the park on the canonical pile,
+    // `distinct` on the pile nothing covers yet.
+    const first = board([A, B]);
+    placeCamp(first, 13, 4, [14, 4]);
+    placePark(first, 11, 4); // `A` covered: `first` must still go to `A`
+    expect(tryBuildPark(first, "first")).toBe(true);
+    const firstBuilt = parks(first)
+      .map((b) => cellKey(b.x, b.y))
+      .sort();
+    expect(firstBuilt).toEqual(["11,4", "12,5"]);
+    expect(woodAround(first, 12, 5)).toEqual(["12,4"]);
+
+    const distinct = board([A, B]);
+    placeCamp(distinct, 13, 4, [14, 4]);
+    placePark(distinct, 11, 4);
+    expect(tryBuildPark(distinct, "distinct")).toBe(true);
+    const distinctPark = parks(distinct).find((b) => !(b.x === 11 && b.y === 4));
+    if (!distinctPark) throw new Error("the distinct park must be placed");
+    expect(woodAround(distinct, distinctPark.x, distinctPark.y)).toEqual(["3,3"]);
+  });
+
+  it("stacks two parks on one pile with `first`, not with `distinct`", () => {
+    // The premise Step127 measured on `far`: the hoisted park then the shipped
+    // park both land next to `12,4`, while `3,3` — the fresh 60-unit pile —
+    // gets no park at all.
+    const reference = play("park-before-camp", "first");
+    const candidate = play("park-before-camp", "distinct");
+    const referenceParks = parksOf(reference).slice(0, 2);
+    const candidateParks = parksOf(candidate).slice(0, 2);
+
+    expect(referenceParks.length).toBeGreaterThanOrEqual(2);
+    expect(referenceParks.every((p) => p.deposits.includes("12,4"))).toBe(true);
+
+    expect(candidateParks.length).toBeGreaterThanOrEqual(2);
+    expect(candidateParks[0]!.deposits).toEqual(["12,4"]);
+    expect(candidateParks[1]!.deposits).toEqual(["3,3"]);
+    // The first camp is decided before any park and cannot move. The second one
+    // can: with `park-before-camp` the park is already standing, and the cell
+    // it took next to the fresh pile is a cell the camp would have used. That
+    // is a measured coupling, not a changed camp policy.
+    expect(campsOf(candidate)[0]).toEqual(campsOf(reference)[0]);
+  });
+
+  it("is deterministic and echoes the placement it really read", () => {
+    expect(play("shipped", "distinct")).toEqual(play("shipped", "distinct"));
+    const played = playGame(
+      -1,
+      false,
+      24,
+      24,
+      false,
+      undefined,
+      FAR,
+      200,
+      2,
+      4,
+      "conditional-wood",
+      undefined,
+      "never",
+      SHIPPED_TUNING,
+      "guard",
+      3,
+      "stock",
+      "spread",
+      "shipped",
+      "distinct",
+    );
+    expect(played.parkPlacement).toBe("distinct");
+    expect(played.parkPriority).toBe("shipped");
+    expect(played.depositPolicy).toBe("spread");
+  });
+
+  it("never builds a park before the first camp, whichever placement it uses", () => {
+    for (const placement of ["first", "distinct"] as const) {
+      const trace = play("shipped", placement);
+      const firstCamp = campsOf(trace)[0];
+      expect(firstCamp).toBeDefined();
+      for (const park of parksOf(trace)) expect(park.tick).toBeGreaterThan(firstCamp!.tick);
+    }
+  });
+
+  it("keeps every camp when the parks come after them", () => {
+    // `shipped` builds both camps before the first park, so a park policy cannot
+    // move a camp there — the planning is the same, only the parks' cells move.
+    const first = campsOf(play("shipped", "first"));
+    const distinct = campsOf(play("shipped", "distinct"));
+    expect(first.length).toBeGreaterThanOrEqual(2);
+    expect(distinct.slice(0, 2)).toEqual(first.slice(0, 2));
+  });
+});

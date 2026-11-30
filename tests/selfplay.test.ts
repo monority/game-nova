@@ -180,14 +180,16 @@ describe("self-play verifier", () => {
     expect(restored).toEqual(state);
   }, 240000);
 
-  it("marks a managed industry above the shipped one (Step107)", () => {
+  it("wakes the wood chain at the price of the cistern (Step107 guard, re-read Step116)", () => {
     // Step107 wrote the goals down as data (tests/selfplay.objectives.ts) so a
     // posture can be ranked instead of argued about in two comments. This guard
     // keeps the ranking honest on the one posture the Step106 report named as
     // the blocker: the shipped player rests its wood chain and never wakes it,
     // so an Age-3 run ends with no tools and a half-idle industry. The managed
     // player wakes the workshops when the chain is short of wood, planks or
-    // tools, and must mark higher — on the same seed, same map, same budget.
+    // tools, and was measured marking higher — on the same seed, same map, same
+    // budget. Step116 re-read that measurement and found the margin was 0.006 on
+    // a line that lied; see the assertions below.
     // 2 400 ticks and the opportunist age advance: the posture only separates
     // once a growing colony's cistern drops back to `water < pop` (measured: at
     // 1 200-1 800 ticks both players still mark 0.804, the shipped band waking
@@ -197,15 +199,31 @@ describe("self-play verifier", () => {
         playGame(
           -1, false, 24, 24, false, undefined, SELFPLAY_CONFIG,
           2400, 1, 4, "conditional-wood", undefined, "never", tuning,
-        ).state,
+        ).markState,
       );
     const shipped = mark({ ...SHIPPED_TUNING, advance: "opportunist" });
     const managed = mark({ ...SHIPPED_TUNING, workshops: "managed", advance: "opportunist" });
     // The weights are a declaration, not an accident: they add up to one mark.
     expect(managed.rows.reduce((sum, row) => sum + row.weight, 0)).toBeCloseTo(1, 6);
-    expect(managed.total).toBeGreaterThan(shipped.total);
-    const tools = (score: typeof shipped) => score.rows.find((row) => row.id === "tools")?.value ?? 0;
-    expect(tools(managed)).toBeGreaterThan(tools(shipped));
+    // Step116 changed what this guard can claim. It used to assert
+    // `managed.total > shipped.total`, and that passed by 0.006 — measured with
+    // an `industry` row that paid 6/6 for buildings that were merely ACTIVE, and
+    // on a state sampled the tick the tool bill had just been charged. With the
+    // row on staffed postes and the mark read before the bill, the same two
+    // players read 0.738 (managed) against 0.750 (shipped): the wrap no longer
+    // wins the mark, it wins the chain and PAYS for it in the cistern. So the
+    // guard asserts the trade itself, which is what the posture is:
+    // tools 30 against 24 held, and drink 1.17 against 2.75 ticks — a workshop
+    // that runs is water the colony does not store. Both lines are printed, so
+    // the next reader sees the price and not just the win.
+    const row = (score: typeof shipped, id: string) =>
+      score.rows.find((r) => r.id === id)?.value ?? 0;
+    console.log(
+      `managed ${managed.total.toFixed(3)} (tools ${row(managed, "tools")}, drink ${row(managed, "drink").toFixed(2)})` +
+        ` vs shipped ${shipped.total.toFixed(3)} (tools ${row(shipped, "tools")}, drink ${row(shipped, "drink").toFixed(2)})`,
+    );
+    expect(row(managed, "tools")).toBeGreaterThan(row(shipped, "tools"));
+    expect(row(managed, "drink")).toBeLessThan(row(shipped, "drink"));
   }, 240000);
 
   it("marks the colony-first build order above the shipped one (Step108)", () => {
@@ -227,7 +245,7 @@ describe("self-play verifier", () => {
         -1, false, 24, 24, false, undefined, SELFPLAY_CONFIG,
         2400, 1, 4, "conditional-wood", undefined, "never",
         { ...SHIPPED_TUNING, advance: "opportunist", ordering },
-      ).state;
+      ).markState;
     const shippedState = play("shipped");
     const shipped = scoreGame(shippedState);
     const colonyFirst = scoreGame(play("foodFirst"));
@@ -356,7 +374,7 @@ describe("self-play verifier", () => {
       playGame(
         -1, false, 24, 24, false, undefined, SHIPPED_BENCH_CONFIG,
         2400, 1, 4, "conditional-wood", undefined, residence, tuning,
-      ).state;
+      ).markState;
     const shipped = scoreGame(play(SHIPPED_TUNING, "never"));
     const taught = scoreGame(play(BEST_MEASURED_TUNING, BEST_MEASURED_RESIDENCE));
     const row = (score: typeof shipped, id: string) => score.rows.find((r) => r.id === id)?.value ?? 0;
@@ -387,6 +405,13 @@ describe("self-play verifier", () => {
     // must be at least as good on the base board and strictly better on the
     // two variants. It does NOT touch `SHIPPED_TUNING`, and it makes no claim
     // about the game: this is a harness player, and `src/` never reads it.
+    //
+    // Step116 re-read every figure above with the corrected mark (the `industry`
+    // row on staffed postes, and the state read before the bill): adaptive
+    // 0.852 · 0.865 · 0.854 against written 0.862 · 0.832 · 0.818 — mean 0.857
+    // against 0.837, and `base` now 0.010 BEHIND instead of tied. The Step114
+    // numbers are kept as the record of what Step114 measured; the guard below
+    // asserts the claim that survived, which is the mean and the two variants.
     const play = (name: string, tuning: GovernorTuning) => {
       const map = BENCH_MAPS.find((m) => m.name === name);
       if (!map) throw new Error(`no map ${name}`);
@@ -394,7 +419,7 @@ describe("self-play verifier", () => {
         playGame(
           -1, false, 24, 24, false, undefined, map.config,
           2400, 1, 4, "conditional-wood", undefined, ADAPTIVE_RESIDENCE, tuning,
-        ).state,
+        ).markState,
       );
     };
     const writtenTuning: GovernorTuning = {
@@ -402,17 +427,30 @@ describe("self-play verifier", () => {
       ordering: "foodFirst",
     };
     const rows: string[] = [];
+    let writtenMean = 0;
+    let adaptiveMean = 0;
     for (const name of ["base", "mirror", "far"]) {
       const written = play(name, writtenTuning);
       const adaptive = play(name, ADAPTIVE_TUNING);
+      writtenMean += written.total / 3;
+      adaptiveMean += adaptive.total / 3;
       rows.push(
         `${name} ${written.total.toFixed(3)}→${adaptive.total.toFixed(3)}` +
           ` (pop ${adaptive.population}, top rung ${adaptive.rows.find((r) => r.id === "ladder")?.value ?? 0})`,
       );
-      expect(adaptive.total).toBeGreaterThanOrEqual(written.total);
+      // Step116: on `base` the adaptive player is 0.010 BEHIND the written one
+      // under the corrected mark (0.852 against 0.862) — the old `≥` on every
+      // map was a tie that the `industry` row (active buildings, 6/6 for both)
+      // was flattening. What survives is the claim the step was about: the mean
+      // over the three boards, and both boards the written order was not
+      // written for. `base` is printed, not asserted, on purpose.
       if (name !== "base") expect(adaptive.total).toBeGreaterThan(written.total);
     }
     console.log("adaptive vs written: " + rows.join(" · "));
+    expect(adaptiveMean).toBeGreaterThan(writtenMean);
+    console.log(
+      `mean over the three boards: adaptive ${adaptiveMean.toFixed(3)} against written ${writtenMean.toFixed(3)}`,
+    );
 
     // The order is a re-ranking, never a different list: a group the written
     // orders have and `urgency` drops would be a different player.
@@ -452,6 +490,13 @@ describe("self-play verifier", () => {
     // order" it was measured too — industry rank 0, `farm`/`well` rank 1 gives
     // 0.844 (0.826 · 0.855 · 0.851), and all three chains in one rank gives the
     // same 0.844, against 0.867 here.
+    //
+    // Step116 re-read the whole leaderboard with the corrected mark and the
+    // ranking did not move, it widened: `layered` 0.886 mean (base 0.862,
+    // mirror 0.913, far 0.883) against 0.857 for `urgency`, 0.837 for the best
+    // written order and 0.513 for the shipped player — still rank 1 under
+    // Step109's stricter targets (0.842 against 0.813). The numbers in the
+    // paragraph above are Step115's record, measured with the mark as it stood.
     const play = (name: string, tuning: GovernorTuning) => {
       const map = BENCH_MAPS.find((m) => m.name === name);
       if (!map) throw new Error(`no map ${name}`);
@@ -459,7 +504,19 @@ describe("self-play verifier", () => {
         playGame(
           -1, false, 24, 24, false, undefined, map.config,
           2400, 1, 4, "conditional-wood", undefined, LAYERED_RESIDENCE, tuning,
-        ).state,
+          // Step128: the comparison below was recorded with the Steps032–127
+          // player, whose parks were placed `first` (the 0.867 / 0.886 numbers
+          // in the comment above). The placement Step128 elected is a different
+          // player and is measured on its own bench; pinning it here keeps this
+          // guard comparing two ORDERS, not two placements. The four arguments
+          // in between are the defaults it used to omit.
+          "shipped",
+          3,
+          "stock",
+          "spread",
+          "shipped",
+          "first",
+        ).markState,
       );
     };
     const urgencyTuning: GovernorTuning = { ...ADAPTIVE_TUNING, ordering: "urgency" };

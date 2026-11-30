@@ -74,7 +74,9 @@ export const TECHS_GOAL = 5;
 /** Tools that make a level-3 house reachable once, plus wear. */
 export const TOOLS_GOAL = 8;
 /** Workplaces that turn wood into planks and planks into tools: one lumber
- *  camp, one quarry, four workshops on the reference line. */
+ *  camp, one quarry, four workshops on the reference line. Step116: counted on
+ *  the postes that are STAFFED, not on the buildings that are merely active —
+ *  see the `industry` row below. */
 export const INDUSTRY_GOAL = 6;
 
 /**
@@ -150,10 +152,19 @@ export const OBJECTIVES: Objective[] = [
     label: "Faire tourner l'industrie",
     weight: 0.06,
     goal: INDUSTRY_GOAL,
+    // Step116: `b.active` alone measured 6/6 on a colony where three workshops
+    // of four had no worker and planks were frozen — a line that pays the same
+    // for an industry that is switched on and one that is running. The reading
+    // is now the game's own notion of a workplace in use, the same one
+    // `toolReserveTarget` (src/domain/building/tools.ts) charges the tool bill
+    // on: active AND staffed. `active` stays in the conjunction because a
+    // mothballed building can still carry a stale `staffed` flag for a tick;
+    // `staffed` alone would read it as working.
     read: (state) =>
       Object.values(state.buildings).filter(
         (b) =>
           b.active &&
+          b.staffed &&
           (b.type === "lumberCamp" || b.type === "quarry" || b.type === "workshop"),
       ).length,
   },
