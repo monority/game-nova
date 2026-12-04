@@ -59,7 +59,7 @@
 
 | Intention | Source | Implémentation | Preuve | Statut | Écart |
 |---|---|---|---|---|---|
-| Nourriture : ferme 2/tick, centre +1 | `02` §5 | `production.ts` | code | conforme | — |
+| Nourriture : ferme 2/tick, centre +1 | `02` §5 | `production.ts` | code | **écart assumé (Step150, 04/12)** | la ferme rend **3**/tick : à 2, le rapport survie ↔ population est de 1 colon pour 1 poste, aucun bras d'industrie n'existe et la chaîne du bois ne peut pas tourner avant la porte (mesuré Step149) |
 | Eau : puits 2/tick | `02` §5, D2 | `production.ts`, `waterPerWell()` | code + `tests/water.test.ts` | conforme | — |
 | Bois : camp 2/tick (gisement adjacent), centre +1 | `02` §5 | `extraction.ts` | code | conforme | — |
 | Planches : atelier 2/tick contre 2 bois | D6 (20/11), Step006 | `transformation.ts` | code + `tests/transformation.test.ts` + grille D6 | conforme | le plafond industriel est levé ; la dotation reste le verrou (P1-1) |
@@ -87,7 +87,7 @@
 | Bâtiment | Source | Coût (D3) | Postes | Fonction livrée | Statut | Écart |
 |---|---|---|---|---|---|---|
 | Logement | `02` §6 | 1 planche | 0 | +1 capacité | conforme | — |
-| Ferme | `02` §6 | 1 planche | 1 | 2 nourriture/tick | conforme | — |
+| Ferme | `02` §6 | 1 planche | 1 | **3 nourriture/tick** (2 avant Step150) | **écart assumé (Step150, 04/12)** | 3 est le seul rendement qui libère un bras sans toucher au puits, dont le rendement n'achète ni bras ni planche (mesuré Step149 §7) |
 | Puits | `02` §6 | 25 $ | 1 | 2 eau/tick | conforme | le puits est une **infrastructure payée en argent** (mesure D3 §7.8) |
 | Bûcheron | `02` §6 | 1 planche | 1 | 2 bois/tick (gisement) | conforme | 1 camp alimente 1 atelier (mesure §9.3) |
 | Atelier | `02` §6 | 2 planches + 1 eau | 1 | 2 planches/tick (−2 bois) + commerce | conforme (D6, 20/11) | sert aussi de « commerce » : le marché n'existe pas (P2-6) |

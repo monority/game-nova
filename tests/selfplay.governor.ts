@@ -1439,6 +1439,27 @@ export function playGame(
   parkPlacement: ParkPlacement = ELECTED_PARK_PLACEMENT,
   // Step127 : la trace des constructions (lecture seule, hors décision).
   buildTrace?: BuildEvent[],
+  // Piste argent (2026-12-04) : le joueur ouvre-t-il la chaîne du bois AVANT de
+  // banquer pour la course aux technologies ? Défaut faux, donc le joueur livré
+  // reste exactement celui des Steps 085–148, et le banc de la piste A est la
+  // seule passe qui change : une seule action de plus (le camp de bûcheronnage
+  // et sa route), aucune autre condition touchée. Le déblocage des ateliers
+  // n'est pas ici — il vient de `tuning.workshops`, que la ligne compare
+  // séparément pour que l'effet du camp soit isolé de l'effet du réglage.
+  preGateChain: boolean = false,
+  // Piste argent (2026-12-04), second volet — P2. La banque n'interdit pas
+  // seulement les logements : elle suspend TOUT le développement jusqu'à 400 $
+  // et trois technologies, alors que la colonie livrée n'a que 10 colons pour
+  // 10 postes de survie (5 fermes + 5 puits), donc aucun bras pour la chaîne.
+  //
+  //  - `shipped` : la règle des Steps 085–148, inchangée ;
+  //  - `grow` : pas de banque du tout — la liste de croissance entière tourne
+  //    et la recherche se paie quand elle est abordable (`cost + 200`), ce qui
+  //    est le joueur « la colonie d'abord ». C'est la seule façon de mesurer
+  //    P2 sans toucher à un rendement dans `src/`.
+  //
+  // Défaut `shipped`, donc aucun appelant existant ne bouge.
+  bankingRule: "shipped" | "grow" = "shipped",
 ): PlayResult {
   const state = createInitialState(config);
   const seenBuilds = new Set<string>();
@@ -1559,7 +1580,10 @@ export function playGame(
       countType(state, "farm") < Math.ceil(pop / 2) + 1;
     // Bank phase: at pop>=10 with a living colony, stop expanding and bank
     // 400 for the back-to-back tech run (tre200 must hold at advance).
-    const banking = pop >= 10 && state.researchedTechs.length < 3 && money < 400;
+    // Piste argent (2026-12-04) : `bankingRule: "grow"` éteint la banque pour
+    // mesurer la colonie qui se construit d'abord.
+    const banking =
+      bankingRule === "shipped" && pop >= 10 && state.researchedTechs.length < 3 && money < 400;
     // Step106: a rung before a parcel. Both give exactly one slot; the rung
     // costs stone (and later tools) and no plank, the parcel costs a plank
     // and a cell. Gated on the colony actually being short of slots, so it
@@ -1645,6 +1669,19 @@ export function playGame(
       [banking && structuralFoodGap && farmHeadroom, () => tryBuild("farm", true, 0)],
       [banking && countType(state, "workshop") < 2 && money > 50, () => tryBuild("workshop", true, 0)],
       [!banking && structuralFoodGap && farmHeadroom, () => tryBuild("farm", true, 0)],
+      // Piste argent (2026-12-04) : la chaîne avant la banque. Le camp n'est
+      // jamais interdit par la banque quand cette passe le demande, parce que
+      // c'est la seule construction dont le produit (2 bois/tick) devient de
+      // l'argent par le bonus de débit (`COMMERCE_PER_PLANK_PRODUCED_PER_TICK`)
+      // au lieu d'être un coût d'entretien de plus. Il passe devant la
+      // recherche : c'est tout l'objet de la mesure.
+      [
+        banking &&
+          preGateChain &&
+          countType(state, "lumberCamp") < campCap &&
+          money > 60,
+        () => tryBuildNearDeposit(state, "lumberCamp", state.woodDeposits, true, 20, depositPolicy),
+      ],
       [
         !banking,
         () => {

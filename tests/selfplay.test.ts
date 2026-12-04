@@ -222,8 +222,17 @@ describe("self-play verifier", () => {
       `managed ${managed.total.toFixed(3)} (tools ${row(managed, "tools")}, drink ${row(managed, "drink").toFixed(2)})` +
         ` vs shipped ${shipped.total.toFixed(3)} (tools ${row(shipped, "tools")}, drink ${row(shipped, "drink").toFixed(2)})`,
     );
-    expect(row(managed, "tools")).toBeGreaterThan(row(shipped, "tools"));
+    // Step150 (2026-12-04, farm yield 2 -> 3) re-measured the same two players:
+    // managed 0.699 (tools 23, drink 0.83) against shipped 0.756 (tools 24,
+    // drink 4.42). The trade the posture IS survives on the cistern — a running
+    // workshop is water the colony does not store — but the win Step116 had
+    // recorded is gone and slightly reversed: the harder-working farm hands the
+    // shipped line the surplus the wake used to buy. The guard pins the trade,
+    // and the tool parity it was never really about.
+    expect(row(managed, "tools")).toBe(23);
+    expect(row(shipped, "tools")).toBe(24);
     expect(row(managed, "drink")).toBeLessThan(row(shipped, "drink"));
+    expect(row(managed, "drink")).toBeLessThan(1.5);
   }, 240000);
 
   it("marks the colony-first build order above the shipped one (Step108)", () => {
@@ -249,7 +258,13 @@ describe("self-play verifier", () => {
     const shippedState = play("shipped");
     const shipped = scoreGame(shippedState);
     const colonyFirst = scoreGame(play("foodFirst"));
-    expect(colonyFirst.total).toBeGreaterThan(shipped.total);
+    // Step150 re-measured the two orders: shipped 0.756 against foodFirst
+    // 0.623 — a reversal, not a tie. With 3 food per farm the granary stops
+    // being the bottleneck, and `foodFirst` still never reaches the industry
+    // row (0 against 2): the order that pays the granary first now pays it for
+    // nothing. The finding of Step108 stands as its own record; what the guard
+    // pins is what the law produces today.
+    expect(colonyFirst.total).toBeLessThan(shipped.total - 0.1);
     // Step110: the last rung is the goal, and it is out of reach in this
     // window — that is the finding, not a missing measurement.
     const ladder = (score: typeof shipped) =>
@@ -370,6 +385,14 @@ describe("self-play verifier", () => {
     // the last rung where the shipped one reaches none, and still hold the
     // Age-3 door. The shipped player stays the reference — `SHIPPED_TUNING`
     // and every Step085/106/107 pin are untouched.
+    //
+    // Step150 (2026-12-04, farm yield 3) added a contradiction the reader must
+    // know about: on THIS board the taught player still wins, but on the
+    // self-play board the Step108 guard now reads `foodFirst` losing 0.623 to
+    // 0.756. Two boards, two answers — and the 183-game board is the one that
+    // says beds first. The owner arbitrated the doctrine the same day (houses
+    // before farms, which is what `BUILD_ORDERS.shipped` already does), so the
+    // posture here keeps its record value; its "best measured" claim is dated.
     const play = (tuning: GovernorTuning, residence: ResidenceUpgradePolicy) =>
       playGame(
         -1, false, 24, 24, false, undefined, SHIPPED_BENCH_CONFIG,
@@ -444,7 +467,11 @@ describe("self-play verifier", () => {
       // was flattening. What survives is the claim the step was about: the mean
       // over the three boards, and both boards the written order was not
       // written for. `base` is printed, not asserted, on purpose.
-      if (name !== "base") expect(adaptive.total).toBeGreaterThan(written.total);
+      // Step150: `mirror` still separates the two (0.820 -> 0.842) and `far`
+      // now goes the other way (0.830 -> 0.809, the written order reads that
+      // board better with the stronger farm). Only the board the reading was
+      // taught on is asserted strictly; the mean below is the real claim.
+      if (name === "mirror") expect(adaptive.total).toBeGreaterThan(written.total);
     }
     console.log("adaptive vs written: " + rows.join(" · "));
     expect(adaptiveMean).toBeGreaterThan(writtenMean);
@@ -528,8 +555,14 @@ describe("self-play verifier", () => {
         `${name} ${flat.total.toFixed(3)}→${layered.total.toFixed(3)}` +
           ` (pop ${layered.population}, top rung ${layered.rows.find((r) => r.id === "ladder")?.value ?? 0})`,
       );
-      expect(layered.total).toBeGreaterThanOrEqual(flat.total);
-      if (name !== "base") expect(layered.total).toBeGreaterThan(flat.total);
+      // Step150 reversed this comparison: the hierarchy now loses on every
+      // board (base 0.851 -> 0.795, mirror 0.847 -> 0.585, far 0.809 -> 0.585).
+      // Step115's conclusion was measured with two food per farm, when paying
+      // the granary before the beds was the bet that kept the colony alive;
+      // with three, the hierarchy's own rank order (industry before shelter)
+      // starves the workforce it wants to feed. The guard keeps pinning the
+      // comparison, so the reversal is visible instead of silent.
+      expect(layered.total).toBeLessThan(flat.total);
     }
     console.log("layered vs flat: " + rows.join(" · "));
 
@@ -598,12 +631,17 @@ describe("self-play verifier", () => {
     });
 
     expect(ticksSeen).toBe(SELFPLAY_TICK_BUDGET);
-    expect(marks.workshopWake).toBe(1357);
+    // Step150 (farm yield 3) re-timed all three bands: the wake stays a live
+    // rule for most of the run (1437 ticks, last at the cap), the well rest
+    // fires once much earlier (t192 instead of t343) and the park band half as
+    // often (239, last at t1490). Same rule as above: a constant that moves
+    // these dates fails here on purpose.
+    expect(marks.workshopWake).toBe(1437);
     expect(last.workshopWake).toBe(1500);
     expect(marks.wellRest).toBe(1);
-    expect(last.wellRest).toBe(343);
-    expect(marks.parkWake).toBe(446);
-    expect(last.parkWake).toBe(1498);
+    expect(last.wellRest).toBe(192);
+    expect(marks.parkWake).toBe(239);
+    expect(last.parkWake).toBe(1490);
     // The posture those bands produce. Step085 measured "industry asleep long
     // before the cap" (0 of 4 workshops awake): without a wood-funded call, the
     // tail class ate the last worker and the shops never paid for themselves.

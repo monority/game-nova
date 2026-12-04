@@ -63,11 +63,11 @@ describe("Step127 park before the second camp", () => {
     const candidate = play("park-before-camp");
 
     // Reference order (Steps032–126): the second camp comes before the park.
-    expect(camps(reference).map((c) => c.tick)).toEqual([329, 332]);
+    expect(camps(reference).map((c) => c.tick)).toEqual([178, 181]);
     expect(parks(reference)[0]?.tick).toBeGreaterThan(camps(reference)[1]!.tick);
 
     // Candidate: the same first camp, then the park, then the second camp.
-    expect(camps(candidate)[0]).toMatchObject({ tick: 329, x: 13, y: 4 });
+    expect(camps(candidate)[0]).toMatchObject({ tick: 178, x: 13, y: 4 });
     expect(parks(candidate)[0]!.tick).toBeLessThan(camps(candidate)[1]!.tick);
     expect(camps(candidate)[1]!.tick).toBeGreaterThan(camps(reference)[1]!.tick);
 
@@ -101,7 +101,7 @@ describe("Step127 park before the second camp", () => {
     for (const policy of ["shipped", "park-before-camp"] as const) {
       const trace = play(policy);
       const firstCamp = camps(trace)[0]!;
-      expect(firstCamp).toMatchObject({ tick: 329, x: 13, y: 4, deposits: ["12,4"] });
+      expect(firstCamp).toMatchObject({ tick: 178, x: 13, y: 4, deposits: ["12,4"] });
       for (const park of parks(trace)) expect(park.tick).toBeGreaterThan(firstCamp.tick);
     }
   });

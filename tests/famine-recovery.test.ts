@@ -4,7 +4,7 @@ import { type GameState } from "@/domain/simulation/state.js";
 import { applyCommand } from "@/domain/simulation/commands.js";
 import { stepTicks } from "@/domain/simulation/tick.js";
 import { getResourceSummaries } from "@/application/queries/analysis.js";
-import { foodProductionPerTick } from "@/domain/production/production.js";
+import { FOOD_PER_FARM_PER_TICK, foodProductionPerTick } from "@/domain/production/production.js";
 import { waterCapacity } from "@/domain/storage/storage.js";
 import { stockedState, adjacentFree, freeCell, mustOk } from "./helpers.js";
 
@@ -18,7 +18,7 @@ import { stockedState, adjacentFree, freeCell, mustOk } from "./helpers.js";
  * very function the UI displays (`getResourceSummaries`).
  *
  * Isolation: every pre-existing farm/well/workshop is mothballed so food
- * production is exactly `farms * 2 + 1` (Center trickle), and water is
+ * production is exactly `farms * 3 + 1` (Center trickle), and water is
  * refilled before the recovery phase so the water gate cannot confound the
  * food measurement (water is F12's subject).
  */
@@ -40,9 +40,9 @@ interface Spec {
 const SPECS: Spec[] = [
   {
     id: "E1",
-    title: "déficit à pop 14 — 5 fermes, stock 20",
+    title: "déficit à pop 14 — 4 fermes, stock 20",
     pop: 14,
-    farms: 5,
+    farms: 4,
     wells: 3,
     extraHousing: 4,
     food: 20,
@@ -60,11 +60,11 @@ const SPECS: Spec[] = [
   },
   {
     id: "E3",
-    title: "choc d'expiration — pop 15 exactement nourrie, puis 1 ferme perdue",
-    pop: 15,
-    farms: 7,
+    title: "choc d'expiration — pop 16 exactement nourrie, puis 1 ferme perdue",
+    pop: 16,
+    farms: 5,
     wells: 3,
-    extraHousing: 5,
+    extraHousing: 6,
     food: 0,
     shock: true,
   },
@@ -188,7 +188,7 @@ describe("Step054 E — récupération après famine (option B)", () => {
     const rows = results
       .map(
         (r) =>
-          `| ${r.spec.id} | ${r.spec.pop} | ${r.spec.farms * 2 + 1} | ${r.spec.pop} | ${r.balance} | ${
+          `| ${r.spec.id} | ${r.spec.pop} | ${r.spec.farms * FOOD_PER_FARM_PER_TICK + 1} | ${r.spec.pop} | ${r.balance} | ${
             r.countdown === null ? "équilibre exact" : r.countdown + " ticks"
           } | ${r.floor} | ${r.dropTicks} | ${r.recoveryProduction} | ${r.recoveryStaffedFarms} | ${r.peakPop} | ${r.recoveredPop} |`,
       )

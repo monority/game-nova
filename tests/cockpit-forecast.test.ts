@@ -90,8 +90,8 @@ describe("cockpit forecast — the tick's own arithmetic", () => {
     const food = getResourceSummaries(state).food;
     const reserve = food.reserve!;
     expect(reserve.target).toBe(16 * FOOD_RESERVE_TICKS);
-    // the Step068 reference: 19 food settles at 81 units = 5.06 ticks
-    expect(reserve.equilibrium).toBe(81);
+    // 25 food/farm settles above the granary: the 180-unit cap holds it = 11.25 ticks
+    expect(reserve.equilibrium).toBe(180);
     expect(reserve.equilibrium / reserve.consumptionPerTick).toBeGreaterThanOrEqual(5);
     expect(reserve.status).toBe("building"); // stock still below the target
     expect(food.ticksRemaining).toBeNull(); // never empties at this production
@@ -192,8 +192,14 @@ describe("cockpit forecast — agreement with the simulation", () => {
     expect(funded.forecast.netPerTick).toBe(funded.firstTick.net);
     expect(funded.forecast.ticksRemaining).toBeNull();
     expect(funded.end).toBeGreaterThan(funded.start);
-    // the doctrine's claim, verified: 19 food for 16 colonists settles at 81
-    const steady = Math.round(foodEquilibriumStock(16, 19));
+    // the doctrine's claim, verified: the law's steady stock, capped by the
+    // granary, is what the cockpit reports
+    const steady = Math.round(
+      Math.min(
+        foodEquilibriumStock(16, funded.forecast.productionPerTick),
+        funded.forecast.reserve!.capacity,
+      ),
+    );
     expect(funded.forecast.reserve?.equilibrium).toBe(steady);
     // Step070: the stock is a SAWTOOTH, not a point. Winter parks the surplus
     // farms and conservation takes its share, spring refills toward the law's
@@ -202,7 +208,7 @@ describe("cockpit forecast — agreement with the simulation", () => {
     expect(funded.end).toBeGreaterThan(steady * 0.5);
 
     // deficit: the announced countdown is the tick that really empties it
-    const spec: ColonySpec = { population: 19, farms: 6, techs: ["cropRotation"], food: 58 };
+    const spec: ColonySpec = { population: 19, farms: 2, techs: ["cropRotation"], food: 58 };
     const deficit = agreement(spec, 40);
     expect(deficit.real).toEqual(deficit.projected);
     expect(deficit.forecast.reserve?.status).toBe("deficit");

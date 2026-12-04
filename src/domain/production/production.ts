@@ -14,7 +14,19 @@ import {
 import { foodCapacity } from "@/domain/storage/storage.js";
 import { isRestingForTools } from "@/domain/building/tools.js";
 
-export const FOOD_PER_FARM_PER_TICK = 2;
+/**
+ * Step150 — P2a, décidé 2026-12-04. A staffed farm feeds THREE colonists, not
+ * two. Measured on the Step149 bench (`tests/measure-money.test.ts`): at 2 the
+ * colony's survival ratio is exactly 1 colonist per survival post (2 yield for
+ * 1 consumption, one job each), so every new colonist consumes the worker he
+ * brings and the wood chain can never be staffed before the gate — 0 planks
+ * produced in every pre-gate line. At 3 the same law lets a camp posed at tick
+ * 1 produce 40 planks BEFORE the gate, staffs it at t179 instead of t330, and
+ * still leaves money a tension (1 266 $ at t600 against 3 609 $ if the well
+ * moved too). The well stays at 2 on purpose: its yield buys no hand and no
+ * plank, only money (Step149 §7, FAIT 8).
+ */
+export const FOOD_PER_FARM_PER_TICK = 3;
 export const WATER_PER_WELL_PER_TICK = 2;
 export const FOOD_PER_COLONIST_PER_TICK = 1;
 export const WATER_PER_SERVED_COLONIST_PER_TICK = 1;

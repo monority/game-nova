@@ -490,7 +490,7 @@ describe("hydric worker reserve (Step081 rule C)", () => {
     assignJobs(state);
     expect(staffed(state)).toEqual({ farms: 5, wells: 5, posts: 10 });
     expect(waterProductionPerTick(state)).toBe(10);
-    expect(foodProductionPerTick(state)).toBe(11); // 5 farms + the Center trickle
+    expect(foodProductionPerTick(state)).toBe(16); // 5 farms x 3 + the Center trickle
   });
 
   it("gives the three available wells to a colony of 8 with seven farms", () => {
@@ -499,7 +499,7 @@ describe("hydric worker reserve (Step081 rule C)", () => {
     assignJobs(state);
     expect(staffed(state)).toEqual({ farms: 5, wells: 3, posts: 8 });
     expect(waterProductionPerTick(state)).toBe(6);
-    expect(foodProductionPerTick(state)).toBe(11);
+    expect(foodProductionPerTick(state)).toBe(16); // 5 farms x 3 + the Center trickle
   });
 
   it("serves everybody at population 6 with three wells", () => {
@@ -507,7 +507,7 @@ describe("hydric worker reserve (Step081 rule C)", () => {
     assignJobs(state);
     expect(staffed(state)).toEqual({ farms: 3, wells: 3, posts: 6 });
     expect(waterProductionPerTick(state)).toBe(6);
-    expect(foodProductionPerTick(state)).toBe(7);
+    expect(foodProductionPerTick(state)).toBe(10); // 3 farms x 3 + the Center trickle
   });
 
   it("never reserves for a disabled well", () => {
@@ -568,7 +568,7 @@ describe("hydric worker reserve (Step081 rule C)", () => {
     // reaches the first well — 2 water for 8 colonists.
     expect(staffed(state)).toEqual({ farms: 7, wells: 1, posts: 8 });
     expect(waterProductionPerTick(state)).toBe(2);
-    expect(foodProductionPerTick(state)).toBe(15);
+    expect(foodProductionPerTick(state)).toBe(22); // 7 farms x 3 + the Center trickle
   });
 
   it("never lets the reserve starve the colony it is serving", () => {
@@ -671,7 +671,7 @@ describe("hydric worker reserve (Step081 rule C)", () => {
     expect(state.population).toBe(10);
     expect(staffed(state)).toEqual({ farms: 5, wells: 5, posts: 10 });
     expect(waterProductionPerTick(state)).toBe(10);
-    expect(foodProductionPerTick(state)).toBe(11);
+    expect(foodProductionPerTick(state)).toBe(16); // 5 farms x 3 + the Center trickle
   });
 
 });

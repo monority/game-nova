@@ -142,8 +142,8 @@ describe("food reserve doctrine", () => {
   it("holds the target reserve in the real tick (pop 16, cropRotation)", () => {
     const state = colony(16, 6, ["cropRotation"]);
     const plan = planFoodReserve(state);
-    expect(plan.farms).toBe(6);
-    expect(plan.equilibrium).toBeCloseTo(81, 0);
+    expect(plan.farms).toBe(5);
+    expect(plan.equilibrium).toBeCloseTo(145.67, 1);
     const { min, max } = minFood(state, 600);
     // Step070: six hundred ticks span ten seasons, so the stock is a sawtooth —
     // winter parks the surplus farms and conservation takes its share, spring
@@ -156,10 +156,11 @@ describe("food reserve doctrine", () => {
 
   it("asks for storage when the target reserve cannot fit", () => {
     // pop 42 needs a 210-unit reserve; the base granary is 180 (Step070, three
-    // day-0 stocks), so the target genuinely does not fit.
+    // day-0 stocks), so the target genuinely does not fit. No yield tech: one
+    // farm is 3 food/tick, a 100-unit step, and the single warehouse step
+    // is wide enough to buy the next count.
     const state = stockedState(CONFIG);
     state.population = 42;
-    state.researchedTechs = ["cropRotation", "irrigation"]; // 4 food/farm
     const tight = planFoodReserve(state);
     expect(tight.capacityShort).toBe(true);
     // the granary can only hold the low branch: the target is out of reach
@@ -192,7 +193,7 @@ describe("food reserve doctrine", () => {
     // unobserved: with the base granary only one candidate fits, so the tie
     // never showed.)
     const state = colony(16, 6, ["cropRotation"]);
-    expect(planFoodReserve(state).farms).toBe(6); // base granary: one candidate
+    expect(planFoodReserve(state).farms).toBe(5); // base granary: one candidate
 
     state.resources.planks = 5; // the warehouse is industry-gated (Step031)
     const spot = freeCell(state);
@@ -201,24 +202,24 @@ describe("food reserve doctrine", () => {
 
     const plan = planFoodReserve(state);
     expect(plan.capacity).toBe(240); // base 180 + one warehouse
-    expect(plan.farms).toBe(6);
-    expect(plan.equilibrium).toBeCloseTo(81, 0);
+    expect(plan.farms).toBe(5);
+    expect(plan.equilibrium).toBeCloseTo(145.67, 1);
     expect(plan.autonomy).toBeGreaterThanOrEqual(FOOD_RESERVE_TICKS);
   });
 
   it("never plans a reserve sitting on the granary's cap", () => {
     // pop 42 on the base granary (180, three day-0 stocks since Step070): no
     // farm count reaches the 210-unit target, so the plan reports the largest
-    // equilibrium that fits — 119.67 with 23 farms. The next count (24) reaches
-    // 184.29: 5 units over the ceiling, and the first tick that rounds up
+    // equilibrium that fits — 87.33 with 15 farms. The next count (16) reaches
+    // 184.33: 5 units over the ceiling, and the first tick that rounds up
     // destroys it. That is what the plan's `capacity - 1` ceiling is for; a
     // plan that stops at `capacity` buys a reserve it cannot keep.
     const state = colony(42, 0);
     const plan = planFoodReserve(state);
     expect(plan.capacity).toBe(180);
     expect(plan.capacityShort).toBe(true); // the target itself does not fit
-    expect(plan.farms).toBe(23);
-    expect(plan.equilibrium).toBeCloseTo(119.67, 1);
+    expect(plan.farms).toBe(15);
+    expect(plan.equilibrium).toBeCloseTo(87.33, 1);
     expect(plan.equilibrium).toBeLessThanOrEqual(plan.capacity - 1);
   });
 
@@ -242,16 +243,16 @@ describe("food reserve doctrine", () => {
 
   it("keeps the whole last unit below the cap out of the fallback too", () => {
     // pop 79 on the base granary: the 395-unit target is far above the cap, so
-    // the plan reports its largest fitting equilibrium instead. 42 farms reach
-    // 115; 43 reach 179.67 — three quarters of a unit UNDER the cap, and the
-    // first tick of rounding destroys it. Mutation E2 (`ceiling` -> `capacity`
-    // in the candidate scan) only shows here, not in the choice above the
-    // target: measured over pop 1..40 × 0..12 warehouses × yields 2..5, the
-    // first equilibrium that reaches the target never lands in the last unit below the cap.
+    // the plan reports its largest fitting equilibrium instead. 28 farms reach
+    // 115; 29 reach 212 — well over the cap, and the first tick destroys it.
+    // Mutation E2 (`ceiling` -> `capacity` in the candidate scan) only shows
+    // here, not in the choice above the target: measured over pop 1..40 × 0..12
+    // warehouses × yields 2..5, the first equilibrium that reaches the target
+    // never lands in the last unit below the cap.
     const state = stockedState(CONFIG);
     state.population = 79;
     const plan = planFoodReserve(state);
-    expect(plan.farms).toBe(42);
+    expect(plan.farms).toBe(28);
     expect(plan.equilibrium).toBeCloseTo(115, 0);
     expect(plan.equilibrium).toBeLessThanOrEqual(plan.capacity - 1);
   });
