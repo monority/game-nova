@@ -1,89 +1,79 @@
-# Age 2 from the shipped opening (Step061 play session, re-anchored Step065).
+# Age 2 from the shipped opening on the stone-age economy (Step154).
 #
-# Lines 1-25 are exactly balanced.jsonl (the age-1 arc: cropRotation, parks
-# before growth, water before housing, purchases spread) and end at t=660 with
-# pop 16/16, pollution 0, money 587, net +3/tick, verdict HEALTHY.
+# Lines 1-x are exactly balanced.jsonl: the Age-1 arc (wood chain first, two
+# timber-priced technologies, five farms, four houses) and its door at t=37.
+# This file then plays Age 2, which is where MONEY begins
+# (`MONEY_START_AGE = 2`): taxes mint the treasury that pays the Age-2
+# technologies, and the workshop finally has a customer.
 #
-# Step065 removed the market, so nothing sells the food surplus any more and
-# two things changed for this journey:
-#   - Step068: the exact balance the Step065 line aimed at is dead with
-#     conservation on. The arc keeps 6 farms = 19 food for 16 colonists (a
-#     5-tick reserve at equilibrium 81) and one park, and the two age-2 techs
-#     are bought on either side of a 60-tick bank so the treasury covers them
-#     without moving the t=780 anchor.
-#   - the age-2 milestone set is the four Step021 dimensions again: pop 15,
-#     14 buildings, treasury 600, 5 techs. No plank project, no lumber camp.
+# The age-2 chain, in the order the arithmetic demands:
+#   1. A quarry at (8,18), beside the (7,18) stone pile. Stone is what the
+#      workshop is made of, and the quarry is deliberately still paid in wood:
+#      stone cannot buy its own producer.
+#   2. A workshop at (12,4): 6 wood + 2 stone once the quarry has delivered.
+#      It turns 2 wood into 2 planks, and planks are the Age-2 building
+#      currency (`PLANKS_AT_AGE_2`).
+#   3. A second camp at (18,7) on the (18,6) deposit, and the first camp is
+#      put to rest: the (4,4) deposit holds 120 units and a camp cuts 2/tick,
+#      so it is drained around t=65. Leaving it active raises "no deposit in
+#      reach", which is a CRITICAL reading — the measured cost of not moving
+#      the camp.
+#   4. A residence (3 planks) for the fifteenth colonist, and the three
+#      Age-2 technologies (150 $ each, paid from taxes: the treasury reads
+#      +14/tick at fourteen colonists).
 #
-# What is left to do after the arc: two more age-1 techs (masonry, tradeRoutes),
-# advance, then two age-2 techs for the tech5 milestone. Nothing else is bought
-# — the treasury banked during the arc covers the 450-tech bill and the 600
-# threshold.
+# Measured 2026-12-05: HEALTHY at t=103 — pop 15/15, money 756, 36 buildings,
+# food 154, water 80, planks 115, stone 218, five technologies, every Age-2
+# milestone done, no refused command. The (18,6) deposit still holds about 28
+# units at that tick: a longer line has to retire that camp or find timber,
+# which is the wood-chain question `docs/STATE.md` leaves open.
 #
-# Measured (Step068): HEALTHY at t=780 in Age 2 with pop 16/16, money 1152
-# (net +5/tick), 35 buildings, 6 farms = 19 food and 8 wells = 16 water,
-# 16 workplaces for 16 workers, pollution 0, every age-2 milestone done.
-# Re-measured 2026-11-20 (Step083 pollution rule + the W1 allocation law):
-# HEALTHY at t=780 in Age 2, pop 16/16, money 932 (net +4/tick), 34 buildings,
-# same food and water, 0 rejected command. The treasury is 220 lower than the
-# Step068 figure; the milestones still pass.
-# Re-measured 2026-11-21 (wood chain opened, D7 draft): the age-1 arc now ends
-# with a lumber camp plus two parks on the (4,4) deposit, so this line enters
-# Age 2 with a working plank chain instead of an empty one. Measured t=780 in
-# Age 2: pop 16/16, money 579 (net +2/tick), 37 buildings, planks 598, food 40,
-# water 80, pollution 0. One age-2 milestone is still pending here — food60 at
-# 40/60 — because six farms feed sixteen mouths with a 5-tick reserve and no
-# more; the age-3 line answers it with two more farms, not this one.
-# Re-measured 2026-11-23 (Step101, HEAD 1799e86) — supersedes the figures
-# above. The sixth farm at (10,2) had no adjacent road since Step068, so this
-# line produced 16 for 16 mouths and starved: CRITICAL at t=780, food 0, and
-# three refused commands that followed from it. The road cell (11,2) is now
-# placed explicitly. Measured with it: HEALTHY at t=780 in Age 2, pop 16/16,
-# money 574 (net +2/tick), food 40 (prod 19, eaten 16, reserve 5.1/5 ticks),
-# water 80, 37 buildings (20 operational), planks 598, pollution 0, no-road 0,
-# 0 refused command; the food60 milestone stays pending at 40/60. Replayed by
-# `check-scenarios.mjs` as `journey-age2`.
+# Replayed by `check-scenarios.mjs` as `journey-age2`.
 {"cmd":"init"}
-{"cmd":"tick","n":120}
+{"cmd":"build","type":"farm","x":1,"y":2,"road":true}
+{"cmd":"build","type":"lumberCamp","x":3,"y":4,"road":true}
+{"cmd":"tick","n":2}
+{"cmd":"do","command":{"kind":"setBuildingActive","id":"building-1","active":false}}
+{"cmd":"do","command":{"kind":"setBuildingActive","id":"building-2","active":false}}
+{"cmd":"tick","n":4}
 {"cmd":"do","command":{"kind":"researchTech","techId":"cropRotation"}}
-# The park this line used to buy is part of the shipped opening (D2):
-# building it again is refused as "occupied", so the step is gone rather than
-# left as a silent no-op.
-{"cmd":"tick","n":300}
-{"cmd":"report"}
-{"cmd":"do","command":{"kind":"placeRoads","cells":["19,2","21,2"]}}
-{"cmd":"build","type":"well","x":18,"y":2,"road":false}
-{"cmd":"build","type":"well","x":20,"y":2,"road":false}
-{"cmd":"build","type":"well","x":22,"y":2,"road":false}
+{"cmd":"tick","n":6}
+{"cmd":"do","command":{"kind":"researchTech","techId":"masonry"}}
+{"cmd":"tick","n":6}
+{"cmd":"build","type":"farm","x":4,"y":2,"road":true}
+{"cmd":"do","command":{"kind":"setBuildingActive","id":"building-3","active":false}}
+{"cmd":"build","type":"farm","x":6,"y":2,"road":true}
+{"cmd":"do","command":{"kind":"setBuildingActive","id":"building-4","active":false}}
+{"cmd":"build","type":"farm","x":8,"y":2,"road":true}
+{"cmd":"do","command":{"kind":"setBuildingActive","id":"building-5","active":false}}
+{"cmd":"tick","n":3}
+{"cmd":"build","type":"farm","x":10,"y":2,"road":true}
 {"cmd":"build","type":"residence","x":13,"y":1,"road":false}
+{"cmd":"tick","n":3}
 {"cmd":"build","type":"residence","x":17,"y":1,"road":false}
 {"cmd":"build","type":"residence","x":19,"y":1,"road":false}
+{"cmd":"tick","n":3}
 {"cmd":"build","type":"residence","x":21,"y":1,"road":false}
-{"cmd":"tick","n":60}
-{"cmd":"report"}
-{"cmd":"build","type":"residence","x":23,"y":1,"road":false}
-{"cmd":"build","type":"residence","x":12,"y":2,"road":false}
-# The sixth farm needs its own road cell: a building with no adjacent road is
-# left unstaffed by the allocation law, and the fifth farm's approach does not
-# reach (10,2). Without this cell the colony produces 16 for 16 mouths and
-# starves on the conservation boundary (measured at HEAD 1799e86: verdict
-# CRITICAL, food 0-1; with the cell: HEALTHY, food 40, prod 19 — Step101).
-{"cmd":"do","command":{"kind":"placeRoads","cells":["11,2"]}}
-{"cmd":"build","type":"farm","x":10,"y":2,"road":false}
-{"cmd":"build","type":"lumberCamp","x":3,"y":4,"road":true}
-{"cmd":"build","type":"park","x":4,"y":3,"road":false}
-{"cmd":"build","type":"park","x":5,"y":4,"road":false}
-{"cmd":"tick","n":60}
+{"cmd":"tick","n":10}
 {"cmd":"assess"}
-{"cmd":"tick","n":120}
-{"cmd":"assess"}
-# --- age-1 milestones close, age 2 opens (four dimensions, no market) ---
-{"cmd":"do","command":{"kind":"researchTech","techId":"masonry"}}
-{"cmd":"do","command":{"kind":"researchTech","techId":"tradeRoutes"}}
+# --- Age 1 closes at t=37; the treasury starts at 0 and taxes fill it ---
 {"cmd":"do","command":{"kind":"advanceAge"}}
-# --- tech5: the two age-2 techs, then a longer sit to bank the treasury ---
+{"cmd":"build","type":"quarry","x":8,"y":18,"road":true}
+{"cmd":"tick","n":4}
+# 2 stone delivered: the workshop can be paid (6 wood + 2 stone).
+{"cmd":"build","type":"workshop","x":12,"y":4,"road":true}
+{"cmd":"tick","n":12}
+{"cmd":"build","type":"lumberCamp","x":18,"y":7,"road":true}
+{"cmd":"tick","n":4}
+# The (4,4) deposit is nearly spent: rest the camp before it reads as empty.
+{"cmd":"do","command":{"kind":"setBuildingActive","id":"building-23","active":false}}
+{"cmd":"build","type":"residence","x":15,"y":1,"road":false}
+{"cmd":"tick","n":6}
+{"cmd":"do","command":{"kind":"researchTech","techId":"tradeRoutes"}}
+{"cmd":"tick","n":12}
 {"cmd":"do","command":{"kind":"researchTech","techId":"deepMining"}}
-{"cmd":"tick","n":60}
+{"cmd":"tick","n":12}
 {"cmd":"do","command":{"kind":"researchTech","techId":"wheelbarrow"}}
-{"cmd":"tick","n":60}
+{"cmd":"tick","n":16}
 {"cmd":"assess"}
 {"cmd":"report"}

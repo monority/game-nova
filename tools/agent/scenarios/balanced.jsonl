@@ -1,81 +1,56 @@
-# A complete, winning age-1 arc from the shipped opening (Step060 test).
+# A winning Age-1 arc on the stone-age economy (Step154, 2026-12-05).
 #
-# The opening as shipped is blocked: two active workshops emit +2 pollution
-# per tick with no park to absorb it, so quality hits 0, the admission gate
-# closes and population stays pinned at 10/10 (measured: critical at t=120
-# and t=300 in scenarios/opening.jsonl).
+# Money does not exist in Age 1 (`MONEY_START_AGE = 2`): buildings and
+# technologies are paid in TIMBER, so this line opens the wood chain before it
+# researches anything. The opening ships 12 wood and cuts none, so:
+#   1. A farm at (1,2) frees a hand from the berry huts — after Crop Rotation
+#      it feeds 4, a hut feeds 2 — and the first lumber camp at (3,4), beside
+#      the (4,4) deposit, takes it. Two huts are put to rest first, or the camp
+#      is never staffed at all: the assignment fills food posts, then the five
+#      wells, then the tail bucket, and a camp that comes last gets no hand.
+#   2. Crop Rotation (10 wood) is the first purchase: it lifts a farm from 3 to
+#      4 food per tick, which is what makes five farms hold 100 at 14 mouths.
+#   3. Masonry (10 wood) is the second — the door asks two Age-1 discoveries
+#      (`tradeRoutes` moved to Age 2, where the money it earns exists).
+#   4. The village the door asks for: four more farms (one hut retired each
+#      time, or the camp would lose its hand again) and four more houses.
 #
-# The fix, in the order the arithmetic demands:
-#   1. cropRotation (age 1, 50$) makes a farm yield 3/tick. That is what
-#      breaks the age-1 infeasibility — with one worker per building slot,
-#      f + w + 2 workshops = P cannot satisfy both 2f+1 >= P and 2w >= P.
-#      At 3/tick, six farms feed 16 colonists AND keep a reserve (Step068):
-#      five farms produce exactly the consumption (16), which has no fixed
-#      point once conservation takes 3%/tick — the colony then starves on the
-#      boundary, one death and one admission per tick (measured).
-#   2. One park absorbs 2/tick against the workshops' 2/tick: net 0, quality
-#      100. The second park of the Step060 line was pure upkeep (Step068), and
-#      the one that is left now ships with the opening (D2) — see the note
-#      below, where the line used to build it.
-#   3. Capacity is bought in the order that gates admission: water first,
-#      then housing. Money is the tight constraint (~232$ on hand), so one
-#      road cell is shared by two wells and the last two residences wait for
-#      the tax of the first four to land.
-# End state (Step068, measured): pop 16/16, food 78 -> 81 (a 5.1-tick
-# reserve, 19 produced for 16 eaten), water 25, pollution 0, money 952.
-# Re-measured 2026-11-20 (Step083 pollution rule + the W1 allocation law):
-# HEALTHY at t=540 and t=660, pop 16/16, food 43 -> 40 (prod 19, eaten 16,
-# spoiled 2, net +1/tick), water 80, pollution 0, money 617 -> 857, 0 rejected
-# command. The money differs because the park is no longer bought here; the
-# refused step used to lay its 5$ approach road anyway (measured 612 -> 852).
-# Re-measured 2026-11-21 (wood chain opened, D7 draft): this line now builds a
-# lumber camp beside the (4,4) deposit and two parks that tend it — 2 wood/tick
-# out, 2/tick regrown, the deposit stays at 100/100, so the workshops never
-# starve again and planks stop being a dead end. Measured t=660: HEALTHY, pop
-# 16/16, money 619 (net 0/tick), planks 358, 37 buildings (20 operational: the
-# camp and the two parks pay 3/tick of upkeep). The chain costs money on this
-# short arc; what it buys is planks, which is what housing is built from since
-# D3. The age-3 line is where it pays for itself.
-# Re-measured 2026-11-23 (Step101, HEAD 1799e86) — supersedes the figures
-# above. The sixth farm at (10,2) had no adjacent road since Step068, so the
-# allocation law left it unstaffed and this line produced 16 for 16 mouths:
-# CRITICAL at t=540 and t=660, food 1. The road cell (11,2) is now placed
-# explicitly. Measured with it: HEALTHY at t=540 (pop 16/16, food 43, money
-# 494) and at t=660 (food 40, prod 19, eaten 16, spoiled 2, net +1, reserve
-# 5.1/5 building, water 80, pollution 0, no-road 0, money 614), 0 refused
-# command. `check-scenarios.mjs` replays this file as `journey-balanced`, so
-# the cell cannot go missing silently again.
+# Measured 2026-12-05: the gate is open at t=37 — 14 colonists, 32 buildings,
+# 109 food, 2 technologies, verdict HEALTHY, no refused command. That is the
+# door `tests/session-contract.test.ts` measures on the same board (t=37, 14
+# colonists), so the shipped journey and the executable contract agree.
+#
+# Replayed by `check-scenarios.mjs` as `journey-balanced`.
 {"cmd":"init"}
-{"cmd":"tick","n":120}
+# One farm and one camp: the camp is the only timber source in Age 1.
+{"cmd":"build","type":"farm","x":1,"y":2,"road":true}
+{"cmd":"build","type":"lumberCamp","x":3,"y":4,"road":true}
+{"cmd":"tick","n":2}
+# Two huts rest so the camp is staffed (the wells are ahead of it otherwise).
+{"cmd":"do","command":{"kind":"setBuildingActive","id":"building-1","active":false}}
+{"cmd":"do","command":{"kind":"setBuildingActive","id":"building-2","active":false}}
+{"cmd":"tick","n":4}
 {"cmd":"do","command":{"kind":"researchTech","techId":"cropRotation"}}
-# The park this line used to buy is part of the shipped opening (D2):
-# building it again is refused as "occupied", so the step is gone rather than
-# left as a silent no-op.
-{"cmd":"tick","n":300}
-{"cmd":"report"}
-{"cmd":"do","command":{"kind":"placeRoads","cells":["19,2","21,2"]}}
-{"cmd":"build","type":"well","x":18,"y":2,"road":false}
-{"cmd":"build","type":"well","x":20,"y":2,"road":false}
-{"cmd":"build","type":"well","x":22,"y":2,"road":false}
+{"cmd":"tick","n":6}
+{"cmd":"do","command":{"kind":"researchTech","techId":"masonry"}}
+{"cmd":"tick","n":6}
+# Four more farms, one hut retired with each: a farm pays 4 food for its hand,
+# a hut 2, and the camp must keep its own hand through the trade.
+{"cmd":"build","type":"farm","x":4,"y":2,"road":true}
+{"cmd":"do","command":{"kind":"setBuildingActive","id":"building-3","active":false}}
+{"cmd":"build","type":"farm","x":6,"y":2,"road":true}
+{"cmd":"do","command":{"kind":"setBuildingActive","id":"building-4","active":false}}
+{"cmd":"build","type":"farm","x":8,"y":2,"road":true}
+{"cmd":"do","command":{"kind":"setBuildingActive","id":"building-5","active":false}}
+{"cmd":"tick","n":3}
+{"cmd":"build","type":"farm","x":10,"y":2,"road":true}
 {"cmd":"build","type":"residence","x":13,"y":1,"road":false}
+{"cmd":"tick","n":3}
 {"cmd":"build","type":"residence","x":17,"y":1,"road":false}
 {"cmd":"build","type":"residence","x":19,"y":1,"road":false}
+{"cmd":"tick","n":3}
 {"cmd":"build","type":"residence","x":21,"y":1,"road":false}
-{"cmd":"tick","n":60}
+# The fourth arrival is the fourteenth colonist: the door is open at t=37.
+{"cmd":"tick","n":10}
+{"cmd":"assess"}
 {"cmd":"report"}
-{"cmd":"build","type":"residence","x":23,"y":1,"road":false}
-{"cmd":"build","type":"residence","x":12,"y":2,"road":false}
-# The sixth farm needs its own road cell: a building with no adjacent road is
-# left unstaffed by the allocation law, and the fifth farm's approach does not
-# reach (10,2). Without this cell the colony produces 16 for 16 mouths and
-# starves on the conservation boundary (measured at HEAD 1799e86: verdict
-# CRITICAL, food 0-1; with the cell: HEALTHY, food 40, prod 19 — Step101).
-{"cmd":"do","command":{"kind":"placeRoads","cells":["11,2"]}}
-{"cmd":"build","type":"farm","x":10,"y":2,"road":false}
-{"cmd":"build","type":"lumberCamp","x":3,"y":4,"road":true}
-{"cmd":"build","type":"park","x":4,"y":3,"road":false}
-{"cmd":"build","type":"park","x":5,"y":4,"road":false}
-{"cmd":"tick","n":60}
-{"cmd":"assess"}
-{"cmd":"tick","n":120}
-{"cmd":"assess"}

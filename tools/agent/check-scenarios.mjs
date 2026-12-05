@@ -86,7 +86,17 @@ scenario("idle-hold", (() => {
   check(state.tick === 60, `60 ticks were asked for, the state reports ${state.tick}`, notes);
   check(state.population === 10, `the idle colony holds 10 colonists, measured ${state.population}`, notes);
   check(num(state, "resources", "food") > 0, "an idle colony never runs out of food", notes);
-  check(num(state, "resources", "money") > 100, "an idle colony still earns, measured " + num(state, "resources", "money"), notes);
+  // Money does not exist in Age 1 (Step151/154, `MONEY_START_AGE = 2`): taxes,
+  // commerce and upkeep all read zero before the settlement enters Age 2, and
+  // the treasury is minted there. The old reading here ("an idle colony still
+  // earns, > 100") described the money economy of 2026-11 and is false by
+  // construction now — the promise is the opposite one: an idle stone-age
+  // colony has no purse to grow, and the gate cannot be bought.
+  check(
+    num(state, "resources", "money") === 0,
+    "an idle Age-1 colony has no money, measured " + num(state, "resources", "money"),
+    notes,
+  );
   check(state.age === 1, "an idle colony cannot leave Age 1 on its own", notes);
   check(notes.faults.length === 0, `no non-finite counter after 60 ticks (${notes.faults.join(", ")})`, notes);
 });

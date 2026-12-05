@@ -134,14 +134,38 @@ jusqu'à une passe sur la chaîne du bois.
 | Step127/128 (parcs) | deux camps t1/t4, un parc t45 en `(12,5)` ; la fenêtre du hissage reste fermée |
 | contrat de session | porte **t37** dans la première saison, 14 colons, 2 techs, 100 nourritures |
 
-## 10. Ce qui n'est pas fait, et pourquoi
+## 10. Lot 6 — les trois parcours livrés (2026-12-05)
+
+Les journeys décrivaient encore l'économie d'argent de 2026-11 : ils
+recherchaient `tradeRoutes` à l'âge 1 (refusée depuis le lot 2) et mouraient de
+faim à t420. Ils sont réécrits sur l'économie de pierre, et non ajustés :
+
+| fichier | ce qu'il joue | mesure |
+| --- | --- | --- |
+| `balanced.jsonl` | camp de bûcherons d'abord (l'ouverture livre 12 bois et n'en coupe aucun), deux huttes au repos pour libérer la main du camp, Crop Rotation + Masonry payées en bois, cinq fermes, quatre maisons | porte **t37**, âge 1, 14 colons, 32 bâtiments, **109** nourritures, 2 techs, HEALTHY |
+| `age2.jsonl` | + carrière près du gisement (7,18), atelier (6 bois + 2 pierre), second camp sur (18,6), premier camp au repos avant que son gisement ne lise « vide », maison de planches, trois techs à 150 $ | **t103**, âge 2, pop 15/15, 115 planches, 5 techs, HEALTHY |
+| `age3.jsonl` | + cinq maisons et deux puits en planches, sixième ferme, camp et atelier au repos (le bois du plateau est épuisé), passage à l'âge 3 | **t153**, âge 3, pop 20/20, 44 bâtiments, HEALTHY |
+
+`node tools/agent/check-scenarios.mjs` lit **9/9** (7,5 s). `idle-hold` portait
+« une colonie oisive gagne encore de l'argent (> 100) » : c'est faux par
+construction depuis `MONEY_START_AGE = 2`, et l'assertion mesure maintenant
+**0 $** — la promesse inverse, celle de l'âge de pierre. Ce n'est pas une
+assertion relâchée, c'est un fait du jeu qui a changé de signe.
+
+`e2e/progression.spec.ts` est re-pinqué sur la nouvelle porte (14 colons, 24
+bâtiments opérationnels, 100 nourritures, 2 techs) et sur `tradeRoutes` en âge 2,
+avec les cinq maisons que le scénario doit construire ; il **n'a pas été
+exécuté** ici (pas de Chromium dans ce conteneur) — la recette
+`LD_LIBRARY_PATH` de `STATE.md` reste la seule façon mesurée de le lancer.
+
+## 11. Ce qui n'est pas fait, et pourquoi
 
 - **Lot 4 (entretien)** : règle écrite (insatisfaction puis départ), non
   implémentée — le niveau 3 des maisons exige l'âge 3, que le propriétaire a
   renvoyé à la passe « fin ».
-- **Lot 6 (scénarios)** : non commencé ; `check-scenarios` reste à **5/9**. Les
-  trois journeys (`balanced`, `age2`, `age3`) et `idle-hold` décrivent encore
-  l'économie d'argent de 2026-11 (recherche à 50 $, revenus d'un âge 1 sans
-  monnaie). Les réécrire est une campagne de mesure à part entière, pas un
-  ajustement de seuil.
-- **`STATE.md`** : toujours en retard (lot 8).
+- **`STATE.md`** : resynchronisé par une ligne datée (2026-12-05) qui porte la
+  porte, les journées et l'e2e ; les cellules historiques du tableau n'ont pas
+  été réécrites, elles racontent l'état de leur commit.
+- **Chaîne du bois à l'âge 2** : la ligne `age2` finit avec 28 unités sur le
+  gisement (18,6) — un parcours plus long doit reposer ce camp ou trouver du
+  bois. C'est la prochaine passe, mesurée par le lot 3 et laissée ouverte.
