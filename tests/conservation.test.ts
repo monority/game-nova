@@ -48,6 +48,9 @@ describe("conservation law (Step067)", () => {
   });
 
   it("rots faster in the lean season — the weather, not the soil (Step152)", () => {
+    // The surcharge is unchanged: Step153 made the RATE visible everywhere,
+    // it did not make winter harder. (Lowering it to 1 point was measured and
+    // rejected — see conservation.ts.)
     expect(LEAN_SEASON_SPOILAGE_SURCHARGE).toBe(0.02);
     // spring (0-14) and autumn (30-44) keep the base rate; winter (45-59) adds
     expect(foodSpoilageRate(0)).toBe(FOOD_SPOILAGE_RATE_PER_TICK);
@@ -55,7 +58,7 @@ describe("conservation law (Step067)", () => {
     expect(foodSpoilageRate(45)).toBeCloseTo(FOOD_SPOILAGE_RATE_PER_TICK + 0.02, 10);
     // and the rate is really the one the phase applies: same stock, more lost
     const winter = spoilFood(100, 0, foodSpoilageRate(45));
-    const spring = spoilFood(100, 0, foodSpoilageRate(0));
+    const spring = spoilFood(100, 0, FOOD_SPOILAGE_RATE_PER_TICK);
     expect(winter.spoiled).toBeGreaterThan(spring.spoiled);
     expect(spring.spoiled).toBe(3);
     expect(winter.spoiled).toBe(5);

@@ -10,7 +10,9 @@ import { SEASONS } from "@/content/seasons.js";
 import { ticksUntilLeanSeason } from "@/domain/season/season.js";
 import {
   foodEquilibriumStock,
+  foodSpoilageRate,
   foodTicksRemaining,
+  leanSeasonSpoilageRate,
   projectFoodTick,
 } from "@/domain/storage/spoilage.js";
 
@@ -67,9 +69,9 @@ export const FOOD_RESERVE_TICKS = 5;
 export const FOOD_TRIAGE_TICKS = 2;
 
 /** Production needed to hold `target` in stock at equilibrium (float). */
-function foodProductionForReserve(population: number, target: number): number {
+function foodProductionForReserve(population: number, target: number, rate: number): number {
   if (population <= 0) return 0;
-  return (population + FOOD_SPOILAGE_RATE_PER_TICK * target) / (1 - FOOD_SPOILAGE_RATE_PER_TICK);
+  return (population + rate * target) / (1 - rate);
 }
 
 export interface FoodReservePlan {
@@ -127,7 +129,15 @@ export function planFoodReserve(
     };
   }
 
-  const required = foodProductionForReserve(population, target);
+  // The doctrine rate is DELIBERATELY the base rate, not the season's
+  // (Step153). Sizing farms on the winter rate made the target jump by a farm
+  // every fifteen ticks, and the governor answered by moving workers from the
+  // wells to the fields: measured, a colony that used to reach pop 20 stalled
+  // at 18 while its granary was fuller. A plan is a stable, year-round
+  // doctrine; the WINTER is priced by `forecastLeanSeason`, which reads the
+  // season's own rate and tells the player before it arrives.
+  const rate = FOOD_SPOILAGE_RATE_PER_TICK;
+  const required = foodProductionForReserve(population, target, rate);
   // Search far enough to see the branch above the target (the nearest
   // achievable equilibrium may sit on either side of it).
   const maxFarms = Math.max(1, Math.ceil((required * 2 + center) / yieldPerFarm) + 2);
@@ -138,7 +148,7 @@ export function planFoodReserve(
 
   for (let farms = 0; farms <= maxFarms; farms++) {
     const production = center + farms * yieldPerFarm;
-    const equilibrium = foodEquilibriumStock(population, production);
+    const equilibrium = foodEquilibriumStock(population, production, rate);
     const candidate = { farms, production, equilibrium };
     // The colony must at least feed itself at equilibrium, otherwise the plan
     // simply starves (kept only as the last-resort fallback below).
@@ -207,7 +217,10 @@ export function forecastLeanSeason(state: GameState): LeanSeasonOutlook {
     return { ticksAway, ticks: 0, shortfall: 0, stock: state.resources.food, covered: true };
   }
   const stock = state.resources.food;
-  const keep = Math.pow(1 - FOOD_SPOILAGE_RATE_PER_TICK, leanTicks);
+  // The season's OWN rate, tech included (Step153): the outlook must quote the
+  // winter rate while the colony is still in autumn. It used to quote the 3%
+  // base, so the one screen meant to warn about winter was the one lying.
+  const keep = Math.pow(1 - leanSeasonSpoilageRate(), leanTicks);
   // production = consumption for every tick of the season (the upper bound)
   const worstEnd = stock * keep - state.population * (1 - keep);
   return {
@@ -296,7 +309,9 @@ export function forecastFoodReserve(
   const capacity = foodCapacity(state);
   const target = population * ticks;
   const projection = projectFoodTick(state);
-  const steady = foodEquilibriumStock(population, projection.production);
+  // Coming tick's rate, the same basis as the projection (Step153).
+  const rate = foodSpoilageRate(state.tick + 1);
+  const steady = foodEquilibriumStock(population, projection.production, rate);
   // Past the cap the granary holds at most `capacity`, whatever the law says.
   const equilibrium = Math.max(0, Math.min(steady, capacity));
   const capacityShort = target > capacity - 1;
@@ -312,7 +327,7 @@ export function forecastFoodReserve(
     capacity,
     capacityShort,
     equilibrium,
-    productionForTarget: foodProductionForReserve(population, target),
+    productionForTarget: foodProductionForReserve(population, target, rate),
     autonomyTicks: foodTicksRemaining(state),
     status: foodReserveStatus({
       stock: state.resources.food,
@@ -335,13 +350,14 @@ export function foodSustainablePopulation(
   production: number,
   capacity: number,
   ticks: number = FOOD_RESERVE_TICKS,
+  rate: number = FOOD_SPOILAGE_RATE_PER_TICK,
 ): number {
   let population = 0;
   // Safety bound: a colony of 1000 is far past any shipped world, and the
   // loop stops at the first infeasible count anyway.
   while (population < 1000) {
     const next = population + 1;
-    const steady = foodEquilibriumStock(next, production);
+    const steady = foodEquilibriumStock(next, production, rate);
     if (Math.min(steady, capacity) < next * ticks) break;
     population = next;
   }

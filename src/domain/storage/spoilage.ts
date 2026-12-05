@@ -24,14 +24,30 @@ import { foodCapacity } from "@/domain/storage/storage.js";
  * Returns whole units only, never more than the stock itself.
  */
 /**
+ * The lean-season rate (Step152, made truthful in Step153). Kept as its own
+ * function because the season forecast must quote the winter rate while the
+ * colony is still in autumn — `foodSpoilageRate(tick)` would answer with the
+ * current season.
+ */
+export function leanSeasonSpoilageRate(): number {
+  return FOOD_SPOILAGE_RATE_PER_TICK + LEAN_SEASON_SPOILAGE_SURCHARGE;
+}
+
+/**
  * The rate the tick really applies (Step152): the base rate, plus the lean
  * season's surcharge — the weather takes its share of the harvest, which is
  * what the owner asked for in winter (« les fruits se détériorent plus vite à
  * cause du temps »). A surcharge on the ONE conservation law, never a second
  * per-source rate: the granary is one stock.
+ *
+ * Step153: single source for the TICK and for every FORECAST. The audit found
+ * the tick charging 5% while the reserve doctrine, the lean-season outlook
+ * and the cockpit alert all quoted 3% — the player was told a granary was
+ * funded while winter was eating it. Anything that quotes a rate now calls
+ * this function (or `leanSeasonSpoilageRate` for the season ahead).
  */
 export function foodSpoilageRate(tick: number): number {
-  return FOOD_SPOILAGE_RATE_PER_TICK + (isLeanSeason(tick) ? LEAN_SEASON_SPOILAGE_SURCHARGE : 0);
+  return isLeanSeason(tick) ? leanSeasonSpoilageRate() : FOOD_SPOILAGE_RATE_PER_TICK;
 }
 
 export function spoilFood(

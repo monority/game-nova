@@ -7,9 +7,10 @@ import { WOOD_REGROWTH_PER_PARK_PER_TICK } from "@/domain/resource/forest.js";
 
 /**
  * Environment system (MVP Phase 7, minimal coherent form):
- * global pollution stock 0–100; active and STAFFED workshops and quarries
- * emit (Step064: an idling workshop produces nothing, so it pollutes
- * nothing); active parks absorb regardless of staffing (they have no job
+ * global pollution stock 0–100; active workshops and quarries emit, and
+ * emission is NOT gated on staffing (Step083, superseding Step064: an idle
+ * connected workshop still earns its 2/tick floor, so what trades costs the
+ * air); active parks absorb regardless of staffing (they have no job
  * capacity); environmental quality = 100 − pollution.
  * Quality gates *further* admission (bootstrap-exempt like water):
  * existing population is never harmed by pollution in the MVP.

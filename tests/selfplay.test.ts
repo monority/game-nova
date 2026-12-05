@@ -159,7 +159,14 @@ describe("self-play verifier", () => {
     // first, a workshop only opens when there are workers to spare.
     expect(age3.length).toBe(4);
     expect(age3.every((m) => m.done), "age-3 incomplete: " + JSON.stringify(age3)).toBe(true);
-    expect(canAdvanceAge(state)).toBe(true);
+    // Step153: Age 3 is the last age with content. Completing its milestones
+    // no longer unlocks an Age 4 with nothing in it; the command refuses with
+    // its own reason.
+    expect(canAdvanceAge(state)).toBe(false);
+    expect(applyCommand(state, { kind: "advanceAge" })).toEqual({
+      ok: false,
+      reason: "maxAgeReached",
+    });
     const restored = parseSave(serialize(state));
     expect(restored).toEqual(state);
     console.log("age3 phases: " + phases.join(", "));

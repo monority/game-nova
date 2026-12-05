@@ -80,9 +80,8 @@ export function emptyTickFlows(): TickFlows {
  *   2. produceFood (farms + hearth) / produceGatheredFood (Step152: the huts
  *      drain their ground) / produceWater (previous tick's staffing)
  *   3. produceWood / produceStone (extraction from finite deposits), then
- *      regrowFoodGrounds (the land creeps back outside the lean season, and
- *      rots in it)
- *   4. producePlanks (Workshop transformation, 2 wood → 1 plank)
+ *      regrowFoodGrounds (the land regrows, at half speed in the lean season)
+ *   4. producePlanks (Workshop transformation, 2 wood → 2 planks)
  *   5a. applyFoodSpoilage (Step067: proportional conservation loss, runs
  *       AFTER production and BEFORE consumption so colonists eat what
  *       survived the granary instead of what was just harvested)

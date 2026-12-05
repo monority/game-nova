@@ -20,6 +20,7 @@ import {
   type BuildingType,
 } from "@/content/buildings.js";
 import { TECH_DEFINITIONS } from "@/content/techs.js";
+import { maxAge } from "@/content/progression.js";
 import { cellKey, parseCellKey } from "@/domain/shared/cells.js";
 import type { Building, BuildingStatus } from "@/domain/building/building.js";
 import type { Road } from "@/domain/road/road.js";
@@ -350,7 +351,11 @@ export function readEnvironment(doc: Record<string, unknown>): {
   if (pollution > POLLUTION_MAX) {
     throw new SaveValidationError(`pollution must be <= ${POLLUTION_MAX}`);
   }
-  const age = expectPositiveInt(doc.age, "age");
+  // Step153: an age past the last one with content is repaired, not rejected.
+  // A build shipped with the "Advance to Age 4" button could legitimately
+  // save at Age 4, and there is nothing in that age to lose — clamping keeps
+  // the colony, refusing would destroy the save over a UI bug.
+  const age = Math.min(expectPositiveInt(doc.age, "age"), maxAge());
   return { pollution, waterPressure, waterCrisisTicks, waterReserveLatched, age };
 }
 
@@ -419,10 +424,11 @@ export function readEvents(doc: Record<string, unknown>): {
 }
 
 /**
- * L'usure des outils. v23 (D7, 2026-11-21): wear ships ON (from Age 2), so a
+ * L'usure des outils. v23 (D7, 2026-11-21): wear ships ON (from Age 3 —
+ * `WEAR_START_AGE`; this comment used to say Age 2), so a
  * save written before the flag existed adopts the shipped law instead of
- * freezing a law the game no longer plays. Age 1 is unaffected either way — the
- * bill starts at 2.
+ * freezing a law the game no longer plays. Ages 1 and 2 are unaffected either
+ * way — the bill starts at 3.
  */
 export function readWear(doc: Record<string, unknown>): boolean {
   return doc.wearEnabled === undefined ? true : expectBoolean(doc.wearEnabled, "save.wearEnabled");

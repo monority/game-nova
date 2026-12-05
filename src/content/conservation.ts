@@ -25,5 +25,15 @@ export const FOOD_SPOILAGE_RATE_PER_TICK = 0.03;
  * per-source rate: the granary holds one stock (`state.resources.food`), and a
  * second rate for "gathered" food would need cohorts the model does not have
  * (docs/roadmap/Step056-food-preservation-design.md §8).
+ *
+ * Kept at 2 points after measuring 1 (2026-12-05). The owner's constraint was
+ * that winter must not be too punitive, so the surcharge was tried at 1 — and
+ * the self-play line stalled at pop 18 instead of 20: a milder winter let the
+ * colony grow past its wells, and the water crisis cost it the same two people
+ * the granary had spared. The season's cost is also not the reason it felt
+ * punitive: the tick always charged these 2 points, while every forecast quoted
+ * the 3% base. Step153 fixes the QUOTE (one law, read by the tick, the reserve
+ * doctrine, the season outlook and the alert) rather than adding or removing
+ * the cost — winter is not harder than before, it is only no longer hidden.
  */
 export const LEAN_SEASON_SPOILAGE_SURCHARGE = 0.02;

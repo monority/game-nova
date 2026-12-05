@@ -28,6 +28,18 @@ export interface MilestoneDefinition {
 
 export const STARTING_AGE = 1;
 
+/**
+ * The last age with content (Step153). Derived from the milestone table, never
+ * written twice: an age exists when it has a milestone set, so adding Age 4
+ * later is one entry here, not a second constant to keep in sync. The
+ * `advanceAge` command and the panel both read it, so the player can no longer
+ * walk into an age the game has nothing to say about (the audit's "Advance to
+ * Age 4" button).
+ */
+export function maxAge(): number {
+  return Math.max(...Object.keys(AGE_MILESTONES).map(Number));
+}
+
 export const AGE_NAMES: Record<number, string> = {
   1: "Age of Founding",
   2: "Age of Expansion",

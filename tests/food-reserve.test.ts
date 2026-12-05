@@ -3,8 +3,13 @@ import { type GameState } from "@/domain/simulation/state.js";
 import { applyCommand } from "@/domain/simulation/commands.js";
 import { stepTicks } from "@/domain/simulation/tick.js";
 import { FOOD_PER_COLONY_CENTER_PER_TICK, foodPerFarm } from "@/domain/production/production.js";
-import { planFoodReserve, forecastFoodReserve, FOOD_RESERVE_TICKS } from "@/domain/storage/reserve.js";
-import { foodEquilibriumStock } from "@/domain/storage/spoilage.js";
+import {
+  planFoodReserve,
+  forecastFoodReserve,
+  forecastLeanSeason,
+  FOOD_RESERVE_TICKS,
+} from "@/domain/storage/reserve.js";
+import { foodEquilibriumStock, foodSpoilageRate } from "@/domain/storage/spoilage.js";
 import { foodCapacity } from "@/domain/storage/storage.js";
 import { stockedState, mustOk, stripToAnchor, freeCell, adjacentFree } from "./helpers.js";
 import type { WorldConfig } from "@/domain/world/world.js";
@@ -77,7 +82,13 @@ function smallestAtOrAbove(
   const ceiling = foodCapacity(state) - 1; // one unit of headroom, as the plan
   for (let farms = 0; farms <= plan.farms + 8; farms++) {
     const production = FOOD_PER_COLONY_CENTER_PER_TICK + farms * yieldPerFarm;
-    const equilibrium = foodEquilibriumStock(state.population, production);
+    // Same rate the plan reads (Step153): the test's own arithmetic must not
+    // stay on the 3% base while the plan quotes the season.
+    const equilibrium = foodEquilibriumStock(
+      state.population,
+      production,
+      foodSpoilageRate(state.tick),
+    );
     if (equilibrium > ceiling) break; // monotone: nothing higher fits either
     if (equilibrium >= plan.target) return farms;
   }
@@ -97,6 +108,42 @@ function minFood(
   }
   return { min, max, final: state.resources.food };
 }
+
+describe("lean-season truth (Step153)", () => {
+  it("keeps the annual plan stable while the winter cost is quoted honestly", () => {
+    const winter = stockedState(CONFIG);
+    winter.population = 10;
+    winter.resources.food = 50;
+    winter.tick = 45; // winter: 3% + 2%
+    expect(foodSpoilageRate(winter.tick)).toBeCloseTo(0.05, 10);
+
+    // The DOCTRINE does not chase the season (Step153): a farm target that
+    // moves every fifteen ticks made the governor pull workers off the wells
+    // and stalled a pop-20 line at 18. Same plan in winter and in spring.
+    const winterPlan = planFoodReserve(winter);
+    winter.tick = 0;
+    const springPlan = planFoodReserve(winter);
+    expect(winterPlan.farms).toBe(springPlan.farms);
+    expect(winterPlan.equilibrium).toBeCloseTo(springPlan.equilibrium, 6);
+
+    // The LAW still knows the difference: four farms (13/tick) settle at
+    // (13·0.95 − 10)/0.05 = 47 in winter against 87 at the 3% base.
+    expect(foodEquilibriumStock(10, 13, 0.05)).toBeCloseTo(47, 6);
+    expect(foodEquilibriumStock(10, 13, 0.03)).toBeCloseTo(87, 6);
+  });
+
+  it("quotes the season's real cost, tech included", () => {
+    const winter = stockedState(CONFIG);
+    winter.population = 10;
+    winter.resources.food = 50;
+    winter.tick = 45;
+    // 50 → 50·0.95¹⁵ − 10·(1 − 0.95¹⁵) ≈ 17.8: the season costs 33, not 23.
+    // The old outlook quoted the 3% base and promised 23 — it was the one
+    // screen meant to warn about winter that lied about it.
+    expect(forecastLeanSeason(winter).shortfall).toBe(33);
+    expect(forecastLeanSeason(winter).covered).toBe(true);
+  });
+});
 
 describe("food reserve doctrine", () => {
   it("never plans production equal to consumption", () => {
@@ -134,9 +181,12 @@ describe("food reserve doctrine", () => {
     // is what the spoilage denominator buys (P(R) = (pop + r·R) / (1 − r)).
     // Dropping it — a 3 % error, easy to miss — lands the steady stock at 62
     // where the doctrine promised 80, so the check is on the law, not on P.
-    const forecast = forecastFoodReserve(colony(16, 0));
+    const spring = colony(16, 0);
+    const forecast = forecastFoodReserve(spring);
     expect(forecast.target).toBe(80);
-    expect(foodEquilibriumStock(16, forecast.productionForTarget)).toBeCloseTo(80, 6);
+    expect(
+      foodEquilibriumStock(16, forecast.productionForTarget, foodSpoilageRate(spring.tick + 1)),
+    ).toBeCloseTo(80, 6);
   });
 
   it("holds the target reserve in the real tick (pop 16, cropRotation)", () => {

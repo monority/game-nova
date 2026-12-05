@@ -223,7 +223,7 @@ export function getAlerts(
     waterServedAlert(state),
     waterPressureAlert(state),
     foodStorageAlert(state, summaries),
-    foodSpoilageAlert(summaries),
+    foodSpoilageAlert(state, summaries),
     foodReserveAlert(summaries),
     ...woodAlerts(state),
     toolBillAlert(state),

@@ -309,13 +309,14 @@ export const RESIDENCE_LEVELS: readonly ResidenceLevelDefinition[] = [
   { level: 1, housing: 1, requiredAge: 1, plankCost: 0, stoneCost: 0, toolCost: 0 },
   // Both rungs are paid in the material of their tier, never in planks.
   //
-  // That is a coherence rule, not a taste: a new house costs 1 plank for one
-  // slot, so an upgrade priced in planks would be strictly worse than simply
-  // sprawling — more expensive for the same bed. The ladder would then be a
-  // trap dressed as progress. Stone and tools are made by buildings the planks
-  // already bought (the quarry costs 4 planks, the workshop 2), so the chain
-  // still starts at wood and planks: what changes is that a slot is bought
-  // with labour and masonry instead of another plot of land.
+  // That is a coherence rule, not a taste: a new house costs 3 wood in Age 1
+  // (3 planks from Age 2) for one slot, so an upgrade priced in planks would
+  // be strictly worse than simply sprawling — more expensive for the same
+  // bed. The ladder would then be a trap dressed as progress. Stone and tools
+  // are made by buildings the light prices already bought (the quarry costs 8
+  // wood, the workshop 6 wood + 2 stone), so the chain still starts at wood:
+  // what changes is that a slot is bought with labour and masonry instead of
+  // another plot of land.
   // The stone step is open from Age 1 (the owner's rule: stone is a
   // construction material, it cannot wait for an age).
   { level: 2, housing: 2, requiredAge: 1, plankCost: 0, stoneCost: 4, toolCost: 0 },

@@ -45,7 +45,7 @@ export const WATER_PER_SERVED_COLONIST_PER_TICK = 1;
  * Primitive food trickle of the always-active Colony Center (Step015,
  * audit D4 completion): re-seeds admission after total starvation so the
  * documented terminal state (pop 0 + food 0) becomes recoverable.
- * Deliberately low-rate: a staffed farm (2/tick) always out-produces it,
+ * Deliberately low-rate: a staffed farm (3/tick) always out-produces it,
  * and the trickle alone can never sustain growth (housing + farms are
  * still required).
  */
@@ -133,7 +133,7 @@ export function produceFood(state: GameState): void {
 }
 
 /**
- * What one well serves when nothing is going wrong: the base two plus the
+ * What one well serves when nothing is going wrong: the base three plus the
  * technology lever (+1 per `wellWater` tech). This is the number a BUILD PLAN
  * must size on — capacity is nominal, and a drought is an event the water
  * stock absorbs, not a reason to build twice the wells (D2, measured

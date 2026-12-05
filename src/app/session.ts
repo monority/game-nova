@@ -7,6 +7,7 @@ import { getColonyStats } from "@/application/queries/stats.js";
 import { getStaffingOverview } from "@/application/queries/staffing.js";
 import { getResourceSummaries, getAlerts } from "@/application/queries/analysis.js";
 import { evaluateMilestones, canAdvanceAge, hasTech } from "@/domain/progression/progression.js";
+import { maxAge } from "@/content/progression.js";
 import { TECH_DEFINITIONS } from "@/content/techs.js";
 import { BUILDING_DEFINITIONS } from "@/content/buildings.js";
 import { AGE_NAMES } from "@/content/progression.js";
@@ -120,6 +121,7 @@ export function refreshStats(session: GameSession): void {
     ageName: AGE_NAMES[state.age] ?? `Age ${state.age}`,
     milestones,
     canAdvance: canAdvanceAge(state),
+    finalAge: state.age >= maxAge(),
     availableTechs: Object.values(TECH_DEFINITIONS)
       // D1: a prototype outside the shipped catalogue is never offered.
       .filter((t) => t.shipped !== false && t.age <= state.age && !hasTech(state, t.id))

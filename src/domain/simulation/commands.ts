@@ -19,6 +19,7 @@ import {
 import { validateResidenceUpgrade } from "@/domain/building/residence.js";
 import { canAdvanceAge, hasTech } from "@/domain/progression/progression.js";
 import { TECH_DEFINITIONS } from "@/content/techs.js";
+import { maxAge } from "@/content/progression.js";
 import type { EventFrequency } from "@/domain/events/events.js";
 import type { GameState } from "./state.js";
 
@@ -201,6 +202,9 @@ function applyResearchTech(state: GameState, techId: string): CommandResult {
 
 /** Advance to the next age: requires the full milestone set of the current age. */
 function applyAdvanceAge(state: GameState): CommandResult {
+  // Refused before the milestone check, so the last age reports its real
+  // reason instead of pretending a set is incomplete (Step153).
+  if (state.age >= maxAge()) return { ok: false, reason: "maxAgeReached" };
   if (!canAdvanceAge(state)) return { ok: false, reason: "milestonesIncomplete" };
   state.age += 1;
   return { ok: true };

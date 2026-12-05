@@ -3,6 +3,7 @@ import { isActive } from "@/domain/building/building.js";
 import { TECH_DEFINITIONS, type TechEffect } from "@/content/techs.js";
 import {
   AGE_MILESTONES,
+  maxAge,
   type MilestoneDefinition,
   type MilestoneDimension,
 } from "@/content/progression.js";
@@ -81,6 +82,10 @@ export function evaluateMilestones(state: GameState, age: number): MilestoneStat
 }
 
 export function canAdvanceAge(state: GameState): boolean {
+  // A last age is a last age (Step153): no set to complete is not a set
+  // completed. Without this, the button appeared at Age 3 and Age 4 existed
+  // with no milestones, no content and no way back.
+  if (state.age >= maxAge()) return false;
   const milestones = evaluateMilestones(state, state.age);
   return (
     milestones.length > 0 && milestones.every((m) => m.done)

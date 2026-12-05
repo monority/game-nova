@@ -1,5 +1,9 @@
 import type { BuildingType } from "@/content/buildings.js";
-import { BUILDING_DEFINITIONS, buildingMaterialCost } from "@/content/buildings.js";
+import {
+  BUILDING_DEFINITIONS,
+  buildingMaterialCost,
+  roadMoneyCostPerCell,
+} from "@/content/buildings.js";
 import { PALETTE_TYPES, row } from "../kit.js";
 import { BUILDING_DETAIL } from "../../details.js";
 
@@ -94,6 +98,12 @@ export function createPalette(callbacks: {
    * plus data-locked; CSS paints the three states.
    */
   function applyVisibility(): void {
+    // The road price follows the age like every other label (Step153): Age 1
+    // and Age 2 pave for nothing, Age 3 charges per cell. The hard-coded
+    // "5$/cell" told a stone-age player the road cost money it cannot have.
+    const roadCost = roadMoneyCostPerCell({ age: currentAge });
+    const roadLabel = roadCost > 0 ? `Road (${roadCost}$/cell)` : "Road (free)";
+    if (roadButton.textContent !== roadLabel) roadButton.textContent = roadLabel;
     for (const child of element.children) {
       const button = child as HTMLButtonElement;
       const type = button.dataset.buildType as BuildingType;

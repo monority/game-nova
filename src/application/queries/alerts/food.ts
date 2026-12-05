@@ -1,6 +1,6 @@
 import type { GameState } from "@/domain/simulation/state.js";
-import { FOOD_SPOILAGE_RATE_PER_TICK } from "@/content/conservation.js";
 import { foodCapacity } from "@/domain/storage/storage.js";
+import { foodSpoilageRate } from "@/domain/storage/spoilage.js";
 import type { ResourceForecast, SurvivalResource } from "../analysis.js";
 import type { Alert } from "./types.js";
 
@@ -74,10 +74,12 @@ export function foodStorageAlert(state: GameState, summaries: Summaries): Alert 
  * storage line below). Silent while the law is not running — an empty colony
  * (Step101) or a stock too small to spoil a whole unit this tick.
  */
-export function foodSpoilageAlert(summaries: Summaries): Alert | null {
+export function foodSpoilageAlert(state: GameState, summaries: Summaries): Alert | null {
   const spoiled = summaries.food.spoilagePerTick;
   if (spoiled <= 0) return null;
-  const rate = Math.round(FOOD_SPOILAGE_RATE_PER_TICK * 100);
+  // The rate of the tick that is actually spoiling (Step153): quoting the 3%
+  // base in winter was the alert telling the player the opposite of the law.
+  const rate = Math.round(foodSpoilageRate(state.tick + 1) * 100);
   return {
     severity: "info",
     message: `Granary: ${spoiled}/tick spoils in storage (damp and rodents · ${rate}% of stock)`,

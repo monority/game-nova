@@ -48,6 +48,7 @@ const REFUSAL_LINES: Record<string, string> = {
   techRequiresLaterAge: "that technology needs a later age",
   alreadyResearched: "already researched",
   milestonesIncomplete: "this age's milestones are not complete yet",
+  maxAgeReached: "this is the last age of the game",
 };
 
 /** True when the code has player-facing wording (used by the coverage test). */

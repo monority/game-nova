@@ -13,6 +13,8 @@ export interface ProgressionInfo {
   ageName: string;
   milestones: MilestoneStatus[];
   canAdvance: boolean;
+  /** This is the last age with content: no advance action exists (Step153). */
+  finalAge: boolean;
   availableTechs: Array<{ id: string; displayName: string; cost: number; woodCost: number }>;
   researchedTechs: string[];
 }
@@ -72,12 +74,17 @@ export function createProgressionPanel(callbacks: {
       element.appendChild(button);
     }
 
-    if (info.canAdvance) {
+    if (info.canAdvance && !info.finalAge) {
       const advance = textButton(`Advance to Age ${info.age + 1}`, "advance-age", () => {
         callbacks.onAdvanceAge();
       });
       advance.classList.add("nova-btn--accent");
       element.appendChild(advance);
+    } else if (info.finalAge) {
+      const last = document.createElement("div");
+      last.className = "nova-sub";
+      last.textContent = "Final age";
+      element.appendChild(last);
     }
   }
 
@@ -89,6 +96,7 @@ export function createProgressionPanel(callbacks: {
       milestoneIds: info.milestones.map((m) => m.id),
       techIds: info.availableTechs.map((t) => t.id),
       canAdvance: info.canAdvance,
+      finalAge: info.finalAge,
     });
     if (structure !== lastStructure) {
       lastStructure = structure;

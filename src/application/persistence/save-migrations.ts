@@ -15,7 +15,7 @@ import { SaveValidationError } from "./save-format.js";
  * one function, instead of an edit inside a 689-line file. No rule changed.
  */
 
-/** Applies the steps in order: v13 → … → v22, i.e. the current version. */
+/** Applies the steps in order: v13 → … → v25, i.e. the current version. */
 export function migrateToCurrent(document: Record<string, unknown>): Record<string, unknown> {
   let doc = document;
   if (Number(doc.formatVersion) === 13) doc = migrateV13ToV14(doc);

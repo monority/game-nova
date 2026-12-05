@@ -14,7 +14,7 @@ export const BUILDING_DETAIL: Record<BuildingType, string> = {
   // once the ground is empty.
   gatheringHut: "2 food/tick from a ground",
   farm: "+3 food/tick when staffed (tech adds more) · never runs out",
-  well: "+2 water/tick when staffed",
+  well: "+3 water/tick when staffed",
   workshop: "+2 commerce/tick when connected (works without workers) · +2/tick while producing planks · 2 Wood → 2 Planks · emits 1 pollution/tick",
   lumberCamp: "+2 Wood/tick from adjacent deposits (staffed)",
   quarry: "+2 Stone/tick from adjacent deposits (staffed; tech adds more) · emits pollution",
