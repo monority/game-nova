@@ -17,7 +17,7 @@ import type { GameState } from "@/domain/simulation/state.js";
  */
 
 /** The level after the current one, or undefined at the top of the ladder. */
-export function nextResidenceLevel(level: number): ResidenceLevelDefinition | undefined {
+function nextResidenceLevel(level: number): ResidenceLevelDefinition | undefined {
   if (level >= maxResidenceLevel()) return undefined;
   return residenceLevelDefinition(level + 1);
 }
@@ -32,7 +32,7 @@ export function housingOf(building: Building): number {
   return residenceLevelDefinition(building.level)?.housing ?? catalogCapacity;
 }
 
-export type ResidenceUpgradeValidation =
+type ResidenceUpgradeValidation =
   | { ok: true; next: ResidenceLevelDefinition }
   | {
       ok: false;

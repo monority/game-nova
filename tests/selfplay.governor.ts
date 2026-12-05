@@ -1,11 +1,16 @@
 import { expect } from "vitest";
-import { cellKey } from "@/domain/shared/cells.js";
+import { cellKey, orthogonalNeighbors } from "@/domain/shared/cells.js";
 import { createInitialState, type GameState } from "@/domain/simulation/state.js";
 import { applyCommand } from "@/domain/simulation/commands.js";
 import { stepTicks, type TickFlows } from "@/domain/simulation/tick.js";
 import type { IndustryAllocationPolicy } from "@/domain/jobs/jobs.js";
 import { allRoadCells } from "@/domain/road/road.js";
-import { BUILDING_DEFINITIONS, type BuildingType } from "@/content/buildings.js";
+import {
+  BUILDING_DEFINITIONS,
+  buildingMaterialCost,
+  roadMoneyCostPerCell,
+  type BuildingType,
+} from "@/content/buildings.js";
 import {
   FOOD_PER_COLONIST_PER_TICK,
   foodProductionPerTick,
@@ -13,10 +18,16 @@ import {
 } from "@/domain/production/production.js";
 import { TECH_DEFINITIONS } from "@/content/techs.js";
 import { canAdvanceAge } from "@/domain/progression/progression.js";
+import { moneyExists } from "@/domain/economy/economy.js";
 import { foodCapacity, waterCapacity } from "@/domain/storage/storage.js";
 import { housingCapacity } from "@/domain/population/population.js";
 import { validateResidenceUpgrade } from "@/domain/building/residence.js";
 import { isActive } from "@/domain/building/building.js";
+import { canPay, retireDeadHuts } from "./selfplay.stoneage.js";
+import { applyMothballBands, type MothballReport } from "./selfplay.mothballs.js";
+import { growthGroups, groupOf, planOrder, type GrowthDeps } from "./selfplay.growth.js";
+
+export type { MothballReport };
 import { FOOD_TRIAGE_TICKS, planFoodReserve } from "@/domain/storage/reserve.js";
 import {
   TOOLS_PER_WORKSHOP_BATCH,
@@ -24,16 +35,8 @@ import {
   ticksUntilToolBill,
   toolReserveTarget,
 } from "@/domain/building/tools.js";
-import {
-  WOOD_PER_PLANK_BATCH,
-  transformingWorkshops,
-} from "@/domain/production/transformation.js";
+import { transformingWorkshops } from "@/domain/production/transformation.js";
 import { parseSave, serialize } from "@/application/persistence/save.js";
-import { buildLogisticsMap } from "@/domain/logistics/logistics.js";
-import {
-  projectedExtraction,
-  WOOD_PER_LUMBER_CAMP_PER_TICK,
-} from "@/domain/production/extraction.js";
 import { freeCell, mustOk } from "./helpers.js";
 import type { WorldConfig } from "@/domain/world/world.js";
 import type { EventFrequency } from "@/domain/events/events.js";
@@ -88,11 +91,27 @@ import type { EventFrequency } from "@/domain/events/events.js";
  * the player above.
  */
 
+/**
+ * Le plateau du banc — le MÊME que celui du jeu depuis Step153 (P3).
+ *
+ * Il portait 60 bois et 60 pierre, valeur gardée "pour que les pins des Steps
+ * 032–151 restent reproductibles". Ce raisonnement suppose que le bois est un
+ * détail : dans une économie où la progression se paie en bois, ce plateau ne
+ * nourrit plus rien. Mesuré (2026-12-04) : la forêt est rasée avant le tick 100
+ * (`woodLeft = 0`), la colonie se fige à pop 13 avec 6 technologies, la carrière
+ * pleine de pierre (60) et 2 bûches en caisse — aucune maison, aucune ferme,
+ * plus rien à construire, et 795 $ qui ne servent à rien.
+ *
+ * Step151 avait déjà mesuré la même chose sur le plateau livré et l'avait porté
+ * à 120 + 120 ("100 = no gate in 600 ticks"). Le banc joue donc le plateau du
+ * jeu : un banc qui mesure un plateau que le jeu ne distribue pas mesure un
+ * autre jeu.
+ */
 export const SELFPLAY_CONFIG = {
   seed: "selfplay",
   width: 16,
   height: 16,
-  woodDeposits: [{ x: 5, y: 5, amount: 60 }],
+  woodDeposits: [{ x: 5, y: 5, amount: 120 }, { x: 11, y: 4, amount: 120 }],
   stoneDeposits: [{ x: 10, y: 10, amount: 60 }],
 };
 
@@ -353,7 +372,7 @@ function ratio(value: number, need: number): number {
 }
 
 /** The order this tick: the two computed orders are the only ones that read the state. */
-export function buildOrderFor(state: GameState, order: BuildOrder): BuildGroup[] {
+function buildOrderFor(state: GameState, order: BuildOrder): BuildGroup[] {
   if (order === "urgency") return urgencyOrder(state);
   if (order === "layered") return layeredOrder(state);
   return BUILD_ORDERS[order];
@@ -468,7 +487,25 @@ export function readToolReserve(
 /** The shipped player, to the letter: every guard keeps its baseline. */
 export const SHIPPED_TUNING: GovernorTuning = {
   workshops: "shipped",
-  getters: "shipped",
+  // 2026-12-04 (Step153, P3) : `getters` passe de `shipped` à `managed`.
+  //
+  // Ce n'est pas un pin déplacé, c'est la règle du joueur de pierre. Le
+  // `shipped` historique reposait la chaîne bois sous le plancher de triage et
+  // ne la réveillait JAMAIS : c'était supportable tant que la progression se
+  // payait en argent (les impôts rentraient tout seuls), et c'est fatal
+  // maintenant qu'elle se paie en bois — la technologie coûte 10/10/12 bois.
+  //
+  // Mesuré sur le banc (2026-12-04, `playGame`, 600 ticks, arrêt anticipé
+  // désactivé) :
+  //   - `getters: "shipped"` → pop 12 figée, age 1, 1 techno, 2 bois, eau 0,
+  //     le camp et quatre huttes en veille jusqu'au tick 600 ;
+  //   - `getters: "managed"` → age 2 au tick 131, pop 14, 3 technos, 68 food,
+  //     50 eau, 153 bois. Le reste de la posture ne bouge pas.
+  //
+  // La règle `managed` est celle que Step107 a déjà mesurée : reposer la chaîne
+  // seulement sur un manque STRUCTUREL (production < consommation) et la
+  // réveiller ensuite, au lieu de la laisser dormir pour toujours.
+  getters: "managed",
   advance: "shipped",
   ordering: "shipped",
 };
@@ -678,6 +715,19 @@ function buildable(state: GameState, x: number, y: number, roads: Set<string>): 
 
 function countType(state: GameState, type: BuildingType): number {
   return Object.values(state.buildings).filter((b) => b.type === type).length;
+}
+
+/**
+ * Step152 — food still lying on the foraging grounds. The bench needs it for one
+ * decision: gathering feeds a band for a while and then stops, so a competent
+ * Stone Age player replaces huts with farms BEFORE the larder is empty. Without
+ * this reading the governor is perfectly happy at 11/tick until the grounds run
+ * out and the colony dies — measured on the shipped opening (pop 1 at tick 600).
+ */
+function foodGround(state: GameState): number {
+  let total = 0;
+  for (const deposit of Object.values(state.foodDeposits)) total += deposit.remaining;
+  return total;
 }
 
 /**
@@ -937,6 +987,52 @@ export function depositRegrows(
  * rule can be pinned by unit tests. Step124 kept it a closure and could only
  * observe it through 183 played games.
  */
+/**
+ * Le geste de construction du banc : trouver une cellule libre, éventuellement
+ * poser la route qui la dessert, puis bâtir. Écrit ici comme fonction (et non
+ * plus comme fermeture de `playGame`) pour que les groupes de croissance
+ * puissent s'en servir sans recevoir la boucle entière.
+ *
+ * Step035: scan free cells in canonical order for the first with a buildable
+ * road neighbor. First-free-cell-only deadlocks permanently once that cell's
+ * neighbors fill — a real player simply picks another spot. Pairing rule:
+ * emergency farm builds stay capped (`farmHeadroom`) so working placement
+ * cannot spam farms on exact-balance pinning.
+ */
+export function tryBuild(
+  state: GameState,
+  type: BuildingType,
+  road: boolean,
+  reserve: number,
+): boolean {
+  if (!stockAllowsPlacement(state, type, road, reserve)) return false;
+  const roads = allRoadCells(state.roads);
+  const skip = new Set<string>();
+  for (;;) {
+    let spot: { x: number; y: number };
+    try {
+      spot = freeCell(state, skip);
+    } catch {
+      return false;
+    }
+    if (!road) {
+      return applyCommand(state, { kind: "placeBuilding", type, x: spot.x, y: spot.y }).ok;
+    }
+    const cell = [
+      { x: spot.x + 1, y: spot.y },
+      { x: spot.x - 1, y: spot.y },
+      { x: spot.x, y: spot.y + 1 },
+      { x: spot.x, y: spot.y - 1 },
+    ].find((c) => buildable(state, c.x, c.y, roads));
+    if (!cell) {
+      skip.add(cellKey(spot.x, spot.y));
+      continue;
+    }
+    if (!applyCommand(state, { kind: "placeRoads", cells: [cellKey(cell.x, cell.y)] }).ok) return false;
+    return applyCommand(state, { kind: "placeBuilding", type, x: spot.x, y: spot.y }).ok;
+  }
+}
+
 export function tryBuildNearDeposit(
   state: GameState,
   type: BuildingType,
@@ -944,14 +1040,34 @@ export function tryBuildNearDeposit(
   road: boolean,
   reserve: number,
   depositPolicy: DepositPolicy,
+  /** P0 (2026-12-04): a caller that already knows the order (relocation). */
+  order?: readonly string[],
 ): boolean {
   return placeNearDeposit(
     state,
     type,
-    depositBuildOrder(state, deposits, type, depositPolicy),
+    order ?? depositBuildOrder(state, deposits, type, depositPolicy),
     road,
     reserve,
   );
+}
+
+/**
+ * P0 (2026-12-04) — les piles qui ont encore du bois, la plus grosse d'abord.
+ *
+ * Aucune des politiques de gisement ne lit `remaining` : `first`, `spread` et
+ * `regrowth-aware` ne classent que la desserte, pas le contenu. Un joueur qui
+ * DÉMÉNAGE son camp doit poser à côté d'une pile vivante, et la plus grosse
+ * d'abord — c'est exactement ce que le banc mesurait faux (le camp restait sur
+ * la pile vidée, 120 bois intacts à deux cellules).
+ *
+ * Pur : ordre décroissant de `remaining`, clé canonique en cas d'égalité.
+ */
+function liveWoodDepositOrder(state: GameState): string[] {
+  const remaining = (key: string): number => state.woodDeposits[key]?.remaining ?? 0;
+  return Object.keys(state.woodDeposits)
+    .filter((key) => remaining(key) > 0)
+    .sort((a, b) => remaining(b) - remaining(a) || (a < b ? -1 : a > b ? 1 : 0));
 }
 
 /**
@@ -975,16 +1091,44 @@ export function tryBuildPark(
   );
 }
 
-function placeNearDeposit(
+/**
+ * Ce que le banc doit avoir en caisse pour poser `type`, route comprise.
+ *
+ * Une seule maison pour cette question. Elle était écrite deux fois, et les
+ * deux copies avaient divergé : celle-ci facturait encore une route à 5 $ à
+ * l'âge 2, en dur, alors que la loi (`roadMoneyCostPerCell`) la rend gratuite
+ * jusqu'à l'âge 3 — le banc se refusait des fermes qu'il pouvait payer.
+ */
+function stockAllowsPlacement(
   state: GameState,
   type: BuildingType,
-  order: string[],
   road: boolean,
   reserve: number,
 ): boolean {
   const def = BUILDING_DEFINITIONS[type];
-  if (state.resources.money < def.moneyCost + (road ? 5 : 0) + reserve) return false;
-  if (state.resources.planks < def.plankCost || state.resources.water < def.waterCost) return false;
+  // Le matériau de l'ÂGE courant (bois en âge de pierre, planches à partir de
+  // l'âge 2) : lire la colonne `woodCost` du catalogue facturerait un prix que
+  // la commande n'applique plus.
+  const material = buildingMaterialCost(type, state.age);
+  const roadMoney = road ? roadMoneyCostPerCell(state) : 0;
+  // La réserve est un budget en ARGENT : elle ne parle qu'aux prix payés en
+  // argent. Tous les prix de bâtiment sont en matériaux (le bois depuis 2026-12-04).
+  if (moneyExists(state) && (def.moneyCost > 0 || roadMoney > 0)) {
+    if (state.resources.money < def.moneyCost + roadMoney + reserve) return false;
+  }
+  if (state.resources.wood < material.wood) return false;
+  if (state.resources.planks < material.planks || state.resources.water < def.waterCost) return false;
+  return true;
+}
+
+function placeNearDeposit(
+  state: GameState,
+  type: BuildingType,
+  order: readonly string[],
+  road: boolean,
+  reserve: number,
+): boolean {
+  if (!stockAllowsPlacement(state, type, road, reserve)) return false;
   const roads = allRoadCells(state.roads);
   for (const key of order) {
     const parts = key.split(",").map(Number);
@@ -1009,6 +1153,55 @@ function placeNearDeposit(
       }
       if (applyCommand(state, { kind: "placeBuilding", type, x: c.x, y: c.y }).ok) return true;
     }
+  }
+  return false;
+}
+
+/**
+ * P0 (2026-12-04) — the stone-age gesture the bench was missing: **move the
+ * camp to the wood**.
+ *
+ * Measured reason: a camp drains only its four orthogonal neighbours
+ * (`extractAdjacent`), the shipped board carries two 120-timber piles, and the
+ * scripted player built exactly one camp and left it there — 1 500 ticks ended
+ * with the pile at (5,5) drained, 120 timber untouched beside it, 1 technology
+ * and Age 1 (`Step151` §9.1.5). A player who cannot move his camp is not a
+ * player measuring the stone age.
+ *
+ * The move uses the domain's own vocabulary: `removeBuilding` (no refund) then
+ * a placement next to the biggest LIVE pile (`liveWoodDepositOrder`), with a
+ * road cell, paid in timber. Returns whether a camp moved this tick. Off by
+ * default in `playGame`, so no existing pin moves until the line is re-measured.
+ */
+function relocateEmptyCamp(state: GameState, depositPolicy: DepositPolicy): boolean {
+  if (!canPay(state, "lumberCamp", { reserve: false })) return false;
+  const order = liveWoodDepositOrder(state);
+  if (order.length === 0) return false;
+  for (const b of Object.values(state.buildings)) {
+    if (b.type !== "lumberCamp") continue;
+    const servesWood = orthogonalNeighbors(b.x, b.y).some(
+      (c) => (state.woodDeposits[cellKey(c.x, c.y)]?.remaining ?? 0) > 0,
+    );
+    if (servesWood) continue;
+    // Le camp ne doit jamais disparaître : on essaie d'abord sur une COPIE, et
+    // on ne retire l'ancien que si le nouveau a trouvé sa cellule. Mesuré :
+    // sans ce garde-fou, la ligne « joueur compétent » finissait 3 000 ticks
+    // avec ZÉRO camp et les deux piles intactes (120 + 120) — la colonie vivait
+    // du seul ruissellement du centre, un artefact de banc, pas une mesure.
+    const probe = structuredClone(state);
+    if (!tryBuildNearDeposit(probe, "lumberCamp", probe.woodDeposits, true, 0, depositPolicy, order)) {
+      continue;
+    }
+    if (!applyCommand(state, { kind: "removeBuilding", id: b.id }).ok) continue;
+    return tryBuildNearDeposit(
+      state,
+      "lumberCamp",
+      state.woodDeposits,
+      true,
+      0,
+      depositPolicy,
+      order,
+    );
   }
   return false;
 }
@@ -1049,57 +1242,22 @@ function placeNearDeposit(
 export type WoodWakeCap = "stock" | "projected" | "gap";
 
 /**
- * Coupe que les camps STAFFÉS d'aujourd'hui apporteront au prochain tick — la
- * même lecture que le budget d'affectation, bornée par la logistique et le
- * gisement. Les deux camps d'un même gisement peuvent se surestimer : c'est une
- * borne haute assumée (voir `projectedExtraction`). Lecture pure.
+ * Quelles bandes de repos parlent, et dans quel ordre (Step065, Step068,
+ * Step084, Step120, Step152). Les cinq règles vivent dans
+ * `./selfplay.mothballs.js`, une par fonction ; ce qui reste ici est la seule
+ * chose que la découpe devait laisser en place — la composition, et la lecture
+ * de la facture d'outils que le gouverneur partage avec sa propre garde.
+ *
+ * `toolPolicy` : Step120, `shipped` est la bande d'eau, inchangée. `guard` (et
+ * ses deux variantes d'ablation) laisse la facture d'outils qui arrive passer
+ * devant la bande d'eau pour les ateliers, parce qu'ils sont la seule source
+ * d'outils et qu'une facture impayée repose les puits : Step118 a mesuré la
+ * boucle fermée (pas d'outils → facture impayée → puits au repos → eau < pop →
+ * ateliers endormis → pas d'outils) à `campCap = 2`.
  */
-function projectedCampCut(state: GameState): number {
-  const map = buildLogisticsMap(state);
-  let cut = 0;
-  for (const b of Object.values(state.buildings)) {
-    if (b.type !== "lumberCamp" || !isActive(b) || !b.staffed) continue;
-    cut += projectedExtraction(state, b, state.woodDeposits, WOOD_PER_LUMBER_CAMP_PER_TICK, map);
-  }
-  return cut;
-}
-
-export interface MothballReport {
-  guardUrgent: boolean;
-  guardWoken: number;
-  /**
-   * Step123 — la décision du plafond bois, telle qu'elle est prise, dans l'unité
-   * qui décide : des ateliers.
-   *
-   *  - `gapShops` : `min(ateliers, ceil(short / 4))` — ce que la garde
-   *    demanderait sans plafond ;
-   *  - `woodCapShops` : `floor(wood / 2)` — la borne lue sur le stock ;
-   *  - `needed` : le minimum des deux, donc ce que la garde réveille au plus ;
-   *  - `capBinding` : vrai quand le bois, et non le déficit, est la borne ;
-   *  - `prevented` : ateliers que le plafond interdit (`gapShops − needed`),
-   *    zéro quand il ne mord pas.
-   *
-   * Tous à zéro hors décision de la garde (`shipped`, `rungOnly`, ou loin de la
-   * facture) : ce sont des mesures de la décision, pas des propriétés du monde.
-   */
-  guardGapShops: number;
-  guardWoodCapShops: number;
-  guardNeeded: number;
-  guardCapBinding: boolean;
-  guardPrevented: number;
-  /** Step123 — quelle borne a été lue (`stock`/`projected`/`gap`). */
-  guardWoodWakeCap: WoodWakeCap;
-}
-
 export function manageMothballs(
   state: GameState,
   tuning: GovernorTuning = SHIPPED_TUNING,
-  // Step120: `shipped` is the band below, untouched. `guard` (— and its two
-  // ablation variants) lets the coming tool bill override the water band for the
-  // workshops, because they are the only source of tools and a bill that
-  // cannot be paid rests the wells: Step118 measured the closed loop (no
-  // tools → bill unpaid → wells rest → water < pop → workshops asleep → no
-  // tools) at `campCap = 2`.
   toolPolicy: ToolPolicy = "shipped",
   // Step122: the anticipation window, threaded to `readToolReserve` and to
   // nothing else. Default unchanged (3 ticks).
@@ -1108,44 +1266,6 @@ export function manageMothballs(
   // aucun appelant existant ne bouge.
   woodWakeCap: WoodWakeCap = "stock",
 ): MothballReport {
-  const pop = state.population;
-  // Water triage (Step065): with no market draining the granary, food sits
-  // high, so the food triage below never fires and the workforce ends up in
-  // workshops while the cistern empties. Rest industry first — it is the only
-  // workplace that earns without keeping anyone alive — then revive it once
-  // the cistern is comfortable again.
-  // Step085 (measured 2026-11-17): the band below cannot wake industry in the
-  // healthy regime, and the posture it leaves behind is DOMINATED. The growing
-  // line ends with all 4 workshops dormant from t≈400 with commerce 0, on
-  // +4/tick and pollution 37 — not because they are off the road (4/4 are
-  // adjacent to a road, 71 road cells) but because the cistern never holds
-  // `pop * 2` water once production equals consumption (86 for 86 mouths, the
-  // stock living at 0-1). Waking them at t=1500 costs no water (production
-  // stays 86, pressure 0, no well loses its worker: staffed 66 → 70) and pays
-  // +12/tick, but pollutes to 100 because the parks are asleep on their own
-  // band; waking both is stable at +9/tick with pollution 0 (57 → 1894 in 200
-  // ticks, planks 38 until the wood runs out). The other bands were swept and
-  // are dead but harmless (wells never rest, parks cannot wake while nothing
-  // emits, the food triage rest frees an already-idle worker at pop 86). Past
-  // t=1500 both postures are linear and unbounded (dormant +4.00/tick,
-  // industry+parks +9.02/tick to t=3500): the posture sets the slope of a
-  // stock nothing consumes, since growth is the only sink and this line caps
-  // it. Left
-  // unchanged on purpose:
-  // which posture the colony ends in is a design call, measured both ways in
-  // docs/STATE.md.
-  const reserve = planFoodReserve(state);
-  const workshops = Object.values(state.buildings)
-    .filter((b) => b.type === "workshop")
-    .sort((a, b) => a.y - b.y || a.x - b.x);
-  // Step107: the input shortage is what makes a dormant workshop the wrong
-  // answer — it is the only building that turns wood into planks and planks
-  // into tools, so a colony that rests it for lack of a comfortable cistern
-  // can never make the next rung's tools. The shipped band is untouched.
-  const shortsInputs =
-    state.resources.wood < pop * 2 ||
-    state.resources.planks < pop ||
-    state.resources.tools < pop;
   // Step120: the coming bill, and whether the workshops still have time to
   // matter for it. `readToolReserve` is inert below Age 3 and with the law off
   // (bill 0), so nothing above `WEAR_START_AGE` moves.
@@ -1153,145 +1273,12 @@ export function manageMothballs(
     toolPolicy === "shipped" ? null : readToolReserve(state, toolReserveLeadTicks);
   const guardWorkshops =
     bill?.urgent === true && (toolPolicy === "guard" || toolPolicy === "guardAndRung");
-  // Step121 : la preuve que la politique est exercée, pas seulement passée.
-  let guardWoken = 0;
-  // Step123 : la décision du plafond, mesurée là où elle est prise.
-  let guardGapShops = 0;
-  let guardWoodCapShops = 0;
-  let guardNeeded = 0;
-  let guardCapBinding = false;
-  let guardPrevented = 0;
-  if (state.resources.water < pop && !guardWorkshops) {
-    for (const b of workshops) {
-      if (b.active) applyCommand(state, { kind: "setBuildingActive", id: b.id, active: false });
-    }
-  } else if (guardWorkshops && bill) {
-    // The guard, and only the guard's own reason for waking a workshop: the
-    // reserve. It never rests anything (the water band may not touch the tool
-    // source this close to a bill) and it tops the awake set up to the batches
-    // the gap actually needs, in canonical order, never past the wood that can
-    // feed them — a workshop that cannot transform still owes its tool.
-    //
-    // Sound because the staffing order serves farms and wells BEFORE workshops
-    // (src/domain/jobs/jobs.ts, `staffPriority`): waking a workshop takes a free
-    // hand, never a well's.
-    // Step123 : les deux bornes sont gardées séparées. Le plafond bois n'est
-    // PAS la physique redite : `transformingWorkshops` lit le bois de la phase
-    // 4, alors que cette lecture-ci est prise avant le tick, donc avant la coupe
-    // du camp et avant l'affectation — mesurer l'écart est le but de l'étape.
-    const gapShops = Math.min(
-      workshops.length,
-      Math.ceil(bill.short / TOOLS_PER_WORKSHOP_BATCH),
-    );
-    const woodCapShops =
-      woodWakeCap === "gap"
-        ? gapShops
-        : woodWakeCap === "projected"
-          ? Math.floor((state.resources.wood + projectedCampCut(state)) / WOOD_PER_PLANK_BATCH)
-          : Math.floor(state.resources.wood / WOOD_PER_PLANK_BATCH);
-    const needed = Math.min(gapShops, woodCapShops);
-    guardGapShops = gapShops;
-    guardWoodCapShops = woodCapShops;
-    guardNeeded = needed;
-    guardCapBinding = woodCapShops < gapShops;
-    guardPrevented = gapShops - needed;
-    let awake = 0;
-    for (const b of workshops) if (b.active) awake += 1;
-    for (const b of workshops) {
-      if (awake >= needed) break;
-      if (b.active) continue;
-      if (applyCommand(state, { kind: "setBuildingActive", id: b.id, active: true }).ok) {
-        guardWoken += 1;
-      }
-      awake += 1;
-    }
-  } else if (state.resources.water > pop * 2 || (tuning.workshops === "managed" && shortsInputs)) {
-    for (const b of workshops) {
-      if (!b.active) applyCommand(state, { kind: "setBuildingActive", id: b.id, active: true });
-    }
-  }
-  // Reserve doctrine (Step068): the farm count is whatever holds the target
-  // reserve, so there is no separate "rest a farm when food is high" rule any
-  // more — at 3%/tick stock and production are coupled, and two thresholds
-  // fighting each other would toggle farms every tick.
-  const activeFarms = Object.values(state.buildings)
-    .filter((f) => f.type === "farm" && f.active)
-    .sort((a, b) => a.y - b.y || a.x - b.x);
-  if (activeFarms.length > reserve.farms) {
-    for (const f of activeFarms.slice(reserve.farms)) {
-      applyCommand(state, { kind: "setBuildingActive", id: f.id, active: false });
-    }
-  } else if (activeFarms.length < reserve.farms) {
-    const resting = Object.values(state.buildings)
-      .filter((f) => f.type === "farm" && !f.active)
-      .sort((a, b) => a.y - b.y || a.x - b.x);
-    for (const f of resting.slice(0, reserve.farms - activeFarms.length)) {
-      applyCommand(state, { kind: "setBuildingActive", id: f.id, active: true });
-    }
-  }
-  for (const b of Object.values(state.buildings)) {
-    // Food triage first: rest wood/stone getters so workers flow
-    // deterministically to farms next tick. Workshops keep earning and
-    // parks keep absorbing.
-    // The floor is ticks of consumption (Step068), not the old `pop + 4`
-    // offset, which meant a different autonomy at every population.
-    //
-    // WELLS ARE OUT (Step084, measured 2026-11-17). This rule was written when
-    // its own comment could say "water shortage pauses admission but never
-    // kills": because of that, it rested wells too, and the workforce went to
-    // the farms. Steps 078-082 changed the price of a dry cistern (pressure,
-    // crisis bills, departures), and the rule also disarmed Step081's reserve
-    // — an inactive well is not an eligible workplace, so the reserve has
-    // nothing to staff. Measured on the growing line (housing 240, growth 86):
-    // at t=1500 food 80 sat under a floor of pop 53 x 2 = 106, all 29 wells
-    // were rested, water production fell to 0, pressure reached 100 and 53
-    // colonists went unserved while the treasury was drained by the bill. A
-    // colony short of food still has to drink, so wells follow the water band
-    // below, which already rests them above `pop * 4 + 8`.
-    if (b.type === "lumberCamp" || b.type === "quarry") {
-      const thin = state.resources.food < reserve.triageFloor;
-      // Step107: "thin" is not the same as "starving". The shipped rule rests
-      // the getters whenever the granary is under two ticks of food and never
-      // wakes them, so a colony sitting at its (correct) reserve keeps the
-      // whole wood chain asleep forever. A managed player rests them only on a
-      // structural gap — the granary thin AND production under consumption —
-      // and puts them back to work once production carries the mouths.
-      const structuralGap = foodProductionPerTick(state) < state.population;
-      const rest = tuning.getters === "shipped" ? thin : thin && structuralGap;
-      if (rest) {
-        if (b.active) applyCommand(state, { kind: "setBuildingActive", id: b.id, active: false });
-        continue;
-      }
-      if (tuning.getters === "managed" && !b.active) {
-        applyCommand(state, { kind: "setBuildingActive", id: b.id, active: true });
-      }
-      continue;
-    }
-    if (b.type === "well") {
-      if (b.active && state.resources.water > pop * 4 + 8) {
-        applyCommand(state, { kind: "setBuildingActive", id: b.id, active: false });
-      } else if (!b.active && state.resources.water < pop * 2 + 3) {
-        applyCommand(state, { kind: "setBuildingActive", id: b.id, active: true });
-      }
-    }
-    if (b.type === "park") {
-      if (b.active && state.pollution < 40) {
-        applyCommand(state, { kind: "setBuildingActive", id: b.id, active: false });
-      } else if (!b.active && state.pollution > 60) {
-        applyCommand(state, { kind: "setBuildingActive", id: b.id, active: true });
-      }
-    }
-  }
-  return {
-    guardUrgent: guardWorkshops,
-    guardWoken,
-    guardGapShops,
-    guardWoodCapShops,
-    guardNeeded,
-    guardCapBinding,
-    guardPrevented,
-    guardWoodWakeCap: woodWakeCap,
-  };
+  return applyMothballBands(state, {
+    tuning,
+    billShort: bill === null ? null : bill.short,
+    guardWorkshops,
+    woodWakeCap,
+  });
 }
 
 /**
@@ -1310,7 +1297,7 @@ function expectLosslessIncludingTransient(state: GameState): void {
   expect(restored).toEqual({ ...state, restingWorkplaces: {} });
 }
 
-export function checkInvariants(state: GameState): void {
+function checkInvariants(state: GameState): void {
   for (const k of ["food", "water", "money", "wood", "stone", "planks"] as const) {
     const v = state.resources[k];
     if (!Number.isFinite(v) || v < 0) throw new Error("resource invariant: " + k + "=" + v);
@@ -1375,31 +1362,93 @@ interface PlayResult {
   parkPriority: ParkPriority;
   /** Step128 — le placement de parc que la partie a vraiment lu. */
   parkPlacement: ParkPlacement;
+  /** P0 (2026-12-04) — le joueur déménage-t-il son camp ? Relu de l'argument. */
+  relocateCamp: boolean;
 }
 
-export function playGame(
+/**
+ * Les réglages d'une partie jouée par le banc : 24 valeurs NOMMÉES en un objet.
+ *
+ * Elles étaient 24 paramètres POSITIONNELS, appelés ainsi trente-cinq fois dans
+ * treize fichiers : `playGame(-1, false, 240, 86, false, undefined, config,
+ * 1500, 1, 4, "conditional-wood", undefined, "never", tuning, ...)`. Une
+ * inversion de deux positions ne cassait rien bruyamment : elle changeait
+ * seulement le résultat d'une mesure, c'est-à-dire ce que le banc rapporte.
+ * Chaque champ porte le commentaire qui explique POURQUOI il existe.
+ */
+export interface PlayOptions {
+  /** Tick de la crise de trésorerie (0 $, 8 food). -1 = jamais. */
+  crisisAt?: number;
+  /** S'arrêter dès la boucle MVP prouvée : âge 2 ET pop 12. */
+  stopEarly?: boolean;
+  /** Cap de logements pendant l'âge 1 (avant `growthCap`). */
+  housingCap?: number;
+  /** Step035 : cap de logements après l'âge 2. Absent = `housingCap`. */
+  growthCap?: number;
+  /** Step047 : les événements contrôlés (`frequent` = pire récurrence). */
+  events?: false | EventFrequency;
+  /** Lecture par tick, hors décision (traces de banc). */
+  onTick?: (state: GameState) => void;
+  /** Plateau joué. Défaut : `SELFPLAY_CONFIG`, le plateau du jeu. */
+  config?: WorldConfig;
+  /** ADR atelier (2026-11-20) : une longue passe a besoin d'un horizon long. */
+  tickBudget?: number;
+  /** Référence workforce-allocation : UN camp et QUATRE ateliers. */
+  campCap?: number;
+  workshopCap?: number;
+  /** W1 : la loi d'allocation industrielle (`conditional-wood` = officielle). */
+  policy?: IndustryAllocationPolicy;
+  /** W1-C1 : enregistrement des flux par tick (lecture seule). */
+  flows?: TickFlows;
+  /** Step106 : le joueur connaît-il l'échelle des logements ? `never` = livré. */
+  residencePolicy?: ResidenceUpgradePolicy;
+  /** Step107 : la posture du joueur (ateliers, extracteurs, ordre, avance). */
+  tuning?: GovernorTuning;
+  /** Step120 : le joueur lit-il la facture d'outils qui arrive ? */
+  toolPolicy?: ToolPolicy;
+  /** Step122 : la fenêtre d'anticipation de cette garde. */
+  toolReserveLeadTicks?: number;
+  /** Step123 : ce qui borne le réveil des ateliers (`stock` = le bois). */
+  woodWakeCap?: WoodWakeCap;
+  /** Step125 : où le joueur va chercher le gisement (`spread` = élu). */
+  depositPolicy?: DepositPolicy;
+  /** Step127 : l'ordre entre le parc et le second camp. */
+  parkPriority?: ParkPriority;
+  /** Step128 : où le parc se pose. */
+  parkPlacement?: ParkPlacement;
+  /** Step127 : trace des constructions (lecture seule, hors décision). */
+  buildTrace?: BuildEvent[];
+  /** Piste argent (2026-12-04) : ouvrir la chaîne du bois avant de banquer. */
+  preGateChain?: boolean;
+  /** `grow` : pas de banque du tout (joueur « la colonie d'abord »). */
+  bankingRule?: "shipped" | "grow";
+  /** P0 : le joueur déménage son camp quand sa pile est morte. */
+  relocateCamp?: boolean;
+}
+
+export function playGame({
   crisisAt = -1,
   stopEarly = true,
   housingCap = 14,
-  growthCap?: number,
-  events: false | EventFrequency = false,
-  onTick?: (state: GameState) => void,
-  config: WorldConfig = SELFPLAY_CONFIG,
+  growthCap,
+  events = false,
+  onTick,
+  config = SELFPLAY_CONFIG,
   // ADR atelier (2026-11-20): a long run needs a longer budget than the gate.
   // Default unchanged, so every existing caller keeps its 1 500-tick horizon.
-  tickBudget: number = SELFPLAY_TICK_BUDGET,
+  tickBudget = SELFPLAY_TICK_BUDGET,
   // Dossier workforce-allocation (2026-11-20): the reference policy builds
   // ONE lumber camp and FOUR workshops, and those two caps decide whether the
   // measured wood shortage is a law or a harness choice. Parameterised with
   // the defaults unchanged, exactly like tickBudget above, so every existing
   // caller and the three reference assertions keep their behaviour.
-  campCap: number = 1,
-  workshopCap: number = 4,
+  campCap = 1,
+  workshopCap = 4,
   // W1-C1 (2026-11-20): the experimental allocation policy and the per-tick
   // flow record. Both default to the shipped behaviour — no existing caller
   // moves, and the three reference assertions keep their baseline.
-  policy: IndustryAllocationPolicy = "conditional-wood",
-  flows?: TickFlows,
+  policy = "conditional-wood" as IndustryAllocationPolicy,
+  flows,
   // Step106: does the scripted player know the residence ladder at all? The
   // shipped value stays `never`, so every guard above keeps describing the
   // colony it described before Step104. The two other postures measure what
@@ -1410,35 +1459,35 @@ export function playGame(
   //    buying it only when a house cannot be paid for in planks;
   //  - `depth` (Step111) is `prefer` that hoists the tallest house first, so a
   //    house can reach the top rung instead of the whole quarter reaching 2.
-  residencePolicy: ResidenceUpgradePolicy = "never",
+  residencePolicy = "never" as ResidenceUpgradePolicy,
   // Step107: the postures the learner may try. Default = the shipped player,
   // so this parameter cannot move a guard that does not ask for it.
-  tuning: GovernorTuning = SHIPPED_TUNING,
+  tuning = SHIPPED_TUNING,
   // Step120: does the player read the coming tool bill? Default `shipped`, so
   // every caller and every guard written before this step keeps its colony, and
   // the two passes of the Step120 bench differ by this one argument only.
-  toolPolicy: ToolPolicy = "shipped",
+  toolPolicy = "shipped" as ToolPolicy,
   // Step122: the guard's anticipation window. Default = `TOOL_RESERVE_LEAD_TICKS`
   // (3), so no caller written before this step moves; echoed in the result so a
   // pass can prove the value it measured, not the one it configured.
-  toolReserveLeadTicks: number = TOOL_RESERVE_LEAD_TICKS,
+  toolReserveLeadTicks = TOOL_RESERVE_LEAD_TICKS,
   // Step123 : la borne bois du réveil de la garde. Défaut inchangé ; la passe
   // l'écho dans son résultat pour prouver la valeur MESURÉE.
-  woodWakeCap: WoodWakeCap = "stock",
+  woodWakeCap = "stock" as WoodWakeCap,
   // Step125 : où le joueur va chercher le gisement. Défaut = le placement
   // élu par le banc ("spread") ; `first` reste la politique des Steps032–124,
   // reproductible pour toute comparaison.
-  depositPolicy: DepositPolicy = ELECTED_DEPOSIT_POLICY,
+  depositPolicy = ELECTED_DEPOSIT_POLICY,
   // Step127 : l'ordre entre le parc et le second camp. Défaut = l'ordre de
   // tous les Steps032–126, donc aucun caller existant ne bouge ; la candidate
   // est une politique de joueur, sélectionnable seule.
-  parkPriority: ParkPriority = "shipped",
+  parkPriority = "shipped" as ParkPriority,
   // Step128 : où le parc se pose. Défaut = `first`, le placement de tous les
   // Steps032–127 ; la candidate est une politique de joueur, sélectionnable
   // seule, indépendamment de l'ordre parc/camp.
-  parkPlacement: ParkPlacement = ELECTED_PARK_PLACEMENT,
+  parkPlacement = ELECTED_PARK_PLACEMENT,
   // Step127 : la trace des constructions (lecture seule, hors décision).
-  buildTrace?: BuildEvent[],
+  buildTrace,
   // Piste argent (2026-12-04) : le joueur ouvre-t-il la chaîne du bois AVANT de
   // banquer pour la course aux technologies ? Défaut faux, donc le joueur livré
   // reste exactement celui des Steps 085–148, et le banc de la piste A est la
@@ -1446,7 +1495,7 @@ export function playGame(
   // et sa route), aucune autre condition touchée. Le déblocage des ateliers
   // n'est pas ici — il vient de `tuning.workshops`, que la ligne compare
   // séparément pour que l'effet du camp soit isolé de l'effet du réglage.
-  preGateChain: boolean = false,
+  preGateChain = false,
   // Piste argent (2026-12-04), second volet — P2. La banque n'interdit pas
   // seulement les logements : elle suspend TOUT le développement jusqu'à 400 $
   // et trois technologies, alors que la colonie livrée n'a que 10 colons pour
@@ -1459,8 +1508,14 @@ export function playGame(
   //    P2 sans toucher à un rendement dans `src/`.
   //
   // Défaut `shipped`, donc aucun appelant existant ne bouge.
-  bankingRule: "shipped" | "grow" = "shipped",
-): PlayResult {
+  bankingRule = "shipped" as "shipped" | "grow",
+  // P0 (2026-12-04) : le joueur déménage-t-il son camp quand sa pile est morte ?
+  // Défaut FAUX, donc aucun pin des Steps 032–151 ne bouge : c'est le banc qui
+  // mesure la compétence, pas le jeu. Le geste est celui d'un joueur de pierre :
+  // retirer le camp (aucun remboursement) et le reposer à côté de la plus
+  // grosse pile vivante, sur une route.
+  relocateCamp = true,
+}: PlayOptions = {}): PlayResult {
   const state = createInitialState(config);
   const seenBuilds = new Set<string>();
   if (events) {
@@ -1481,48 +1536,23 @@ export function playGame(
     }
   };
 
-  const tryBuild = (type: BuildingType, road: boolean, reserve: number): boolean => {
-    const def = BUILDING_DEFINITIONS[type];
-    if (state.resources.money < def.moneyCost + (road ? 5 : 0) + reserve) return false;
-    if (state.resources.planks < def.plankCost || state.resources.water < def.waterCost) return false;
-    const roads = allRoadCells(state.roads);
-    // Step035: scan free cells in canonical order for the first with a
-    // buildable road neighbor. First-free-cell-only deadlocks permanently
-    // once that cell's neighbors fill — a real player simply picks another
-    // spot. Pairing rule: emergency farm builds stay capped (farmHeadroom)
-    // so working placement cannot spam farms on exact-balance pinning.
-    const skip = new Set<string>();
-    for (;;) {
-      let spot: { x: number; y: number };
-      try {
-        spot = freeCell(state, skip);
-      } catch {
-        return false;
-      }
-      if (!road) {
-        return applyCommand(state, { kind: "placeBuilding", type, x: spot.x, y: spot.y }).ok;
-      }
-      const cell = [
-        { x: spot.x + 1, y: spot.y },
-        { x: spot.x - 1, y: spot.y },
-        { x: spot.x, y: spot.y + 1 },
-        { x: spot.x, y: spot.y - 1 },
-      ].find((c) => buildable(state, c.x, c.y, roads));
-      if (!cell) {
-        skip.add(cellKey(spot.x, spot.y));
-        continue;
-      }
-      if (!applyCommand(state, { kind: "placeRoads", cells: [cellKey(cell.x, cell.y)] }).ok) return false;
-      return applyCommand(state, { kind: "placeBuilding", type, x: spot.x, y: spot.y }).ok;
-    }
-  };
-
   const tryUpgradeResidence = (): boolean =>
     upgradeCheapestResidence(
       state,
       residencePolicy === "depth",
       toolPolicy === "guardAndRung" || toolPolicy === "rungOnly",
     );
+  // Les cinq groupes de croissance ont besoin de ces gestes, pas de la boucle :
+  // ils les reçoivent (voir `selfplay.growth.ts`).
+  const growthDeps: GrowthDeps = {
+    count: (type) => countType(state, type),
+    build: (type, road, reserve) => tryBuild(state, type, road, reserve),
+    buildNearDeposit: (type, deposits, road, reserve) =>
+      tryBuildNearDeposit(state, type, deposits, road, reserve, depositPolicy),
+    buildPark: () => tryBuildPark(state, parkPlacement),
+    upgrade: tryUpgradeResidence,
+    foodGround: () => foodGround(state),
+  };
 
   // Step116: the tick the mark is read from — the last one before a bill. A
   // budget that already lands off the bill clock is marked on its own last
@@ -1538,7 +1568,6 @@ export function playGame(
     }
     const pop = state.population;
     const money = state.resources.money;
-    const housing = countType(state, "residence");
     // Step035: phased housing cap — run the proven early path (Age 1 to
     // Age 2), then open growth. Undefined growthCap = legacy behavior.
     const capNow = growthCap !== undefined && seen.has("age2") ? growthCap : housingCap;
@@ -1582,8 +1611,18 @@ export function playGame(
     // 400 for the back-to-back tech run (tre200 must hold at advance).
     // Piste argent (2026-12-04) : `bankingRule: "grow"` éteint la banque pour
     // mesurer la colonie qui se construit d'abord.
+    // 2026-12-04 : l'argent n'existe pas à l'âge 1 (`MONEY_START_AGE`), donc
+    // il n'y a rien à banquer — une consigne « garder 400 $ pour la course aux
+    // technologies » gèlerait la colonie de pierre, qui paie tout en bois.
     const banking =
-      bankingRule === "shipped" && pop >= 10 && state.researchedTechs.length < 3 && money < 400;
+      bankingRule === "shipped" &&
+      moneyExists(state) &&
+      pop >= 10 &&
+      state.researchedTechs.length < 3 &&
+      money < 400;
+    // Ce qu'un joueur de pierre peut se permettre, et ce qu'il épargne : dans
+    // `selfplay.stoneage.ts` (réserve, solvabilité, huttes mortes) — une règle,
+    // un fichier, pas quatre helpers empilés dans la boucle.
     // Step106: a rung before a parcel. Both give exactly one slot; the rung
     // costs stone (and later tools) and no plank, the parcel costs a plank
     // and a cell. Gated on the colony actually being short of slots, so it
@@ -1596,79 +1635,39 @@ export function playGame(
     // posture a bench can vary (see `BUILD_ORDERS`). The groups are the same
     // entries, in the same conditions, as the flat list Step106 shipped; only
     // their sequence moves, and `shipped` is that sequence.
-    const housingGroup: Array<[boolean, () => boolean]> = [
-      [
-        !banking &&
-          (residencePolicy === "prefer" || residencePolicy === "depth") &&
-          pop >= housingCapacity(state),
-        tryUpgradeResidence,
-      ],
-      [
-        !banking &&
-          residencePolicy === "planksShort" &&
-          pop >= housingCapacity(state) &&
-          state.resources.planks < BUILDING_DEFINITIONS.residence.plankCost,
-        tryUpgradeResidence,
-      ],
-      [!banking && housing < capNow && pop >= housing && money > 60, () => tryBuild("residence", false, 20)],
-    ];
-    const farmGroup: Array<[boolean, () => boolean]> = [
-      [!banking && countType(state, "farm") < reserve.farms && money > 60, () => tryBuild("farm", true, 20)],
-    ];
-    const wellGroup: Array<[boolean, () => boolean]> = [
-      // D2 (2026-11-19): size on the NOMINAL yield read from the law, never on a
-      // written-down 2 — the +1 stays the margin, and a drought is absorbed by the
-      // water stock rather than by capacity.
-      [!banking && countType(state, "well") < Math.ceil(pop / nominalWaterPerWell(state)) + 1 && money > 60, () => tryBuild("well", true, 20)],
-    ];
-    const industryGroup: Array<[boolean, () => boolean]> = [
-      [
-        !banking && countType(state, "lumberCamp") < campCap && money > 60,
-        () => tryBuildNearDeposit(state, "lumberCamp", state.woodDeposits, true, 20, depositPolicy),
-      ],
-      [
-        !banking && countType(state, "quarry") < 1 && state.resources.planks >= 5 && money > 60,
-        () => tryBuildNearDeposit(state, "quarry", state.stoneDeposits, true, 20, depositPolicy),
-      ],
-    ];
-    // Step127 : la porte du parc, lue une seule fois pour que le hissage ne
-    // puisse pas la changer (Step074 : `pollution > 25` ou trois parcs). Et la
-    // condition du second camp, celle de l'`industryGroup` ci-dessous.
-    const parkGate =
-      !banking && countType(state, "park") < 3 && (state.pollution > 25 || money > 200) && money > 60;
-    const secondCampNext =
-      !banking && countType(state, "lumberCamp") === 1 && campCap > 1 && money > 60;
-    const parkGroup: Array<[boolean, () => boolean]> = [
-      // Step074: up to three parks. One was enough while growth stopped at
-      // pop 24 for other reasons; with housing open the measured blocker is
-      // air quality itself (quality 21 against the admission gate of 25,
-      // pollution 79), so a single park left a big settlement unable to grow.
-      // Step125: the park keeps `first` for the trades' policy. It extracts
-      // nothing — it is the regrowth tool, and Step124 measured that moving it
-      // is a second effect (the second camp took the cell the park regrew the
-      // served pile from). Only the trades that harvest a deposit get
-      // `depositPolicy`'s preference.
-      //
-      // Step128: the park has its OWN placement argument (`parkPlacement`),
-      // default `first`, so a pass can ask it not to cover a pile twice without
-      // touching either the camps' policy or the park/camp order.
-      [parkGate, () => tryBuildPark(state, parkPlacement)],
-    ];
-    const group = (name: BuildGroup): Array<[boolean, () => boolean]> => {
-      if (name === "housing") return housingGroup;
-      if (name === "farm") return farmGroup;
-      if (name === "well") return wellGroup;
-      if (name === "industry") return industryGroup;
-      return parkGroup;
-    };
+    // Les cinq groupes de croissance, leurs conditions et la porte du parc
+    // vivent dans `selfplay.growth.ts` ; la boucle ne garde que l'ordre des
+    // groupes et le noyau fixe ci-dessous.
+    const growth = growthGroups({
+      deps: growthDeps,
+      state,
+      banking,
+      capNow,
+      reserve,
+      campCap,
+      residencePolicy,
+    });
+    const group = (name: BuildGroup) => groupOf(growth, name);
+
+    // P0 (2026-12-04) : le camp suit le bois. Sans cette ligne, le joueur de
+    // pierre reste sur une pile morte — ce que le banc des Steps 032–151
+    // faisait, et ce que §9.1.5 du dossier Step151 a mesuré.
+    if (relocateCamp) relocateEmptyCamp(state, depositPolicy);
+    // Step153 (P3) : les mains rendues par une hutte morte vont à la chaîne.
+    retireDeadHuts(state);
 
     // Priority list, first SUCCESSFUL action wins the tick: the fixed core
     // (emergency food, the banking path, research, workshops, warehouses),
     // then the growth groups in the posture's order.
     const options: Array<[boolean, () => boolean]> = [
-      [banking && structuralFoodGap && farmHeadroom, () => tryBuild("farm", true, 0)],
-      [banking && countType(state, "workshop") < 2 && money > 50, () => tryBuild("workshop", true, 0)],
-      [!banking && structuralFoodGap && farmHeadroom, () => tryBuild("farm", true, 0)],
+      [banking && structuralFoodGap && farmHeadroom, () => tryBuild(state, "farm", true, 0)],
+      [
+        banking &&
+          countType(state, "workshop") < 2 &&
+          canPay(state, "workshop", { moneyFloor: 50 }),
+        () => tryBuild(state, "workshop", true, 0),
+      ],
+      [!banking && structuralFoodGap && farmHeadroom, () => tryBuild(state, "farm", true, 0)],
       // Piste argent (2026-12-04) : la chaîne avant la banque. Le camp n'est
       // jamais interdit par la banque quand cette passe le demande, parce que
       // c'est la seule construction dont le produit (2 bois/tick) devient de
@@ -1679,7 +1678,7 @@ export function playGame(
         banking &&
           preGateChain &&
           countType(state, "lumberCamp") < campCap &&
-          money > 60,
+          canPay(state, "lumberCamp", { reserve: false }),
         () => tryBuildNearDeposit(state, "lumberCamp", state.woodDeposits, true, 20, depositPolicy),
       ],
       [
@@ -1692,31 +1691,46 @@ export function playGame(
             // budget: research comes after the warehouses and farms it can
             // still afford (measured: a 40-unit buffer spent the granary's
             // warehouse and left the endgame granary 7 units under target).
-            if (def.age > state.age || state.resources.money < def.cost + 200) continue;
+            // Age 1 (2026-12-04): the price is TIMBER, and the 200 money
+            // buffer only exists once money does. A stone-age player buys the
+            // technology with the wood he felled, so the check reads woodCost.
+            if (def.age > state.age) continue;
+            const priced = !moneyExists(state)
+              ? state.resources.wood >= def.woodCost
+              : state.resources.wood >= def.woodCost && state.resources.money >= def.cost + 200;
+            if (!priced) continue;
             if (applyCommand(state, { kind: "researchTech", techId: tech }).ok) return true;
           }
           return false;
         },
       ],
-      [!banking && countType(state, "workshop") < workshopCap && money > 50, () => tryBuild("workshop", true, 0)],
+      [
+        !banking &&
+          countType(state, "workshop") < workshopCap &&
+          canPay(state, "workshop", { moneyFloor: 50 }),
+        () => tryBuild(state, "workshop", true, 0),
+      ],
       [
         !banking &&
           (foodPinned || waterPinned || (reserve.capacityShort && reserve.autonomy < reserve.targetTicks * 0.8)) &&
           countType(state, "warehouse") < 4 &&
-          money > 60,
-        () => tryBuild("warehouse", false, 20),
+          canPay(state, "warehouse", { moneyFloor: 60 }),
+        () => tryBuild(state, "warehouse", false, 20),
       ],
       // Step114: `urgency` re-reads the colony every tick (see `buildOrderFor`).
       // Step127: `park-before-camp` glisse l'essai de parc devant le groupe
       // `industry`, sans toucher l'ordre de la posture ni les conditions : le
-      // parc passe devant le second camp, rien d'autre ne bouge.
-      ...buildOrderFor(state, tuning.ordering).flatMap((name) =>
-        name === "industry" && parkPriority === "park-before-camp" && parkGate && secondCampNext
-          ? [
-              [true, () => tryBuildPark(state, parkPlacement)] as [boolean, () => boolean],
-              ...group(name),
-            ]
-          : group(name),
+      // parc passe devant le second camp, rien d'autre ne bouge. OÙ il se
+      // présente est `planOrder` (selfplay.growth.ts), pour que la décision se
+      // pin sur un état construit au lieu d'une partie entière.
+      ...planOrder(buildOrderFor(state, tuning.ordering), {
+        parkPriority,
+        parkGate: growth.parkGate,
+        secondCampNext: growth.secondCampNext,
+      }).flatMap((entry) =>
+        entry === "parkHoist"
+          ? [[true, () => tryBuildPark(state, parkPlacement)] as [boolean, () => boolean]]
+          : group(entry),
       ),
     ];
     for (const [cond, fn] of options) {
@@ -1754,7 +1768,14 @@ export function playGame(
     // Stop once the whole MVP loop is proven: Age 2 AND growth past the
     // opening's housing cap (pop 12). Stopping at age2 alone would cut the
     // run before the pop12 gate is observable (Step065).
-    if (stopEarly && seen.has("pop12")) {
+    //
+    // Step153 (2026-12-04) : les DEUX marques, pas l'une ou l'autre. Le code
+    // sortait dès `pop12`, ce qui ne changeait rien tant que l'âge 2 arrivait
+    // avant pop 12 ; en âge de pierre l'ordre s'inverse (deux maisons coûtent
+    // six des douze bois et pop 12 tombe au tick 10), et le banc se coupait
+    // avant la boucle qu'il existe pour prouver. C'est le commentaire
+    // ci-dessus qui est la règle ; la ligne l'applique enfin.
+    if (stopEarly && seen.has("pop12") && seen.has("age2")) {
       expectLosslessIncludingTransient(state);
       mark("save-mid");
       break;
@@ -1773,5 +1794,6 @@ export function playGame(
     depositPolicy,
     parkPriority,
     parkPlacement,
+    relocateCamp,
   };
 }

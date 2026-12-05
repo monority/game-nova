@@ -23,7 +23,7 @@ export function expectBoolean(value: unknown, field: string): boolean {
   return value;
 }
 
-export function expectInt(value: unknown, field: string): number {
+function expectInt(value: unknown, field: string): number {
   if (typeof value !== "number" || !Number.isInteger(value)) {
     throw new SaveValidationError(`${field} must be an integer`);
   }

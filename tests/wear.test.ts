@@ -58,13 +58,22 @@ function workshopColony(): GameState {
   stripToAnchor(state);
   state.wearEnabled = true;
   state.age = WEAR_START_AGE;
-  state.resources.wood = 40;
+  // Timber and water are sized for the WHOLE run to the bill (t20), not for the
+  // build: since Step151 the farm and the workshop are paid in wood (−9), and
+  // this fixture has neither a camp to refill it nor a well to drink from. Too
+  // thin a stock and the posts fall unstaffed before the bill — the test would
+  // then measure hunger and thirst instead of the wear law.
+  state.resources.wood = 60;
   mustOk(applyCommand(state, { kind: "placeRoads", cells: [cellKey(4, 2)] }));
   mustOk(applyCommand(state, { kind: "placeBuilding", type: "farm", x: 4, y: 3 }));
   mustOk(applyCommand(state, { kind: "placeRoads", cells: [cellKey(6, 2)] }));
   mustOk(applyCommand(state, { kind: "placeBuilding", type: "workshop", x: 6, y: 3 }));
   state.population = 3;
   stepTicks(state, 2);
+  // The stocked fixture ships 200 planks, i.e. at the store's ceiling: past it
+  // the workshop cannot deliver and stops being staffed.
+  state.resources.planks = 0;
+  state.resources.water = 60;
   return state;
 }
 

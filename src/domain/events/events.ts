@@ -55,7 +55,7 @@ export const EVENT_DURATION_TICKS = 40;
  * starves the colony. The harvest is therefore a one-off granary
  * windfall, never a rate effect.
  */
-export const EVENT_TAPER_TICKS = 8;
+const EVENT_TAPER_TICKS = 8;
 
 /** Bountiful harvest: one-off granary windfall applied when the event spawns. */
 export const HARVEST_WINDFALL_FOOD = 40;

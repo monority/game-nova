@@ -23,12 +23,12 @@ import { countActiveOfType } from "@/domain/building/building.js";
  * above the five-tick target at every population the game reaches.
  */
 export const BASE_FOOD_CAPACITY = D2_FOOD * 3;
-export const BASE_WATER_CAPACITY = D2_WATER * 2;
-export const FOOD_PER_WAREHOUSE = D2_FOOD;
-export const WATER_PER_WAREHOUSE = D2_WATER;
+const BASE_WATER_CAPACITY = D2_WATER * 2;
+const FOOD_PER_WAREHOUSE = D2_FOOD;
+const WATER_PER_WAREHOUSE = D2_WATER;
 
 /** Operational warehouses: active flag + operational status (mothball removes). */
-export function operationalWarehouses(state: GameState): number {
+function operationalWarehouses(state: GameState): number {
   return countActiveOfType(state.buildings, "warehouse");
 }
 

@@ -1,6 +1,6 @@
 import type { GameState } from "@/domain/simulation/state.js";
 import type { Building } from "@/domain/building/building.js";
-import { isActive } from "@/domain/building/building.js";
+import { isWorking } from "@/domain/building/building.js";
 import { addPlanks, addTools, deductWood } from "@/domain/resource/resource.js";
 import {
   TOOLS_PER_WORKSHOP_BATCH,
@@ -39,7 +39,7 @@ export const PLANKS_PER_WORKSHOP_PER_TICK = 2;
 /** Staffed operational workshops, canonical order (y, x, id). */
 function transformingCandidates(state: GameState): Building[] {
   return Object.values(state.buildings)
-    .filter((b) => b.type === "workshop" && isActive(b) && b.staffed && !isRestingForTools(state, b))
+    .filter((b) => b.type === "workshop" && isWorking(b) && !isRestingForTools(state, b))
     .sort(compareCellsWithId);
 }
 

@@ -52,7 +52,10 @@ function colony(types: Array<"farm" | "well" | "workshop">, tools: number): Game
   state.age = WEAR_START_AGE;
   state.resources.tools = tools;
   state.resources.money = 1000;
-  state.resources.wood = 40;
+  // Since Step151 the buildings of Age 1 are paid in TIMBER, so the fixture has
+  // to carry what it builds: ten farms (3 each) and four workshops (6 each) is
+  // 54 wood, where money used to be the price.
+  state.resources.wood = 60;
   state.resources.food = 200;
   state.resources.water = 200;
   state.population = types.length + 2;
@@ -462,23 +465,16 @@ describe("the wood wake-up cap (Step123)", () => {
 describe("determinism (Step120)", () => {
   it("same seed, same policy, same decisions and same colony", () => {
     const run = () =>
-      playGame(
-        -1,
-        false,
-        14,
-        24,
-        false,
-        undefined,
-        SHIPPED_BENCH_CONFIG,
-        600,
-        1,
-        4,
-        "conditional-wood",
-        undefined,
-        LAYERED_RESIDENCE,
-        LAYERED_TUNING,
-        "guard",
-      );
+      playGame({
+        stopEarly: false,
+        housingCap: 14,
+        growthCap: 24,
+        config: SHIPPED_BENCH_CONFIG,
+        tickBudget: 600,
+        residencePolicy: LAYERED_RESIDENCE,
+        tuning: LAYERED_TUNING,
+        toolPolicy: "guard",
+      });
     const a = run();
     const b = run();
     expect(a.state.age).toBe(3); // the bill exists in this window
@@ -491,24 +487,17 @@ describe("determinism (Step120)", () => {
     // Step122: "configured" is not "exercised" — the window read back from the
     // run is the argument the guard really received.
     const run = (lead?: number) =>
-      playGame(
-        -1,
-        false,
-        14,
-        24,
-        false,
-        undefined,
-        SHIPPED_BENCH_CONFIG,
-        400,
-        1,
-        4,
-        "conditional-wood",
-        undefined,
-        LAYERED_RESIDENCE,
-        LAYERED_TUNING,
-        "guard",
-        lead,
-      );
+      playGame({
+        stopEarly: false,
+        housingCap: 14,
+        growthCap: 24,
+        config: SHIPPED_BENCH_CONFIG,
+        tickBudget: 400,
+        residencePolicy: LAYERED_RESIDENCE,
+        tuning: LAYERED_TUNING,
+        toolPolicy: "guard",
+        toolReserveLeadTicks: lead,
+      });
     expect(run().toolReserveLeadTicks).toBe(TOOL_RESERVE_LEAD_TICKS);
     expect(TOOL_RESERVE_LEAD_TICKS).toBe(3);
     expect(run(6).toolReserveLeadTicks).toBe(6);

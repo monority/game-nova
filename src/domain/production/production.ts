@@ -1,5 +1,5 @@
 import type { GameState } from "@/domain/simulation/state.js";
-import { isActive } from "@/domain/building/building.js";
+import { isWorking } from "@/domain/building/building.js";
 import { techLevel } from "@/domain/progression/progression.js";
 import {
   DROUGHT_WATER_REDUCTION_PER_WELL,
@@ -13,6 +13,7 @@ import {
 } from "@/content/seasons.js";
 import { foodCapacity } from "@/domain/storage/storage.js";
 import { isRestingForTools } from "@/domain/building/tools.js";
+import { gatheringYieldForTick } from "@/domain/production/gathering.js";
 
 /**
  * Step150 — P2a, décidé 2026-12-04. A staffed farm feeds THREE colonists, not
@@ -23,11 +24,21 @@ import { isRestingForTools } from "@/domain/building/tools.js";
  * produced in every pre-gate line. At 3 the same law lets a camp posed at tick
  * 1 produce 40 planks BEFORE the gate, staffs it at t179 instead of t330, and
  * still leaves money a tension (1 266 $ at t600 against 3 609 $ if the well
- * moved too). The well stays at 2 on purpose: its yield buys no hand and no
- * plank, only money (Step149 §7, FAIT 8).
+ * moved too). The well stayed at 2 back then on purpose: with money as the
+ * currency, its yield bought no hand and no plank, only money.
+ *
+ * 2026-12-05 (propriétaire) — the well moves to 3, because the currency
+ * changed under it. Since planks buy the Age-2 buildings, a hand saved on water
+ * is a hand for the wood chain, which is exactly what the ledger was missing:
+ * at 2 a colony of 15 needs 13 survival posts (5 farms + 8 wells) and never
+ * staffs a workshop; at 3 the same colony needs 10, and the bench line goes
+ * from **pop 15 to pop 21** (Age 2 at t97 → t28), planks finally produced. The
+ * drought stays a flat -1 mouth per well, so at 3 it now costs a third of the
+ * flow instead of half — recorded here because it is a real softening of the
+ * event, not an accident.
  */
 export const FOOD_PER_FARM_PER_TICK = 3;
-export const WATER_PER_WELL_PER_TICK = 2;
+export const WATER_PER_WELL_PER_TICK = 3;
 export const FOOD_PER_COLONIST_PER_TICK = 1;
 export const WATER_PER_SERVED_COLONIST_PER_TICK = 1;
 /**
@@ -64,7 +75,7 @@ export function foodPerFarm(state: GameState): number {
 export function workingFarms(state: GameState, tick: number = state.tick): number {
   let farms = 0;
   for (const building of Object.values(state.buildings)) {
-    if (building.type === "farm" && isActive(building) && building.staffed && !isRestingForTools(state, building)) {
+    if (building.type === "farm" && isWorking(building) && !isRestingForTools(state, building)) {
       farms += 1;
     }
   }
@@ -89,7 +100,14 @@ export function workingFarms(state: GameState, tick: number = state.tick): numbe
  * Farms are EXEMPT from logistics efficiency (Step050 calibration: subsistance
  * producers stay full-rate until the V2 network storage lands — measured
  * evidence in the Step050 report). */
-export function foodProductionForTick(state: GameState, tick: number): number {
+/**
+ * What the fields and the hearth bring in: staffed working farms plus the
+ * Center's trickle. Split out of `foodProductionForTick` by Step152, because
+ * gathering is a DIFFERENT phase: it spends a finite ground, so its forecast
+ * has to be capped by what is left, and its own phase has to drain for real.
+ * One law, two halves that add up to the tick.
+ */
+function farmAndCenterHarvest(state: GameState, tick: number): number {
   let produced = workingFarms(state, tick) * foodPerFarm(state);
   // the anchor is always active by contract — no mothball escape hatch
   for (const building of Object.values(state.buildings)) {
@@ -100,13 +118,18 @@ export function foodProductionForTick(state: GameState, tick: number): number {
   return produced;
 }
 
+export function foodProductionForTick(state: GameState, tick: number): number {
+  return farmAndCenterHarvest(state, tick) + gatheringYieldForTick(state);
+}
+
 /** Harvest of the tick the state is currently in (the tick phase's own read). */
 export function foodProductionPerTick(state: GameState): number {
   return foodProductionForTick(state, state.tick);
 }
 
+/** Farms + hearth only: the gathered half is drained by its own phase. */
 export function produceFood(state: GameState): void {
-  addFood(state.resources, foodProductionPerTick(state));
+  addFood(state.resources, farmAndCenterHarvest(state, state.tick));
 }
 
 /**
@@ -139,12 +162,7 @@ export function waterPerWell(state: GameState): number {
 export function waterProductionPerTick(state: GameState): number {
   let produced = 0;
   for (const building of Object.values(state.buildings)) {
-    if (
-      building.type === "well" &&
-      isActive(building) &&
-      building.staffed &&
-      !isRestingForTools(state, building)
-    ) {
+    if (building.type === "well" && isWorking(building) && !isRestingForTools(state, building)) {
       produced += waterPerWell(state);
     }
   }

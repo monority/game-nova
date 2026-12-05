@@ -8,6 +8,7 @@ import {
   stonePerQuarry,
 } from "@/domain/production/extraction.js";
 import { staffingDecision, type StaffingDecision } from "@/domain/jobs/jobs.js";
+import { groundInReach } from "@/domain/production/gathering.js";
 import { isRestingForTools } from "@/domain/building/tools.js";
 
 /**
@@ -70,6 +71,12 @@ export function buildingActivity(
   // Staffed extraction is only "operational" if there is something left to
   // take: a camp or a quarry drawing on an exhausted gisement holds a worker
   // and produces nothing — the first case a player must be able to SEE.
+  // A hut on an emptied ground holds a worker and brings nothing back — the
+  // same visible cause the camps have, and the one a stone-age player must see
+  // before the band starves (Step152).
+  if (building.type === "gatheringHut" && groundInReach(state, building) <= 0) {
+    return "insufficient_input";
+  }
   if (building.type === "lumberCamp" || building.type === "quarry") {
     const map = buildLogisticsMap(state);
     const remaining =

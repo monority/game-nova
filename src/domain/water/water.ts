@@ -44,7 +44,7 @@ export function isSevereShortage(served: number, need: number): boolean {
   return need > 0 && 4 * served < 3 * need;
 }
 
-export type WaterState = "balanced" | "light" | "severe";
+type WaterState = "balanced" | "light" | "severe";
 
 /** §3.1: an empty stock with full service is `balanced`, not a shortage. */
 export function waterState(served: number, need: number): WaterState {
@@ -60,9 +60,9 @@ export const WATER_PRESSURE_MAX = 100;
  * 6 451 ticks to saturation — 54 minutes at 1×), so the gauge adds whole
  * points and never less than one while the shortage is severe.
  */
-export const WATER_PRESSURE_GAIN_AT_BLACKOUT = 4;
+const WATER_PRESSURE_GAIN_AT_BLACKOUT = 4;
 /** Recovery: 1 point/tick once coverage is back to 100 % (§5, q = 1). */
-export const WATER_PRESSURE_RECOVERY_PER_TICK = 1;
+const WATER_PRESSURE_RECOVERY_PER_TICK = 1;
 
 /** Points this tick, when the shortage is severe: proportional, floor of 1. */
 export function waterPressureGain(served: number, need: number): number {

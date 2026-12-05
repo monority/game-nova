@@ -1,4 +1,9 @@
-import { BUILDING_DEFINITIONS, ROAD_MONEY_COST_PER_CELL, type BuildingType } from "@/content/buildings.js";
+import {
+  BUILDING_DEFINITIONS,
+  buildingMaterialCost,
+  roadMoneyCostPerCell,
+  type BuildingType,
+} from "@/content/buildings.js";
 import { cellKey, parseCellKey } from "@/domain/shared/cells.js";
 import { isBlocked } from "@/domain/world/world.js";
 import { hasDepositAt } from "@/domain/world/deposits.js";
@@ -21,6 +26,7 @@ export type PlacementValidation =
         | "ageLocked"
         | "insufficientMoney"
         | "insufficientWater"
+        | "insufficientWood"
         | "insufficientPlanks"
         | "insufficientStone";
     };
@@ -50,7 +56,11 @@ export function validatePlacement(
   }
   // A building must never overwrite a world feature: a camp on its own
   // deposit could never extract.
-  if (hasDepositAt(state.woodDeposits, x, y) || hasDepositAt(state.stoneDeposits, x, y)) {
+  if (
+    hasDepositAt(state.woodDeposits, x, y) ||
+    hasDepositAt(state.stoneDeposits, x, y) ||
+    hasDepositAt(state.foodDeposits, x, y)
+  ) {
     return { ok: false, reason: "depositBlocked" };
   }
 
@@ -70,9 +80,18 @@ export function validatePlacement(
   if (state.resources.water < definition.waterCost) {
     return { ok: false, reason: "insufficientWater" };
   }
+  // Timber is the Age-1 currency (2026-12-04): checked like every other
+  // material, on the stock, never masked by the same-tick camp output. From
+  // Age 2 the light buildings switch to planks (`buildingMaterialCost`), so
+  // this check reads the price of the CURRENT age — never the catalogue's
+  // Age-1 column, which the charge no longer follows.
+  const material = buildingMaterialCost(type as BuildingType, state.age);
+  if (state.resources.wood < material.wood) {
+    return { ok: false, reason: "insufficientWood" };
+  }
   // Planks are never masked by same-tick revenue: direct stock check
   // (mirrors the Water rule, Step006).
-  if (state.resources.planks < definition.plankCost) {
+  if (state.resources.planks < material.planks) {
     return { ok: false, reason: "insufficientPlanks" };
   }
   // Stone mirrors the plank rule: a direct stock check, never masked by the
@@ -113,7 +132,7 @@ export function validateRoads(state: GameState, cells: readonly string[]): RoadV
   const uniqueCount = seen.size;
   // Tier1: same constant as the charge in commands.ts — validation and
   // deduction can no longer drift apart.
-  if (state.resources.money < uniqueCount * ROAD_MONEY_COST_PER_CELL) {
+  if (state.resources.money < uniqueCount * roadMoneyCostPerCell(state)) {
     return { ok: false, reason: "insufficientMoney" };
   }
   return { ok: true };

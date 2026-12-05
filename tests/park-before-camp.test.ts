@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
+import { createInitialState } from "@/domain/simulation/state.js";
+import { planFoodReserve } from "@/domain/storage/reserve.js";
+import { growthGroups, planOrder, type GrowthDeps } from "./selfplay.growth.js";
 import {
   BENCH_MAPS,
+  BUILD_ORDERS,
   playGame,
   SHIPPED_TUNING,
   type BuildEvent,
@@ -10,11 +14,19 @@ import {
 /**
  * Step127 — payer le parc avant le second camp.
  *
- * Le banc des 183 parties mesure ce que la politique vaut ; ce fichier pin ce
- * qu'elle FAIT, sur une partie courte et connue : `far`, posture `shipped`,
- * `spread`, `campCap = 2`, 400 ticks. Aucune loi du jeu n'est lue ici, aucune
- * n'est modifiée : tout passe par `playGame`, et les seules lectures sont la
- * trace des constructions (`BuildEvent`, Step127) et les cellules des camps.
+ * La politique est une décision d'ORDRE, et ce fichier la pin à deux niveaux :
+ *
+ *  - sur un état construit (`planOrder` + `growthGroups`), où les deux
+ *    conditions de la décision sont lues par les mêmes fonctions que la partie ;
+ *  - sur la partie courte `far` (posture `shipped`, `spread`, `campCap = 2`,
+ *    400 ticks), où l'on pin ce que le joueur FAIT aujourd'hui.
+ *
+ * Le second niveau a changé de sens le 2026-12-05, et le commentaire de chaque
+ * garde dit pourquoi : l'ouverture de pierre pose son second camp au tick 4,
+ * payé en bois, alors que la porte du parc exige de l'argent (`money > 200`) et
+ * n'ouvre donc qu'à l'âge 2. Le hissage ne peut plus se produire sur cette
+ * scène — les deux priorités produisent la même trace, et c'est ce que la garde
+ * pin. L'ordre lui-même reste mesuré, au niveau de `planOrder`.
  */
 
 const FAR = BENCH_MAPS.find((m) => m.name === "far")?.config;
@@ -24,84 +36,151 @@ const WINDOW = 400;
 
 function play(parkPriority: ParkPriority, campCap = 2): BuildEvent[] {
   const trace: BuildEvent[] = [];
-  playGame(
-    -1,
-    false,
-    24,
-    24,
-    false,
-    undefined,
-    FAR,
-    WINDOW,
+  playGame({
+    stopEarly: false,
+    housingCap: 24,
+    growthCap: 24,
+    config: FAR,
+    tickBudget: WINDOW,
     campCap,
-    4,
-    "conditional-wood",
-    undefined,
-    "never",
-    SHIPPED_TUNING,
-    "guard",
-    3,
-    "stock",
-    "spread",
+    tuning: SHIPPED_TUNING,
+    toolPolicy: "guard",
+    toolReserveLeadTicks: 3,
     parkPriority,
     // Step128 : le placement du parc reste `first` ici — cette garde mesure
     // l'ordre parc/camp, pas le placement.
-    "first",
-    trace,
-  );
-  // The day-0 colony is scanned on the first tick; only the builds this step
-  // is about are interesting.
-  return trace.filter((e) => e.tick > 100);
+    parkPlacement: "first",
+    buildTrace: trace,
+  });
+  // Le tick 0 est la colonie de départ (le parc de Step083) : ce n'est pas une
+  // construction du joueur. Tout le reste EST une décision de la partie, y
+  // compris les deux camps posés aux ticks 1 et 4 (le filtre `tick > 100`
+  // d'avant laissait passer une ouverture qui n'existe plus).
+  return trace.filter((e) => e.tick > 0);
 }
 
 const camps = (trace: BuildEvent[]) => trace.filter((e) => e.type === "lumberCamp");
 const parks = (trace: BuildEvent[]) => trace.filter((e) => e.type === "park");
 
+/** Un état réel où les deux conditions du hissage sont vraies. */
+function pendingCampAndPark(): ReturnType<typeof growthGroups> {
+  const state = createInitialState({
+    seed: "park-hoist",
+    width: 16,
+    height: 16,
+    woodDeposits: [{ x: 5, y: 5, amount: 120 }],
+    stoneDeposits: [{ x: 10, y: 10, amount: 60 }],
+  });
+  state.resources.wood = 20;
+  state.pollution = 30;
+  const deps: GrowthDeps = {
+    // Un seul camp debout, aucun parc : exactement la fenêtre du hissage.
+    count: (type) => (type === "lumberCamp" ? 1 : 0),
+    build: () => false,
+    buildNearDeposit: () => false,
+    buildPark: () => false,
+    upgrade: () => false,
+    foodGround: () => 0,
+  };
+  return growthGroups({
+    deps,
+    state,
+    banking: false,
+    capNow: 24,
+    reserve: planFoodReserve(state),
+    campCap: 2,
+    residencePolicy: "never",
+  });
+}
+
 describe("Step127 park before the second camp", () => {
-  it("builds the park earlier and the second camp later on the same cells", () => {
-    const reference = play("shipped");
-    const candidate = play("park-before-camp");
+  it("puts the park just before the industry group when both are pending", () => {
+    // The decision, read on a real state: one camp, a second one affordable,
+    // and the park gate open (pollution 30 > 25). The parked entry is the
+    // hoist; the order of the other five groups does not move.
+    const groups = pendingCampAndPark();
+    expect(groups.secondCampNext).toBe(true);
+    expect(groups.parkGate).toBe(true);
+    expect(
+      planOrder(BUILD_ORDERS.shipped, {
+        parkPriority: "park-before-camp",
+        parkGate: groups.parkGate,
+        secondCampNext: groups.secondCampNext,
+      }),
+    ).toEqual(["housing", "farm", "well", "parkHoist", "industry", "park"]);
 
-    // Reference order (Steps032–126): the second camp comes before the park.
-    expect(camps(reference).map((c) => c.tick)).toEqual([178, 181]);
-    expect(parks(reference)[0]?.tick).toBeGreaterThan(camps(reference)[1]!.tick);
-
-    // Candidate: the same first camp, then the park, then the second camp.
-    expect(camps(candidate)[0]).toMatchObject({ tick: 178, x: 13, y: 4 });
-    expect(parks(candidate)[0]!.tick).toBeLessThan(camps(candidate)[1]!.tick);
-    expect(camps(candidate)[1]!.tick).toBeGreaterThan(camps(reference)[1]!.tick);
-
-    // The second camp still serves the unserved pile: the preference moved the
-    // ORDER, not the placement Step125 chose.
-    expect(camps(candidate)[1]).toMatchObject({
-      x: camps(reference)[1]!.x,
-      y: camps(reference)[1]!.y,
-      deposits: ["3,3"],
-    });
+    // The shipped order is byte-for-byte the five groups: no hoist without the
+    // policy, and none when the second camp is not the next project.
+    expect(
+      planOrder(BUILD_ORDERS.shipped, {
+        parkPriority: "shipped",
+        parkGate: true,
+        secondCampNext: true,
+      }),
+    ).toEqual(BUILD_ORDERS.shipped);
+    expect(
+      planOrder(BUILD_ORDERS.shipped, {
+        parkPriority: "park-before-camp",
+        parkGate: true,
+        secondCampNext: false,
+      }),
+    ).toEqual(BUILD_ORDERS.shipped);
+    expect(
+      planOrder(BUILD_ORDERS.shipped, {
+        parkPriority: "park-before-camp",
+        parkGate: false,
+        secondCampNext: true,
+      }),
+    ).toEqual(BUILD_ORDERS.shipped);
   });
 
-  it("puts the park next to a wood deposit it really regrows", () => {
+  it("has no window on the stone-age opening, and the guard says so", () => {
+    // Mesuré (2026-12-05) : le second camp part au tick 4, en bois, et le parc
+    // ne devient payable qu'à l'âge 2 (`money > 200`). Les deux priorités
+    // produisent donc la MÊME trace — la politique est inerte sur cette scène,
+    // pas cassée. C'est un fait de la ligne actuelle, et le pin le rend visible :
+    // si une ouverture future rouvre la fenêtre, cette garde tombe et le hissage
+    // se remesure sur une vraie différence.
+    const reference = play("shipped");
     const candidate = play("park-before-camp");
-    // The first park of the hoist sits on `(12,5)`, the cell `first` spent on a
-    // camp in Step124, orthogonal to the 40-unit pile.
-    expect(parks(candidate)[0]).toMatchObject({ x: 12, y: 5, deposits: ["12,4"] });
-    // At its build tick the park is still under construction, so nothing is
-    // regrowing yet — `depositRegrows` reads the law, not the intention.
-    expect(parks(candidate)[0]!.regrows).toEqual([false]);
-    // The next park does regrow the pile: the trace sees the game's own answer.
-    expect(parks(candidate)[1]!.regrows).toContain(true);
+    expect(candidate).toEqual(reference);
+
+    expect(camps(reference).map((c) => [c.tick, c.x, c.y, c.deposits])).toEqual([
+      [1, 13, 4, ["12,4"]],
+      [4, 4, 3, ["3,3"]],
+    ]);
+    expect(parks(reference).map((p) => p.tick)).toEqual([35, 74]);
+    expect(camps(reference)[1]!.tick).toBeLessThan(parks(reference)[0]!.tick);
+  });
+
+  it("puts its parks next to wood deposits, asleep until they are finished", () => {
+    // The trace reads the LAW at the build tick (`depositRegrows`), and a
+    // building under construction is not active: nothing regrows yet, on either
+    // park. What the cells do pin is that both parks border a live pile.
+    const candidate = play("park-before-camp");
     const built = parks(candidate);
-    expect(built.length).toBeGreaterThanOrEqual(2);
-    for (const park of built) {
-      expect(park.nearestWood).toBe(1);
-    }
+    expect(built.map((p) => [p.tick, p.x, p.y, p.deposits])).toEqual([
+      [35, 12, 5, ["12,4"]],
+      [74, 2, 3, ["3,3"]],
+    ]);
+    for (const park of built) expect(park.regrows).toEqual([false]);
+    // Les deux piles sont déjà vidées quand les parcs arrivent (t35 et t74) :
+    // `nearestWood` n'a plus de stock à lire (`null`), et c'est justement pour
+    // ça que la colonie achète la repousse — un parc borde un emplacement, pas
+    // une réserve. La cellule, elle, est la bonne : elle touche `12,4` puis
+    // `3,3`, les deux gisements de la carte.
+    // Au t35 aucune pile n'a de stock (`null`). Au t74, le premier parc a
+    // déjà fait repousser `12,4` : `nearestWood` lit à nouveau un gisement
+    // vivant, à 11 cellules — la repousse a payé avant le second parc.
+    expect(built[0]!.nearestWood).toBeNull();
+    expect(built[1]!.nearestWood).toBe(11);
   });
 
   it("never builds a park before the first camp", () => {
     for (const policy of ["shipped", "park-before-camp"] as const) {
       const trace = play(policy);
       const firstCamp = camps(trace)[0]!;
-      expect(firstCamp).toMatchObject({ tick: 178, x: 13, y: 4, deposits: ["12,4"] });
+      expect(firstCamp).toMatchObject({ tick: 1, x: 13, y: 4, deposits: ["12,4"] });
       for (const park of parks(trace)) expect(park.tick).toBeGreaterThan(firstCamp.tick);
     }
   });
@@ -117,17 +196,17 @@ describe("Step127 park before the second camp", () => {
   });
 
   it("keeps the trace's own budget reading honest", () => {
-    // `money` is the money read at the START of the tick the building appears
-    // in, i.e. before any command of that tick was paid. The three hoisted
-    // builds therefore show a strictly decreasing budget, and each is above the
-    // price the park/camp had to clear.
-    const hoisted = play("park-before-camp").slice(0, 3);
-    expect(hoisted).toHaveLength(3);
-    const [first, second, third] = hoisted as [BuildEvent, BuildEvent, BuildEvent];
-    expect(first.money).toBeGreaterThanOrEqual(second.money);
-    expect(second.money).toBeGreaterThanOrEqual(third.money);
-    // 25 money + 20 reserve for the park, 20 for the camp (Step035's margins).
-    expect(second.money).toBeGreaterThanOrEqual(45);
-    expect(third.money).toBeGreaterThanOrEqual(20);
+    // `money` is the treasury read at the START of the tick the building
+    // appears in, i.e. before any command of that tick was paid. The camps of
+    // the stone age show 0 — there is no money before Age 2 — and each park
+    // shows a stock above the price it had to clear (25 money + 20 reserve).
+    const trace = play("park-before-camp");
+    const [camp1, camp2] = camps(trace);
+    expect(camp1!.money).toBe(0);
+    expect(camp2!.money).toBe(0);
+    const [first, second] = parks(trace);
+    expect(first!.money).toBeGreaterThanOrEqual(45);
+    expect(second!.money).toBeGreaterThanOrEqual(45);
+    expect(second!.money).toBeGreaterThan(first!.money);
   });
 });

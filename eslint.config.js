@@ -3,7 +3,18 @@ import tseslint from "typescript-eslint";
 
 export default tseslint.config(
   {
-    ignores: ["dist/**", "node_modules/**", "coverage/**", "playtest/**"],
+    // `playwright-report/` and `test-results/` are gitignored but generated: the
+    // report bundles minified vendor code, which linted as 3 997 errors on any
+    // machine that had run the e2e suite. A fresh clone passed, so CI stayed
+    // green and `pnpm check` went red only where it could not be acted on.
+    ignores: [
+      "dist/**",
+      "node_modules/**",
+      "coverage/**",
+      "playtest/**",
+      "playwright-report/**",
+      "test-results/**",
+    ],
   },
   js.configs.recommended,
   ...tseslint.configs.recommended,

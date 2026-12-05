@@ -3,6 +3,15 @@
 > **Direction of record:** [`00-GAME-DESIGN-CONTRACT.md`](00-GAME-DESIGN-CONTRACT.md).
 > This document owns the values: ages, milestones and technologies. Sections 1–9
 > describe the long-term target; **§10 states what the build implements today**.
+>
+> **Cible Step141 (2026-12-03).** Le propriétaire a validé D6/D10/D11 : la
+> cible est une progression historique de 10 à 12 âges, avec des technologies
+> qui débloquent des inventions concrètes. Le dossier de conception
+> [`../design/civilization/`](../design/civilization/README.md) propose douze
+> âges, 80 technologies et des portes multi-dimensionnelles. **Ce document
+> reste la description du build livré** (trois âges, huit technologies) tant
+> que les phases d'implémentation n'ont pas eu lieu ; il ne décrit pas la
+> cible comme un état.
 
 ## 1. Long-term age structure
 

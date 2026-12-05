@@ -54,13 +54,12 @@ function runGrid(
   const byKind: Record<string, number> = {};
   const minMoney = { value: Infinity };
 
-  const { state, phases } = playGame(
-    -1,
-    false,
-    14,
-    24,
+  const { state, phases } = playGame({
+    stopEarly: false,
+    housingCap: 14,
+    growthCap: 24,
     events,
-    (s: GameState) => {
+    onTick: (s: GameState) => {
       const kinds = s.events.map((e) => e.kind).join("+");
       if (kinds !== lastEventKinds) {
         for (const kind of s.events.map((e) => e.kind)) {
@@ -97,7 +96,7 @@ function runGrid(
       }
     },
     config,
-  );
+  });
 
   const tickOf = (phase: string): number | null => {
     const hit = phases.find((p) => p.startsWith(phase + "@"));

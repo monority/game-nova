@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
 const ROOT = path.resolve(fileURLToPath(new URL("../..", import.meta.url)));
 const PORT = Number(process.argv[2] ?? process.env.PORT ?? 8000);
 const HOST = "0.0.0.0";
-const HIDDEN = new Set([".git", "node_modules", ".freebuff", "test-results", "playwright-report"]);
+const HIDDEN = new Set(["node_modules", "test-results", "playwright-report"]);
 
 const TYPES = {
   ".html": "text/html; charset=utf-8",
@@ -66,7 +66,7 @@ function crumbs(rel) {
 async function resolveSafe(urlPath) {
   const decoded = decodeURIComponent(urlPath);
   const segments = path.posix.normalize(decoded).split("/");
-  if (segments.some((s) => HIDDEN.has(s) || s.startsWith(".env"))) return null;
+  if (segments.some((s) => HIDDEN.has(s) || s.startsWith("."))) return null;
   const target = path.resolve(ROOT, "." + path.posix.normalize(decoded));
   if (target !== ROOT && !target.startsWith(ROOT + path.sep)) return null;
   try {
@@ -98,7 +98,7 @@ const server = createServer(async (req, res) => {
 
   if (info.isDirectory()) {
     const entries = (await readdir(target, { withFileTypes: true }))
-      .filter((e) => !HIDDEN.has(e.name) && !e.name.startsWith(".env"))
+      .filter((e) => !HIDDEN.has(e.name) && !e.name.startsWith("."))
       .sort((a, b) => (a.isDirectory() === b.isDirectory() ? a.name.localeCompare(b.name) : a.isDirectory() ? -1 : 1));
 
     const rel = path.relative(ROOT, target);

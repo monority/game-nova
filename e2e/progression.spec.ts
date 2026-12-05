@@ -11,11 +11,14 @@ test.describe("NOVA progression", () => {
     await page.goto("/");
     await pause(page);
 
-    // --- scenario setup: treasury for 5 techs, planks for the run,
-    // workforce so pop15 is a stable milestone value ---
+    // --- scenario setup: timber for the three Age-1 techs (10+10+12), treasury
+    // for the Age-2 ones, workforce so pop15 is a stable milestone value ---
     await page.evaluate(() => {
       const s = window.__nova!.getState();
       s.resources.money = 1500;
+      // Age 1 buys knowledge with work, not money (owner, 2026-12-04): the three
+      // Age-1 technologies cost 32 wood in all, and the opening ships 12.
+      s.resources.wood = 40;
       s.resources.planks = 5;
       // Step072: Age 2 asks for a food stock (60), and the opening holds
       // exactly that — at 15 colonists it drains below the gate within two
@@ -71,9 +74,10 @@ test.describe("NOVA progression", () => {
     await expect(panel).toContainText("20 housing");
     // current values against thresholds (none complete at this point)
     await expect(panel).toContainText("15/20");
-    // 23 buildings since Step065 dropped the market, plus the D2 park that
-    // Step083 added to absorb its two unstaffed shops: 24.
-    await expect(panel).toContainText("24/30");
+    // 22 operational buildings at this point (Step152, re-pinned 2026-12-04):
+    // the Center, 10 residences, 5 gathering huts, 5 wells and the park. The
+    // five farms and the two free workshops of the money era are gone.
+    await expect(panel).toContainText("22/30");
     await expect(panel).toContainText("10/20");
     // no advance action exists past the last set
     await expect(page.locator("button[data-action='advance-age']")).toHaveCount(0);

@@ -13,6 +13,12 @@ export interface WorldConfig {
   woodDeposits?: readonly DepositSeed[];
   /** Finite stone deposits, normalized + deduped by cell. */
   stoneDeposits?: readonly DepositSeed[];
+  /**
+   * Finite foraging grounds (Step152): the Stone Age's food before the farm.
+   * Same bookkeeping as wood — cell-keyed, capped, regenerating slowly — so the
+   * band can eat without owning agriculture, and can never eat forever.
+   */
+  foodDeposits?: readonly DepositSeed[];
 }
 
 export interface World {
@@ -30,7 +36,7 @@ interface NormalizedWorldConfig {
   blockedCells: readonly string[];
 }
 
-export function normalizeWorldConfig(config: WorldConfig): NormalizedWorldConfig {
+function normalizeWorldConfig(config: WorldConfig): NormalizedWorldConfig {
   if (!Number.isInteger(config.width) || config.width < 1) {
     throw new Error(`world width must be a positive integer, got ${config.width}`);
   }

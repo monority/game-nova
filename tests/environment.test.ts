@@ -55,21 +55,24 @@ describe("pollution flows", () => {
     expect(state.pollution).toBe(before);
   });
 
-  it("Step083: the opening park exactly pays for its two unstaffed shops; a third idle shop tips the air", () => {
-    // The D2 opening has 10 workers for 5 farms + 5 wells, so both shops idle.
-    // They still earn their 2/tick connection floor, and since Step083 they
-    // also still emit: the park absorbs exactly that, net 0.
+  it("Step083: the stone-age opening emits nothing, so its park over-absorbs and the first shop tips the air", () => {
+    // 2026-12-04: the stone-age opening ships NO workshop, so day 0 emits
+    // nothing at all and the park has nothing to pay for. It stays on the
+    // board for its other half (regrowth), and net stays 0 because pollution
+    // never goes negative.
     const state = freshState();
     stepTicks(state, 3);
     const opening = pollutionFlows(state);
-    expect(opening.emissions).toBe(2);
+    expect(opening.emissions).toBe(0);
     expect(opening.absorption).toBe(ABSORPTION_PER_PARK_PER_TICK);
-    expect(opening.net).toBe(0);
+    // The flows are raw, not clamped: a park with nothing to absorb reads -2,
+    // and the stored pollution stays at 0.
+    expect(opening.net).toBe(-ABSORPTION_PER_PARK_PER_TICK);
 
-    // One more shop on an existing road is still unstaffed — and now it costs
-    // the air 1/tick instead of paying for itself for free. That is the
-    // free-revenue line (measured: 3 idle shops held pollution 0 through t=90
-    // under Step064's gate; they now take the colony to `critical`).
+    // The FIRST shop on an existing road is also unstaffed (10 workers for 10
+    // survival posts) — and it costs the air 1/tick, which the park no longer
+    // absorbs: the opening's free air was the price of the two shops it used to
+    // ship, and that price is gone with them.
     let spot: { x: number; y: number } | null = null;
     for (const road of Object.values(state.roads)) {
       for (const key of road.cells) {
@@ -88,7 +91,10 @@ describe("pollution flows", () => {
     stepTicks(state, 3);
     const extra = Object.values(state.buildings).find((b) => b.x === spot.x && b.y === spot.y);
     expect(extra?.staffed).toBe(false);
-    expect(pollutionFlows(state).net).toBe(1);
+    // One emitter against one park that absorbs 2: the air still improves
+    // (net -1) until a second shop stands. The park is no longer an exact
+    // payment, because there is nothing to pay for at day 0.
+    expect(pollutionFlows(state).net).toBe(-1);
   });
 
   it("Step083: says which park is load-bearing by what its removal would leave", () => {
@@ -96,23 +102,27 @@ describe("pollution flows", () => {
     stepTicks(state, 3);
     const park = Object.values(state.buildings).find((b) => b.type === "park");
     if (!park) throw new Error("park missing");
-    // The opening's park carries the two unstaffed shops: removing it alone
-    // would leave +2/tick and close admission 38 ticks later.
+    // 2026-12-04: with no emitter on day 0, the opening's park carries
+    // NOTHING — removing it would leave the air exactly as clean, so the panel
+    // must not announce a countdown for it.
     const without = pollutionIfMothballed(state, park.id);
-    expect(without?.net).toBe(2);
-    expect(without?.blocksInTicks).toBe(38);
-    // A park in a colony with no emitter is decoration: nothing to count down.
-    const clean = pollutingColony();
-    const wsId = Object.values(clean.buildings).find((b) => b.type === "workshop")?.id;
-    if (!wsId) throw new Error("workshop missing");
-    mustOk(applyCommand(clean, { kind: "setBuildingActive", id: wsId, active: false }));
-    mustOk(applyCommand(clean, { kind: "placeBuilding", type: "park", x: 12, y: 12 }));
-    stepTicks(clean, 3);
-    const spare = Object.values(clean.buildings).find((b) => b.x === 12 && b.y === 12);
-    if (!spare) throw new Error("park missing");
-    expect(pollutionIfMothballed(clean, spare.id)?.blocksInTicks).toBeNull();
+    expect(without?.net).toBe(0);
+    expect(without?.blocksInTicks).toBeNull();
+    // The opposite case is where the label earns its name: a park in a colony
+    // that DOES emit is load-bearing, and its removal opens a countdown.
+    const dirty = pollutingColony();
+    // The cell is asked for, never assumed (Step152 planted the opening's
+    // foraging grounds, and a hard-coded 12,12 can be one of them).
+    const spot = freeCell(dirty);
+    mustOk(applyCommand(dirty, { kind: "placeBuilding", type: "park", x: spot.x, y: spot.y }));
+    stepTicks(dirty, 3);
+    const bearing = Object.values(dirty.buildings).find((b) => b.x === spot.x && b.y === spot.y);
+    if (!bearing) throw new Error("park missing");
+    const loadBearing = pollutionIfMothballed(dirty, bearing.id);
+    expect(loadBearing?.net).toBeGreaterThan(0);
+    expect(loadBearing?.blocksInTicks).not.toBeNull();
     // Unknown id: no claim at all.
-    expect(pollutionIfMothballed(clean, "building-nope")).toBeNull();
+    expect(pollutionIfMothballed(dirty, "building-nope")).toBeNull();
   });
 
   it("parks absorb 2/tick to the floor, pollution clamps at 100", () => {
@@ -168,7 +178,11 @@ describe("environment persistence + alerts", () => {
     delete v14.pollution;
     const migrated = parseSave(v14);
     expect(migrated.pollution).toBe(0);
-    expect(migrated).toEqual(state);
+    // v14 predates the age field, and the chain defaults it to Age 1 — the
+    // stocked fixture is an Age-2 colony (2026-12-04), so the comparison is
+    // made where the migration actually lands.
+    expect(migrated.age).toBe(1);
+    expect(migrated).toEqual({ ...state, age: 1 });
 
     const dirty = pollutingColony();
     dirty.pollution = 42;

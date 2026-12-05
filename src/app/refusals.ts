@@ -27,6 +27,8 @@ const REFUSAL_LINES: Record<string, string> = {
   ageLocked: "that building needs a later age",
   insufficientMoney: "not enough money",
   insufficientWater: "not enough water",
+  // Age 1 currency (2026-12-04): a house, a farm, a well, a road of timber.
+  insufficientWood: "not enough wood",
   insufficientPlanks: "not enough planks",
   insufficientStone: "not enough stone",
   insufficientTools: "not enough tools",

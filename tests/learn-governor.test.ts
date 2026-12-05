@@ -708,13 +708,11 @@ describe.skipIf(!ENABLED)("learn the governor (Step107, opt-in)", () => {
           // le chemin mesuré reste celui d'avant, sans calcul supplémentaire.
           const flows = EMIT_RUNS ? emptyTickFlows() : undefined;
           const builds: BuildEvent[] = [];
-          const played = playGame(
-            -1,
-            false,
-            24,
-            24,
-            false,
-            (s) => {
+          const played = playGame({
+            stopEarly: false,
+            housingCap: 24,
+            growthCap: 24,
+            onTick: (s) => {
               // Step116: both marks are read one tick before a bill
               // (`MID_TICKS - 1`, then `markState`), never on the tick the
               // tool bill has just been charged. See `PlayResult.markState`.
@@ -722,22 +720,20 @@ describe.skipIf(!ENABLED)("learn the governor (Step107, opt-in)", () => {
               // Step118 : la trace brute, seulement quand on la demande.
               if (flows) countTick(counters, s, flows);
             },
-            map.config,
-            TICKS,
-            CAMP_CAP,
-            4,
-            "conditional-wood",
+            config: map.config,
+            tickBudget: TICKS,
+            campCap: CAMP_CAP,
             flows,
-            residence,
+            residencePolicy: residence,
             tuning,
-            TOOL_POLICY,
-            TOOL_RESERVE_LEAD,
-            WOOD_WAKE_CAP,
-            DEPOSIT_POLICY,
-            PARK_PRIORITY,
-            PARK_PLACEMENT,
-            EMIT_RUNS ? builds : undefined,
-          );
+            toolPolicy: TOOL_POLICY,
+            toolReserveLeadTicks: TOOL_RESERVE_LEAD,
+            woodWakeCap: WOOD_WAKE_CAP,
+            depositPolicy: DEPOSIT_POLICY,
+            parkPriority: PARK_PRIORITY,
+            parkPlacement: PARK_PLACEMENT,
+            buildTrace: EMIT_RUNS ? builds : undefined,
+          });
           const { markState, state: endState } = played;
           runs.set(map.name, {
             mid: mid ?? scoreGame(markState),

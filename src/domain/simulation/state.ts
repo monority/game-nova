@@ -1,8 +1,17 @@
 import { createInitialResourceStock, type ResourceStock } from "@/domain/resource/resource.js";
 import { createWorld, isBlocked, type World, type WorldConfig } from "@/domain/world/world.js";
-import { normalizeDeposits, type Deposits } from "@/domain/world/deposits.js";
+import { addDepositSeeds, normalizeDeposits, type Deposits } from "@/domain/world/deposits.js";
+import {
+  planForagingGrounds,
+  type ForagePlot,
+  type ForagingRequest,
+} from "@/domain/world/foraging.js";
 import { cellKey } from "@/domain/shared/cells.js";
 import { STARTING_AGE } from "@/content/progression.js";
+import {
+  D2_FOOD_GROUNDS,
+  FOOD_GROUND_AMOUNT_PER_CELL,
+} from "@/content/gathering.js";
 import { createBuilding, type Building } from "@/domain/building/building.js";
 import { createRoad, type Road } from "@/domain/road/road.js";
 import type { ActiveEvent, EventFrequency } from "@/domain/events/events.js";
@@ -31,6 +40,11 @@ export interface GameState {
   /** Finite cell-keyed deposits; exhausted entries remain at 0. */
   woodDeposits: Deposits;
   stoneDeposits: Deposits;
+  /**
+   * Foraging grounds (Step152): the food a band can GATHER before it farms.
+   * Finite like wood, and the only food source of a stone-age opening.
+   */
+  foodDeposits: Deposits;
   /** Global pollution stock, 0–100 (environment system, Step014). */
   pollution: number;
   /**
@@ -112,6 +126,7 @@ export function createInitialState(
     roads: {},
     woodDeposits: normalizeDeposits(config.woodDeposits ?? []),
     stoneDeposits: normalizeDeposits(config.stoneDeposits ?? []),
+    foodDeposits: normalizeDeposits(config.foodDeposits ?? []),
     pollution: 0,
     waterPressure: 0,
     waterCrisisTicks: 0,
@@ -149,6 +164,7 @@ function canonicalWorldConfig(config: WorldConfig): WorldConfig {
     blockedCells: [...(config.blockedCells ?? [])],
     woodDeposits: [...(config.woodDeposits ?? [])],
     stoneDeposits: [...(config.stoneDeposits ?? [])],
+    foodDeposits: [...(config.foodDeposits ?? [])],
   };
 }
 
@@ -164,7 +180,7 @@ function prePlaceColonyCenter(state: GameState): void {
     for (let x = state.world.width - 1; x >= 0; x--) {
       const key = cellKey(x, y);
       if (state.world.blockedCells[key]) continue;
-      if (state.woodDeposits[key] || state.stoneDeposits[key]) continue;
+      if (state.woodDeposits[key] || state.stoneDeposits[key] || state.foodDeposits[key]) continue;
       const anchor: Building = {
         id: COLONY_CENTER_ID,
         type: "colonyCenter",
@@ -194,26 +210,61 @@ function prePlaceColonyCenter(state: GameState): void {
  * staffing assigns on the first tick per the normal timing contract.
  * Treasury stays INITIAL_TREASURY (100): the opening pressure is
  * preserved, but the colony is viable (Step020 evidence).
+ *
+ * Step152 (2026-12-04): the colony no longer ships ANY farm. Five gathering
+ * huts stand on five foraging grounds instead (2 food/tick each, plus the
+ * Center's trickle = 11 against 10 mouths), so the opening is fed by the land
+ * it stands on and the farm becomes something the player buys. Same posts, same
+ * hands (five huts + five wells staff all ten colonists): only the SOURCE
+ * changed, and it now runs out.
  */
 const D2_POPULATION = 10;
 const D2_RESIDENCES = 10;
-const D2_FARMS = 5;
 const D2_WELLS = 5;
-const D2_WORKSHOPS = 2;
 const D2_PARKS = 1;
 /**
- * Starter planks (D3, 2026-11-20). Construction is paid in materials and the
- * workshops need wood the colony does not stock on day 0, while day 0 has 10
- * inhabitants for 12 job slots: without a stock, no workshop is staffed, no
- * plank is made, no residence is built — a closed loop. Measured at 12 planks
- * (six light buildings), the opening breaks by building one residence, which
- * frees the eleventh worker for a workshop.
+ * Starter timber (stone age, 2026-12-04). The opening used to be GIVEN two
+ * workshops and 12 planks, because a plank was the only way to build a house
+ * and the workshop was the only source of planks — a loop that had to be
+ * short-circuited by hand. Age 1 pays in wood now, so the short circuit is a
+ * bundle of felled logs instead: 12 wood is four light buildings (three each),
+ * enough to raise the housing or the first camp the colony needs without
+ * handing the player a finished industry.
  */
-const D2_PLANKS = 12;
+const D2_WOOD = 12;
+const D2_PLANKS = 0;
 // Tier1: exported as the single source of truth — storage derives its
 // base capacities from these (storage.ts), so the two can no longer drift.
 export const D2_FOOD = 60;
 export const D2_WATER = 40;
+
+/**
+ * The band's larder (Step152). `domain/world/foraging.ts` owns WHERE the plots
+ * go and why (a ground, a hut and a path reserved as one piece, one ground per
+ * hut); this only applies the answer to the state — deposits and the world
+ * config both, so a save round-trips the seeds exactly the way wood and stone
+ * already do.
+ *
+ * Seeded for the bare opening too: `?empty=1` must have somewhere to forage, or
+ * "start from nothing" would mean "start with no food source at all" — the dead
+ * colony the opening exists to avoid.
+ */
+function seedForagingGrounds(state: GameState): ForagePlot[] {
+  const anchor = state.buildings[COLONY_CENTER_ID];
+  if (!anchor) return [];
+  const request: ForagingRequest = {
+    world: state.world,
+    anchor,
+    occupied: new Set(Object.values(state.buildings).map((b) => cellKey(b.x, b.y))),
+    deposits: [state.woodDeposits, state.stoneDeposits, state.foodDeposits],
+    count: D2_FOOD_GROUNDS,
+    amount: FOOD_GROUND_AMOUNT_PER_CELL,
+  };
+  const { plots, seeds } = planForagingGrounds(request);
+  addDepositSeeds(state.foodDeposits, seeds);
+  state.worldConfig.foodDeposits = [...(state.worldConfig.foodDeposits ?? []), ...seeds];
+  return plots;
+}
 
 function composeD2Colony(state: GameState): void {
   const taken = new Set<string>();
@@ -236,15 +287,15 @@ function composeD2Colony(state: GameState): void {
    * that still has a free orthogonal neighbour: its road is placed there just
    * after, and a dense block could otherwise leave no room for it.
    */
+  function free(x: number, y: number): boolean {
+    if (x < 0 || y < 0 || x >= state.world.width || y >= state.world.height) return false;
+    const key = cellKey(x, y);
+    if (taken.has(key) || isBlocked(state.world, x, y)) return false;
+    return !state.woodDeposits[key] && !state.stoneDeposits[key] && !state.foodDeposits[key];
+  }
   function freeSpot(withRoad: boolean): { x: number; y: number } {
     const anchor = state.buildings[COLONY_CENTER_ID];
     if (!anchor) throw new Error("D2 colony has no Colony Center");
-    const free = (x: number, y: number): boolean => {
-      if (x < 0 || y < 0 || x >= state.world.width || y >= state.world.height) return false;
-      const key = cellKey(x, y);
-      if (taken.has(key) || isBlocked(state.world, x, y)) return false;
-      return !state.woodDeposits[key] && !state.stoneDeposits[key];
-    };
     let best: { x: number; y: number; ring: number; order: number } | null = null;
     for (let y = 0; y < state.world.height; y++) {
       for (let x = 0; x < state.world.width; x++) {
@@ -261,18 +312,16 @@ function composeD2Colony(state: GameState): void {
     taken.add(cellKey(best.x, best.y));
     return { x: best.x, y: best.y };
   }
-  const place = (type: "residence" | "farm" | "well" | "workshop" | "park", withRoad: boolean): void => {
-    const spot = freeSpot(withRoad);
+  const placeAt = (
+    type: "residence" | "gatheringHut" | "well" | "park",
+    spot: { x: number; y: number },
+    withRoad: boolean,
+    roadCell?: { x: number; y: number },
+  ): void => {
     if (withRoad) {
-      const road = neighbors
-        .map((d) => ({ x: spot.x + d.x, y: spot.y + d.y }))
-        .find((c) => {
-          if (c.x < 0 || c.y < 0 || c.x >= state.world.width || c.y >= state.world.height) return false;
-          const key = cellKey(c.x, c.y);
-          if (taken.has(key) || isBlocked(state.world, c.x, c.y)) return false;
-          if (state.woodDeposits[key] || state.stoneDeposits[key]) return false;
-          return true;
-        });
+      const road =
+        roadCell ??
+        neighbors.map((d) => ({ x: spot.x + d.x, y: spot.y + d.y })).find((c) => free(c.x, c.y));
       if (!road) throw new Error("world has no room for D2 roads");
       taken.add(cellKey(road.x, road.y));
       const roadId = "road-" + String(state.roadCounter);
@@ -286,18 +335,39 @@ function composeD2Colony(state: GameState): void {
     building.constructionTicksLeft = 0;
     state.buildings[id] = building;
   };
+  const place = (type: "residence" | "well" | "park", withRoad: boolean): void => {
+    placeAt(type, freeSpot(withRoad), withRoad);
+  };
+  // The larder first: grounds are seeded before anything else, so the
+  // settlement grows around them instead of covering them (Step152).
+  const grounds = seedForagingGrounds(state);
+  // The huts follow their grounds immediately, BEFORE the houses: measured on
+  // the shipped board, ten residences placed first took every free cell around
+  // the grounds and the opening shipped zero huts — the band starved on
+  // +1/tick. Where each plot is (ground, hut, path, one ground per hut) is
+  // `planForagingGrounds`' decision; this only applies it, in that order.
+  for (const ground of grounds) {
+    const spot = { x: ground.hutX, y: ground.hutY };
+    if (!free(spot.x, spot.y)) continue;
+    taken.add(cellKey(spot.x, spot.y));
+    placeAt("gatheringHut", spot, true, { x: ground.roadX, y: ground.roadY });
+  }
   for (let i = 0; i < D2_RESIDENCES; i++) place("residence", false);
-  for (let i = 0; i < D2_FARMS; i++) place("farm", true);
   for (let i = 0; i < D2_WELLS; i++) place("well", true);
-  for (let i = 0; i < D2_WORKSHOPS; i++) place("workshop", true);
-  // Step083: one park, the price of the two shops. Emission is not gated on
-  // staffing, so the unstaffed shops emit their 2/tick and the park absorbs
-  // exactly that. A park needs no road: absorption and regrowth are pure
-  // adjacency, so no road cell is spent on it.
+  // No workshop at day 0 (2026-12-04): Age 1 is the stone age and sawing is an
+  // Age-2 act. The shops were not only free, they were the only plank source,
+  // so the opening is what made the « usine » unavoidable.
+  //
+  // Step083 added a park to absorb the two unstaffed shops' emission (2/tick,
+  // since emission is not gated on staffing). Day 0 now emits nothing, and the
+  // park stays for its other half: it regrows an adjacent wood cell 1/tick,
+  // which is the stone age's fuel. A park needs no road: absorption and
+  // regrowth are pure adjacency, so no road cell is spent on it.
   for (let i = 0; i < D2_PARKS; i++) place("park", false);
   state.population = D2_POPULATION;
   state.resources.food = D2_FOOD;
   state.resources.water = D2_WATER;
+  state.resources.wood = D2_WOOD;
   state.resources.planks = D2_PLANKS;
 }
 
@@ -307,12 +377,19 @@ function composeD2Colony(state: GameState): void {
  * stands, so the opening teaches the loop instead of granting it.
  *
  * The stock is the D2 grant and must stay so: since D3 placement is paid in
- * materials, starting at 0 planks closes the loop for good (no lumber camp, so
- * no wood, so no plank), and an empty colony would be a dead colony rather than
- * a hard start. What changes is the STRUCTURES, not the means.
+ * materials, starting at 0 wood closes the loop for good (no lumber camp, so no
+ * wood, so nothing), and an empty colony would be a dead colony rather than a
+ * hard start. What changes is the STRUCTURES, not the means.
  */
 function grantEmptyOpening(state: GameState): void {
+  // Somewhere to forage (Step152): the bare band owns grounds even though it
+  // owns nothing else, so the first hut is a placement, not a miracle.
+  seedForagingGrounds(state);
   state.resources.food = D2_FOOD;
   state.resources.water = D2_WATER;
+  // A bare anchor needs more timber than the D2 colony's first move: bootstrapping
+  // a working pair costs two houses (6), a farm (3) and a well (5), so 12 would
+  // stop the colony one purchase short of its own first colonist.
+  state.resources.wood = D2_WOOD + 8;
   state.resources.planks = D2_PLANKS;
 }

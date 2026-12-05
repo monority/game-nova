@@ -30,9 +30,38 @@ export interface Building {
   level: number;
 }
 
+/**
+ * The buildings that put food in the granary (Step153): a farm, and since
+ * Step152 the gathering hut. One home, because the surfaces that ask — the
+ * staffing order, the food overlay, the food drill-down — were each comparing
+ * the type by hand, and adding the hut left one of them saying "no producing
+ * building" while five huts fed the colony.
+ *
+ * Not included: the Colony Center's trickle (it is not a food POST — nobody is
+ * posted to it) and the workshop's commerce. This is the player's answer to
+ * "who feeds us", not the arithmetic of the food phase.
+ */
+export function isFoodPost(type: BuildingType): boolean {
+  return type === "farm" || type === "gatheringHut";
+}
+
 /** Operational AND active: the filter every production/economy phase uses. */
 export function isActive(building: Building): boolean {
   return building.status === "operational" && building.active;
+}
+
+/**
+ * Active AND staffed — what a production phase means by "this post works"
+ * (Step153). The pair was written out by hand in five phases (farms, wells,
+ * workshops, twice in the tool bill); one home keeps a new post from being
+ * added to four of them and forgotten in the fifth, which is the shape of the
+ * bug `isFoodPost` was made for.
+ *
+ * Resting for want of a tool is deliberately NOT part of it: a post that is
+ * resting is still staffed, and the callers that care say `!isRestingForTools`.
+ */
+export function isWorking(building: Building): boolean {
+  return isActive(building) && building.staffed;
 }
 
 /** Count operational + active buildings of one type (mothball removes them). */

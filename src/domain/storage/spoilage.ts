@@ -1,5 +1,9 @@
 import type { GameState } from "@/domain/simulation/state.js";
-import { FOOD_SPOILAGE_RATE_PER_TICK } from "@/content/conservation.js";
+import {
+  FOOD_SPOILAGE_RATE_PER_TICK,
+  LEAN_SEASON_SPOILAGE_SURCHARGE,
+} from "@/content/conservation.js";
+import { isLeanSeason } from "@/domain/season/season.js";
 import {
   FOOD_PER_COLONIST_PER_TICK,
   foodProductionForTick,
@@ -19,8 +23,23 @@ import { foodCapacity } from "@/domain/storage/storage.js";
  *
  * Returns whole units only, never more than the stock itself.
  */
-export function spoilFood(stock: number, carry: number): { spoiled: number; carry: number } {
-  const loss = Math.max(0, stock) * FOOD_SPOILAGE_RATE_PER_TICK + carry;
+/**
+ * The rate the tick really applies (Step152): the base rate, plus the lean
+ * season's surcharge — the weather takes its share of the harvest, which is
+ * what the owner asked for in winter (« les fruits se détériorent plus vite à
+ * cause du temps »). A surcharge on the ONE conservation law, never a second
+ * per-source rate: the granary is one stock.
+ */
+export function foodSpoilageRate(tick: number): number {
+  return FOOD_SPOILAGE_RATE_PER_TICK + (isLeanSeason(tick) ? LEAN_SEASON_SPOILAGE_SURCHARGE : 0);
+}
+
+export function spoilFood(
+  stock: number,
+  carry: number,
+  rate: number = FOOD_SPOILAGE_RATE_PER_TICK,
+): { spoiled: number; carry: number } {
+  const loss = Math.max(0, stock) * rate + carry;
   const whole = Math.max(0, Math.floor(loss));
   return { spoiled: Math.min(whole, Math.max(0, stock)), carry: loss - whole };
 }
@@ -31,12 +50,12 @@ export function spoilFood(stock: number, carry: number): { spoiled: number; carr
  * that drains to zero, whatever it currently holds — the emptying test used by
  * `foodTicksRemaining` and the reserve doctrine alike (one law, one home).
  */
-export function foodEquilibriumStock(population: number, production: number): number {
-  return (
-    (production * (1 - FOOD_SPOILAGE_RATE_PER_TICK) -
-      population * FOOD_PER_COLONIST_PER_TICK) /
-    FOOD_SPOILAGE_RATE_PER_TICK
-  );
+export function foodEquilibriumStock(
+  population: number,
+  production: number,
+  rate: number = FOOD_SPOILAGE_RATE_PER_TICK,
+): number {
+  return (production * (1 - rate) - population * FOOD_PER_COLONIST_PER_TICK) / rate;
 }
 
 /**
@@ -61,7 +80,7 @@ export function hasKeepers(state: GameState): boolean {
  * colony is empty, so the first arrival does not receive a burst of the loss
  * it missed.
  */
-export function foodSpoils(state: GameState): boolean {
+function foodSpoils(state: GameState): boolean {
   return hasKeepers(state);
 }
 
@@ -73,7 +92,11 @@ export function foodSpoils(state: GameState): boolean {
  */
 export function applyFoodSpoilage(state: GameState): number {
   if (!foodSpoils(state)) return 0;
-  const { spoiled, carry } = spoilFood(state.resources.food, state.foodSpoilCarry);
+  const { spoiled, carry } = spoilFood(
+    state.resources.food,
+    state.foodSpoilCarry,
+    foodSpoilageRate(state.tick),
+  );
   state.resources.food = Math.max(0, state.resources.food - spoiled);
   state.foodSpoilCarry = carry;
   return spoiled;
@@ -97,14 +120,17 @@ export function foodTicksRemaining(state: GameState): number | null {
   if (!foodSpoils(state)) return null;
   // Same basis as the projection: the ticks being walked are the ones ahead.
   const production = foodProductionForTick(state, state.tick + 1);
-  if (foodEquilibriumStock(state.population, production) > 0) return null;
+  // The COMING tick's rate: a countdown that ignored the winter surcharge
+  // would promise days the granary does not have (Step152).
+  const rate = foodSpoilageRate(state.tick + 1);
+  if (foodEquilibriumStock(state.population, production, rate) > 0) return null;
   const need = state.population * FOOD_PER_COLONIST_PER_TICK;
   let stock = state.resources.food;
   let carry = state.foodSpoilCarry;
   let ticks = 0;
   while (stock > 0 && ticks < 10000) {
     const afterHarvest = stock + production;
-    const loss = spoilFood(afterHarvest, carry);
+    const loss = spoilFood(afterHarvest, carry, rate);
     carry = loss.carry;
     stock = afterHarvest - loss.spoiled - need;
     ticks += 1;
@@ -113,7 +139,7 @@ export function foodTicksRemaining(state: GameState): number | null {
 }
 
 /** Exact outcome of the coming tick for food (pure). */
-export interface FoodTickProjection {
+interface FoodTickProjection {
   /** Harvest of the tick (staffed farms + Center trickle, as the phase reads it). */
   production: number;
   /** Units the colonists will really eat (the need is capped by the stock). */
@@ -151,12 +177,13 @@ export function foodTicksToCap(state: GameState): number | null {
   if (state.resources.food >= cap) return 0;
   if (cap <= 0) return null;
   const production = foodProductionForTick(state, state.tick + 1);
+  const rate = foodSpoilageRate(state.tick + 1);
   const need = state.population * FOOD_PER_COLONIST_PER_TICK;
   let stock = state.resources.food;
   let carry = state.foodSpoilCarry;
   for (let ticks = 1; ticks <= 10000; ticks++) {
     const harvest = stock + production;
-    const loss = spoilFood(harvest, carry);
+    const loss = spoilFood(harvest, carry, rate);
     carry = loss.carry;
     const afterSpoilage = harvest - loss.spoiled;
     const next = Math.min(afterSpoilage - Math.min(afterSpoilage, need), cap);
@@ -188,7 +215,7 @@ export function projectFoodTick(state: GameState): FoodTickProjection {
   // Mirror of the phase: no keeper, no loss (Step101). The carried fraction
   // is not consumed either, so the projection matches the tick exactly.
   const loss = foodSpoils(state)
-    ? spoilFood(harvest, state.foodSpoilCarry)
+    ? spoilFood(harvest, state.foodSpoilCarry, foodSpoilageRate(state.tick + 1))
     : { spoiled: 0, carry: state.foodSpoilCarry };
   const afterSpoilage = harvest - loss.spoiled;
   const eaten = Math.min(afterSpoilage, state.population * FOOD_PER_COLONIST_PER_TICK);

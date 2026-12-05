@@ -12,7 +12,7 @@ import type { applyCommand } from "@/domain/simulation/commands.js";
  * stays unmodified (S2 parity rule).
  */
 
-export interface NovaHandle {
+interface NovaHandle {
   getState(): GameState;
   stats(): ColonyStats;
   command(command: Parameters<typeof applyCommand>[1]): ReturnType<typeof applyCommand>;

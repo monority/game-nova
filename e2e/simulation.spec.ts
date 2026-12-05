@@ -15,6 +15,11 @@ test.describe("NOVA simulation", () => {
       const h = window.__nova!;
       const s = h.getState();
       s.resources.money = 500;
+      // Age 1 pays in timber (2026-12-04): 3 farms (9), 3 wells (15) and 6
+      // homes (18) are 42 wood, and the opening ships 12. The grant is what
+      // makes the deterministic build below a QUESTION about growth rather
+      // than about the purse.
+      s.resources.wood = 200;
       s.resources.water = 10; // admission headroom during the growth race
       const key = (x: number, y: number) => `${x},${y}`;
       const used = new Set<string>();
@@ -99,7 +104,7 @@ test.describe("NOVA simulation", () => {
     expect(final.food).toBeGreaterThan(0); // sustained, not starving
   });
   test("environment: parks keep air clean; removing them degrades quality", async ({ page }) => {
-    await page.goto("/");
+    await page.goto("/?view=full"); // the assertions read cockpit-only rows
     await pause(page);
 
     // Step083 moved emission onto ACTIVITY: an active workshop pollutes whether
@@ -111,6 +116,13 @@ test.describe("NOVA simulation", () => {
       const h = window.__nova!;
       const s = h.getState();
       s.resources.money = 500;
+      // Age 1 pays in timber, and the workshop this test needs is an Age-2
+      // building (owner, 2026-12-04): a saw is not a stone-age act. The
+      // scenario therefore opens Age 2 and funds the materials — the park's
+      // law, which is what is being measured, is age-independent.
+      s.resources.wood = 200;
+      s.resources.stone = 20;
+      s.age = 2;
       s.resources.water = 80;
       s.resources.food = 120;
       s.population = 16; // more colonists than workplaces: every one is staffed

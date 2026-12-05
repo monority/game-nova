@@ -1,14 +1,27 @@
 /**
  * Building catalog — content, not rules (docs/CODE-STRUCTURE.md §6).
  * Costs are materials first (D3, 2026-11-20): housing and production buildings
- * are paid in planks, heavy buildings add stone, and money pays infrastructure
- * and civic buildings only. Material costs stay alongside the unchanged
- * contract: 2-tick construction, capacity-1 workplaces, capacity-1 residences,
- * Workshop placement costs 1 Water.
+ * are paid in materials, heavy buildings add stone, and money pays
+ * infrastructure and civic buildings only. Material costs stay alongside the
+ * unchanged contract: 2-tick construction, capacity-1 workplaces, capacity-1
+ * residences, Workshop placement costs 1 Water.
+ *
+ * AGE 1 IS THE STONE AGE (owner, 2026-12-04: « le fait d'avoir une usine n'a pas
+ * de sens, l'âge 1 devrait être l'âge de pierre »). The primitive age builds
+ * from WOOD and STONE, never from planks: a plank is sawn timber, and it needs
+ * the workshop, which therefore cannot exist yet. `woodCost` is the Age-1
+ * currency the catalog was missing — before it, every light building cost 1
+ * plank, so the workshop was the colony's only way to grow and the day-0
+ * colony had to be GIVEN two workshops and 12 planks to escape the loop. The
+ * loop is gone: a house is felled, not sawn.
+ *
+ * Planks keep a consumer (the warehouse, and anything added later), so the
+ * workshop still pays for itself on the day it unlocks.
  */
 
 export type BuildingType =
   | "residence"
+  | "gatheringHut"
   | "farm"
   | "well"
   | "workshop"
@@ -18,12 +31,17 @@ export type BuildingType =
   | "warehouse"
   | "colonyCenter";
 
-export interface BuildingDefinition {
+interface BuildingDefinition {
   type: BuildingType;
   displayName: string;
   constructionTicks: number;
   moneyCost: number;
-  /** One-off plank cost (physical materials, Step006). */
+  /**
+   * One-off WOOD cost (Age 1, 2026-12-04). The primitive age pays in felled
+   * timber: a staffed camp yields 2/tick, so a house is two ticks of one camp.
+   */
+  woodCost: number;
+  /** One-off plank cost (physical materials, Step006; Age 2 and up). */
   plankCost: number;
   /**
    * One-off stone cost (heavy buildings, D3 2026-11-20). The quarry is never
@@ -45,9 +63,10 @@ export const BUILDING_DEFINITIONS: Record<BuildingType, BuildingDefinition> = {
     type: "residence",
     displayName: "Residence",
     constructionTicks: 2,
-    // Housing is built from planks, never from money (D3).
+    // Housing is built from timber, never from money (D3).
     moneyCost: 0,
-    plankCost: 1,
+    woodCost: 3,
+    plankCost: 0,
     stoneCost: 0,
     waterCost: 0,
     jobCapacity: 0,
@@ -58,7 +77,29 @@ export const BUILDING_DEFINITIONS: Record<BuildingType, BuildingDefinition> = {
     displayName: "Farm",
     constructionTicks: 2,
     moneyCost: 0,
-    plankCost: 1,
+    woodCost: 3,
+    plankCost: 0,
+    stoneCost: 0,
+    waterCost: 0,
+    jobCapacity: 1,
+    housingCapacity: 0,
+  },
+  /**
+   * The Stone Age's first food post (Step152, owner 2026-12-04): a hut on a
+   * foraging ground. Same law as the lumber camp — one hand, a finite adjacent
+   * deposit, 2/tick — but it feeds people instead of building them.
+   *
+   * Deliberately WORSE than a farm per hand (2 against 3) and not renewable by
+   * itself: gathering is what a band does before it has agriculture, so the hut
+   * must be cheap (2 wood) and temporary, and the farm must be the answer.
+   */
+  gatheringHut: {
+    type: "gatheringHut",
+    displayName: "Gathering Hut",
+    constructionTicks: 2,
+    moneyCost: 0,
+    woodCost: 2,
+    plankCost: 0,
     stoneCost: 0,
     waterCost: 0,
     jobCapacity: 1,
@@ -68,10 +109,13 @@ export const BUILDING_DEFINITIONS: Record<BuildingType, BuildingDefinition> = {
     type: "well",
     displayName: "Well",
     constructionTicks: 2,
-    // Infrastructure, paid in money (D3): a well built from planks would make
+    // Infrastructure, paid in TIMBER since 2026-12-04: money does not exist in
+    // Age 1, and a well is the colony's first growth purchase. It was paid in
+    // money beforehand for a different reason (D3): a plank-priced well made
     // water depend on planks while planks depend on water — measured deadlock
-    // at t=450 (water 0, workshops resting, planks 0, no well affordable).
-    moneyCost: 25,
+    // at t=450. Timber has no such loop: the camp is on the board from tick 0.
+    moneyCost: 0,
+    woodCost: 5,
     plankCost: 0,
     stoneCost: 0,
     waterCost: 0,
@@ -82,10 +126,16 @@ export const BUILDING_DEFINITIONS: Record<BuildingType, BuildingDefinition> = {
     type: "workshop",
     displayName: "Workshop",
     constructionTicks: 2,
+    // Age 2: sawing is not a stone-age act. It is built from timber and
+    // masonry, NEVER from planks — it is the only plank source, so a plank
+    // price would be a closed loop at the door.
+    requiredAge: 2,
     moneyCost: 0,
-    // Transformation costs more than extraction: it also needs 1 Water.
-    plankCost: 2,
-    stoneCost: 0,
+    woodCost: 6,
+    // Transformation costs more than extraction: stone for the frame and
+    // 1 Water for the work.
+    plankCost: 0,
+    stoneCost: 2,
     waterCost: 1,
     jobCapacity: 1,
     housingCapacity: 0,
@@ -95,7 +145,8 @@ export const BUILDING_DEFINITIONS: Record<BuildingType, BuildingDefinition> = {
     displayName: "Lumber Camp",
     constructionTicks: 2,
     moneyCost: 0,
-    plankCost: 1,
+    woodCost: 2,
+    plankCost: 0,
     stoneCost: 0,
     waterCost: 0,
     jobCapacity: 1,
@@ -106,8 +157,10 @@ export const BUILDING_DEFINITIONS: Record<BuildingType, BuildingDefinition> = {
     displayName: "Quarry",
     constructionTicks: 2,
     moneyCost: 0,
-    // The bootstrap building: planks only, never stone.
-    plankCost: 4,
+    // The bootstrap building: felled timber only, never stone (it is the only
+    // stone producer) and never planks (it comes before the workshop).
+    woodCost: 8,
+    plankCost: 0,
     stoneCost: 0,
     waterCost: 0,
     jobCapacity: 1,
@@ -119,6 +172,7 @@ export const BUILDING_DEFINITIONS: Record<BuildingType, BuildingDefinition> = {
     constructionTicks: 2,
     // Day-0 anchor, never player-placed.
     moneyCost: 0,
+    woodCost: 0,
     plankCost: 0,
     stoneCost: 0,
     waterCost: 0,
@@ -130,8 +184,9 @@ export const BUILDING_DEFINITIONS: Record<BuildingType, BuildingDefinition> = {
     type: "park",
     displayName: "Park",
     constructionTicks: 2,
-    // Civic: the one Age-1 building still bought with money (D3).
-    moneyCost: 25,
+    // Civic, and moneyless like the rest of Age 1: a tended grove of stakes.
+    moneyCost: 0,
+    woodCost: 4,
     plankCost: 0,
     stoneCost: 0,
     waterCost: 0,
@@ -145,7 +200,9 @@ export const BUILDING_DEFINITIONS: Record<BuildingType, BuildingDefinition> = {
     constructionTicks: 2,
     moneyCost: 0,
     // industry-gated storage (Step031): expanding past the colony base
-    // requires planks, so storage competes with construction.
+    // requires sawn planks, so storage competes with construction — and, since
+    // the workshop is Age 2, it is the Age-1 colony's first reason to want one.
+    woodCost: 0,
     plankCost: 2,
     // The first heavy building: it is where stone starts being spent (D3).
     stoneCost: 8,
@@ -156,7 +213,69 @@ export const BUILDING_DEFINITIONS: Record<BuildingType, BuildingDefinition> = {
   },
 };
 
+/**
+ * Age-2 currency sweep (owner, 2026-12-05 : « à l'âge 2, les planches doivent
+ * servir »). The stone age pays its light buildings in felled timber, because
+ * sawn planks need the workshop and the workshop does not exist yet. From Age 2
+ * the SAME buildings are bought in planks: the workshop finally has a customer
+ * for its output, and a colony that ran out of trees can still grow with the
+ * stock it sawed.
+ *
+ * Deliberately NOT swept:
+ * - the workshop, which PRODUCES planks — a plank price would be a closed loop
+ *   at the door (and it would let a workshop-less colony pay for one);
+ * - the quarry, the only stone producer, kept on timber so stone never depends
+ *   on itself;
+ * - the warehouse, already priced in planks + stone since Age 2.
+ * The rate is 1 plank per wood of the Age-1 price: a workshop batch turns 2
+ * wood into 2 planks, so the two currencies trade at par.
+ */
+const PLANKS_AT_AGE_2: readonly BuildingType[] = [
+  "residence",
+  "farm",
+  "gatheringHut",
+  "lumberCamp",
+  "well",
+  "park",
+];
+
+/**
+ * What a building costs in raw materials FOR THE GIVEN AGE. Single source of
+ * truth: placement validation, the command's deduction and the palette label
+ * all read it, so a price can no longer be checked in one currency and charged
+ * in another.
+ */
+export function buildingMaterialCost(
+  type: BuildingType,
+  age: number,
+): { wood: number; planks: number } {
+  const definition = BUILDING_DEFINITIONS[type];
+  if (age >= 2 && PLANKS_AT_AGE_2.includes(type)) {
+    return { wood: 0, planks: definition.woodCost };
+  }
+  return { wood: definition.woodCost, planks: definition.plankCost };
+}
+
+/**
+ * What one road cell costs, from Age 3 on.
+ *
+ * Age 1 lays trampled paths for nothing: money does not exist before Age 2
+ * (owner, 2026-12-04). Age 2 lays them for nothing too (owner, 2026-12-05 :
+ * « les routes seront dispo plus tard pour améliorer la vitesse mais en âge
+ * simple ce n'est pas nécessaire ») : la route de base est un CHEMIN, pas un
+ * ouvrage, et elle est de toute façon obligatoire pour staffer un atelier — la
+ * facturer à l'âge où la colonie arrive sans un sou la privait de tout moyen
+ * de construire. Ce qui s'achète plus tard, c'est la route qui améliore la
+ * vitesse (pavés, `cobbledRoads`), pas le sentier.
+ */
 export const ROAD_MONEY_COST_PER_CELL = 5;
+
+/** L'âge à partir duquel une cellule de route se paie. */
+const ROAD_PRICE_START_AGE = 3;
+
+export function roadMoneyCostPerCell(state: { age: number }): number {
+  return state.age >= ROAD_PRICE_START_AGE ? ROAD_MONEY_COST_PER_CELL : 0;
+}
 
 /**
  * Residence levels — the colony's spine (Step104, owner decision 2026-11-24:

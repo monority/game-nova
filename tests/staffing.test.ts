@@ -6,6 +6,7 @@ import { stepTicks } from "@/domain/simulation/tick.js";
 import { getStaffingOverview } from "@/application/queries/staffing.js";
 import { getAlerts } from "@/application/queries/analysis.js";
 import { getColonyStats } from "@/application/queries/stats.js";
+import { idleLine, workforceLine } from "@/app/ui/copy/workforce.js";
 import { assignJobs } from "@/domain/jobs/jobs.js";
 import { stockedState, mustOk, stripToAnchor } from "./helpers.js";
 
@@ -217,9 +218,10 @@ describe("the ceiling's cost, by kind (Step095)", () => {
     expect(stats).toMatchObject({ staffedWorkplaces: 1, eligibleWorkplaces: 3 });
     // Both kinds are counted once, and the list is a group, not the entries:
     // equal counts fall back to the catalog name so the row cannot reshuffle.
+    const noWorkers = [{ reason: "no_workers", label: "no workers", count: 1 }];
     expect(stats.idleWorkplaces).toEqual([
-      { type: "well", name: "Well", count: 1 },
-      { type: "workshop", name: "Workshop", count: 1 },
+      { type: "well", name: "Well", count: 1, causes: noWorkers },
+      { type: "workshop", name: "Workshop", count: 1, causes: noWorkers },
     ]);
   });
 
@@ -245,8 +247,18 @@ describe("the ceiling's cost, by kind (Step095)", () => {
     stepTicks(two, 2);
     two.population = 1;
     expect(getColonyStats(two).idleWorkplaces).toEqual([
-      { type: "workshop", name: "Workshop", count: 2 },
-      { type: "well", name: "Well", count: 1 },
+      {
+        type: "workshop",
+        name: "Workshop",
+        count: 2,
+        causes: [{ reason: "no_workers", label: "no workers", count: 2 }],
+      },
+      {
+        type: "well",
+        name: "Well",
+        count: 1,
+        causes: [{ reason: "no_workers", label: "no workers", count: 1 }],
+      },
     ]);
 
     const full = bare();
@@ -256,8 +268,10 @@ describe("the ceiling's cost, by kind (Step095)", () => {
     expect(getColonyStats(full).idleWorkplaces).toEqual([]);
 
     // Same colony, no wood: the third post is unstaffed, but it is short of
-    // INPUT — the tick's own verdict — not of hands. Counting it here would
-    // make this line accuse the workforce for a workshop defect.
+    // INPUT — the tick's own verdict — not of hands. The line names it WITH
+    // that cause (Step143): dropping it read exactly like a shortage of
+    // colonists, and left the player no way to find the workshop the tick had
+    // skipped.
     const starved = bare();
     workplaceRow(starved, ["farm", "well", "workshop"]);
     starved.population = 3;
@@ -269,6 +283,137 @@ describe("the ceiling's cost, by kind (Step095)", () => {
       ["staffed", null, "operational"],
       ["idle", "no-input", "insufficient_input"],
     ]);
-    expect(getColonyStats(starved).idleWorkplaces).toEqual([]);
+    expect(getColonyStats(starved).idleWorkplaces).toEqual([
+      {
+        type: "workshop",
+        name: "Workshop",
+        count: 1,
+        causes: [{ reason: "insufficient_input", label: "no input", count: 1 }],
+      },
+    ]);
+  });
+
+  it("names a post the road never reached and a post the player mothballed (Step143)", () => {
+    const colony = bare();
+    colony.resources.money = 500;
+    // Road only along x = 0..1: the well at x = 5 is never eligible.
+    mustOk(
+      applyCommand(colony, { kind: "placeRoads", cells: [cellKey(0, 3), cellKey(1, 3)] }),
+    );
+    mustOk(applyCommand(colony, { kind: "placeBuilding", type: "farm", x: 0, y: 2 }));
+    mustOk(applyCommand(colony, { kind: "placeBuilding", type: "well", x: 5, y: 2 }));
+    mustOk(applyCommand(colony, { kind: "placeBuilding", type: "workshop", x: 1, y: 2 }));
+    stepTicks(colony, 2);
+    const camp = Object.values(colony.buildings).find((b) => b.type === "workshop");
+    if (!camp) throw new Error("workshop not placed");
+    // The player's own act: a post that exists and holds nobody.
+    mustOk(applyCommand(colony, { kind: "setBuildingActive", id: camp.id, active: false }));
+    colony.population = 3;
+
+    // Neither is short of hands, so the ratio above cannot see them — and the
+    // old line filtered BOTH out (`state` was `"idle"` only). Equal counts
+    // fall back to the catalog name, so "Well" comes before "Workshop".
+    expect(getColonyStats(colony).idleWorkplaces).toEqual([
+      {
+        type: "well",
+        name: "Well",
+        count: 1,
+        causes: [{ reason: "disconnected", label: "no road", count: 1 }],
+      },
+      {
+        type: "workshop",
+        name: "Workshop",
+        count: 1,
+        causes: [{ reason: "inactive", label: "inactive", count: 1 }],
+      },
+    ]);
+  });
+
+  it("splits one kind by cause instead of blaming the workforce for both (Step143)", () => {
+    const colony = bare();
+    colony.resources.money = 500;
+    mustOk(
+      applyCommand(colony, {
+        kind: "placeRoads",
+        cells: [0, 1, 2, 3, 4].map((x) => cellKey(x, 3)),
+      }),
+    );
+    mustOk(applyCommand(colony, { kind: "placeBuilding", type: "farm", x: 0, y: 2 }));
+    mustOk(applyCommand(colony, { kind: "placeBuilding", type: "well", x: 1, y: 2 }));
+    // Two workshops, then no wood: the first is skipped by the conditional
+    // wood budget (`no-input`), the camp takes the last free pair of hands and
+    // the second workshop is short of HANDS (`no-workers`) — one kind, two
+    // different causes, which a single group count cannot say.
+    mustOk(applyCommand(colony, { kind: "placeBuilding", type: "workshop", x: 2, y: 2 }));
+    mustOk(applyCommand(colony, { kind: "placeBuilding", type: "lumberCamp", x: 3, y: 2 }));
+    mustOk(applyCommand(colony, { kind: "placeBuilding", type: "workshop", x: 4, y: 2 }));
+    stepTicks(colony, 2);
+    colony.population = 3;
+    colony.resources.wood = 0;
+
+    expect(getStaffingOverview(colony).entries.map((e) => [e.type, e.state, e.activity])).toEqual([
+      ["farm", "staffed", "operational"],
+      ["well", "staffed", "operational"],
+      ["workshop", "idle", "insufficient_input"],
+      ["lumberCamp", "staffed", "insufficient_input"],
+      ["workshop", "idle", "no_workers"],
+    ]);
+    const idle = getColonyStats(colony).idleWorkplaces;
+    expect(idle).toEqual([
+      {
+        type: "workshop",
+        name: "Workshop",
+        count: 2,
+        // Equal counts fall back to the tag, so the row cannot reshuffle.
+        causes: [
+          { reason: "insufficient_input", label: "no input", count: 1 },
+          { reason: "no_workers", label: "no workers", count: 1 },
+        ],
+      },
+    ]);
+    // R1's third term: every colonist holds a post, so no hand is spare —
+    // the two vacant workshops are the whole story.
+    expect(getColonyStats(colony).spareWorkers).toBe(0);
+  });
+});
+
+describe("the workforce rows (Step143 R1)", () => {
+  it("names the cause on the idle row and states the free hands on the ratio", () => {
+    // Short of hands: no tag, so the reference line keeps the length it had.
+    const short = bare();
+    workplaceRow(short, ["farm", "well", "workshop"]);
+    short.population = 1;
+    const shortStats = getColonyStats(short);
+    expect(workforceLine(shortStats)).toBe("1 / 3 staffed");
+    expect(idleLine(shortStats)).toBe("1 Well · 1 Workshop");
+
+    // Short of WOOD: the same ratio, but the row now says why.
+    const starved = bare();
+    workplaceRow(starved, ["farm", "well", "workshop"]);
+    starved.population = 3;
+    starved.resources.wood = 0;
+    const starvedStats = getColonyStats(starved);
+    // One hand is spare AND the workshop is vacant for want of wood: the
+    // ratio alone would have read as a shortage of hands.
+    expect(workforceLine(starvedStats)).toBe("2 / 3 staffed · 1 spare");
+    expect(idleLine(starvedStats)).toBe("1 Workshop (no input)");
+
+    // More hands than posts: the ratio is full, and the spare count is the
+    // only thing that says two colonists have nothing to do.
+    const spare = bare();
+    workplaceRow(spare, ["farm", "well"]);
+    spare.population = 4;
+    const spareStats = getColonyStats(spare);
+    expect(workforceLine(spareStats)).toBe("2 / 2 staffed · 2 spare");
+    expect(idleLine(spareStats)).toBe("");
+
+    // Every post staffed: the spare term is not paid for (Step119's rule).
+    const full = bare();
+    workplaceRow(full, ["farm", "well", "workshop"]);
+    full.population = 3;
+    full.resources.wood = 8;
+    const fullStats = getColonyStats(full);
+    expect(workforceLine(fullStats)).toBe("3 / 3 staffed");
+    expect(idleLine(fullStats)).toBe("");
   });
 });

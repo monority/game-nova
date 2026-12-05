@@ -352,13 +352,12 @@ function measure(scenario: Scenario): Metrics {
   };
 
   const flows = emptyTickFlows();
-  const { state, phases } = playGame(
-    -1,
-    scenario.stopEarly,
-    scenario.housingCap,
-    scenario.growthCap,
-    scenario.events,
-    (s: GameState) => {
+  const { state, phases } = playGame({
+    stopEarly: scenario.stopEarly,
+    housingCap: scenario.housingCap,
+    growthCap: scenario.growthCap,
+    events: scenario.events,
+    onTick: (s: GameState) => {
       const L = m.labour;
       const eligible = staffingOrder(s);
       const cap = (b: (typeof eligible)[number]) => BUILDING_DEFINITIONS[b.type].jobCapacity;
@@ -467,13 +466,13 @@ function measure(scenario: Scenario): Metrics {
           : Math.min(m.minMoneyAfter50, s.resources.money);
       }
     },
-    scenario.config,
-    scenario.budget,
-    scenario.campCap ?? 1,
-    scenario.workshopCap ?? 4,
-    scenario.policy,
+    config: scenario.config,
+    tickBudget: scenario.budget,
+    campCap: scenario.campCap ?? 1,
+    workshopCap: scenario.workshopCap ?? 4,
+    policy: scenario.policy,
     flows,
-  );
+  });
 
   const age2 = phases.find((p) => p.startsWith("age2@"));
   m.age2Tick = age2 ? Number(age2.split("@")[1]) : null;

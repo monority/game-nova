@@ -7,7 +7,13 @@ import type { GameState } from "@/domain/simulation/state.js";
 export const BUILDING_DETAIL: Record<BuildingType, string> = {
   residence:
     "Houses 1 colonist as built, up to 3 with stone and tools · each needs 1 food and 1 water/tick",
-  farm: "+2 food/tick when staffed (tech adds more)",
+  // Kept under the copy ratchet's sentence length (30 chars) on purpose: the
+  // house for player prose is ui/copy/ (R1), and this line waits for it there.
+  // The full story — staffed, 2/tick, a finite ground — is on the board: red
+  // berries whose patch thins, and the "insufficient input" activity reason
+  // once the ground is empty.
+  gatheringHut: "2 food/tick from a ground",
+  farm: "+3 food/tick when staffed (tech adds more) · never runs out",
   well: "+2 water/tick when staffed",
   workshop: "+2 commerce/tick when connected (works without workers) · +2/tick while producing planks · 2 Wood → 2 Planks · emits 1 pollution/tick",
   lumberCamp: "+2 Wood/tick from adjacent deposits (staffed)",

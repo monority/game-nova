@@ -2,7 +2,7 @@ import type { GameState } from "@/domain/simulation/state.js";
 import { isActive } from "@/domain/building/building.js";
 import { isRestingForTools } from "@/domain/building/tools.js";
 import { techLevel } from "@/domain/progression/progression.js";
-import { extractAdjacent } from "@/domain/world/deposits.js";
+import { extractFromSources } from "@/domain/world/deposits.js";
 import { addStone, addWood } from "@/domain/resource/resource.js";
 import { cellKey, compareCellCoords, orthogonalNeighbors } from "@/domain/shared/cells.js";
 import type { Building } from "@/domain/building/building.js";
@@ -18,7 +18,7 @@ import { applyLogistics, buildLogisticsMap } from "@/domain/logistics/logistics.
  */
 
 export const WOOD_PER_LUMBER_CAMP_PER_TICK = 2;
-export const STONE_PER_QUARRY_PER_TICK = 2;
+const STONE_PER_QUARRY_PER_TICK = 2;
 /** Primitive unstaffed collection of the Colony Center anchor. */
 export const WOOD_PER_COLONY_CENTER_PER_TICK = 1;
 
@@ -56,17 +56,6 @@ export function projectedExtraction(
   return Math.min(share, adjacent);
 }
 
-function extractShares(
-  deposits: GameState["woodDeposits"],
-  sources: Array<{ x: number; y: number; share: number }>,
-): number {
-  let taken = 0;
-  for (const { x, y, share } of sources) {
-    taken += extractAdjacent(deposits, x, y, share);
-  }
-  return taken;
-}
-
 /** Tick phase 3: wood extraction (staffed camps + unstaffed Colony Center,
  * each camp scaled by its logistics efficiency — Step050). */
 export function produceWood(state: GameState): void {
@@ -86,7 +75,7 @@ export function produceWood(state: GameState): void {
     }
   }
   sources.sort(compareCellCoords);
-  const extracted = extractShares(state.woodDeposits, sources);
+  const extracted = extractFromSources(state.woodDeposits, sources);
   addWood(state.resources, extracted);
 }
 
@@ -111,6 +100,6 @@ export function produceStone(state: GameState): void {
   }
   if (sources.length === 0) return;
   sources.sort(compareCellCoords);
-  const extracted = extractShares(state.stoneDeposits, sources);
+  const extracted = extractFromSources(state.stoneDeposits, sources);
   addStone(state.resources, extracted);
 }

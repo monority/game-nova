@@ -21,7 +21,13 @@ export interface ResourceStock {
   tools: number;
 }
 
-export const INITIAL_TREASURY = 100;
+/**
+ * The treasury starts EMPTY (2026-12-04): money does not exist in Age 1 and is
+ * minted when the settlement enters Age 2 (`MONEY_START_AGE`), together with
+ * the workshop that gives it something to trade. Starting at 100 would hand a
+ * stone-age player a purse the age says he does not have.
+ */
+export const INITIAL_TREASURY = 0;
 
 export function createInitialResourceStock(): ResourceStock {
   return {

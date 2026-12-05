@@ -1,20 +1,20 @@
 import type { BuildingType } from "@/content/buildings.js";
-import { BUILDING_DEFINITIONS } from "@/content/buildings.js";
 import type { OverlayMode } from "@/renderer/overlay.js";
-import { PALETTE_TYPES, SPEED_SETTINGS, panel, row, textButton } from "./kit.js";
-import { BUILDING_DETAIL } from "../details.js";
+import { SPEED_SETTINGS, panel, row, textButton } from "./kit.js";
+import { createPalette } from "./shared/palette.js";
+import type { ViewMode } from "./viewMode.js";
 
 /** Openings the menu can start the game from. Mirrors the domain's Opening
  * without importing a domain type into presentation (ADR-001). */
 export type ScenarioId = "d2" | "empty";
 
 /**
- * Controls panel: the bottom bar — build palette with age locks, road
- * mode, save/load, overlay toggles, time controls. Owns the placement
- * selection state (selectedType / roadsEnabled).
+ * Controls panel: the bottom bar — build palette (owned by `palette.ts`), road
+ * mode, save/load, overlay toggles, time controls, scenarios and the sandbox's
+ * events knob.
  *
- * State is expressed as data-attributes / native attrs (selected,
- * active, disabled, hidden); nova.css paints them.
+ * State is expressed as data-attributes / native attrs (selected, active,
+ * disabled, hidden); nova.css paints them.
  */
 
 interface ControlsPanel {
@@ -24,6 +24,8 @@ interface ControlsPanel {
   setAvailableBuildings(types: BuildingType[]): void;
   /** Buildings shown in the palette but locked behind a later age. */
   setAgeLocked(types: BuildingType[]): void;
+  /** Current age: the material price printed on each button follows it. */
+  setAge(age: number): void;
   /** Reconciles the events toggle/frequency labels with game state. */
   setEventsConfig(enabled: boolean, frequency: string): void;
   /** Clears the build selection (Step053 F8: after a successful placement).
@@ -31,6 +33,8 @@ interface ControlsPanel {
   clearBuildSelection(): void;
   /** Reflects the opening the running game was started from. */
   setScenario(id: ScenarioId): void;
+  /** Player view hides the simulation knobs (events toggle/frequency). */
+  setViewMode(mode: ViewMode): void;
 }
 
 /** Overlay legend tooltips (states only). */
@@ -47,17 +51,6 @@ const OVERLAY_LEGENDS: Record<OverlayMode, string> = {
   logistics:
     "Logistics: hubs (warehouses, Center) green · extraction sites green at full rate · amber decayed by road distance to the warehouse · gray inactive",
 };
-
-/** Button label without the age suffix (base palette labels). */
-function paletteLabel(type: BuildingType): string {
-  const definition = BUILDING_DEFINITIONS[type];
-  const cost = [
-    definition.moneyCost > 0 ? `${definition.moneyCost}$` : "",
-    definition.plankCost > 0 ? `${definition.plankCost}pl` : "",
-    definition.stoneCost > 0 ? `${definition.stoneCost}st` : "",
-  ].filter((part) => part.length > 0);
-  return `${definition.displayName} (${cost.join(" + ")})`;
-}
 
 /** Mark one button active in its row; clears the siblings' data-active. */
 function setActive(container: HTMLElement, active: HTMLElement | null): void {
@@ -79,39 +72,8 @@ export function createControlsPanel(callbacks: {
   onEventsToggled(): void;
   onEventsFrequencyCycled(): void;
 }): ControlsPanel {
-  let selectedType: BuildingType | null = null;
-  let roadsEnabled = false;
-  /** Last selection announced through onBuildTypeSelected (undefined =
-   * road mode: nothing announced, matching the legacy contract). */
-  let announcedSelection: BuildingType | null | undefined;
-  let availableTypes: BuildingType[] = [...PALETTE_TYPES];
-  let ageLockedTypes: BuildingType[] = [];
-
   const { element } = panel("controls");
-
-  const paletteRow = row("nova-row--gap");
-  for (const type of PALETTE_TYPES) {
-    const button = document.createElement("button");
-    button.dataset.buildType = type;
-    button.textContent = paletteLabel(type);
-    button.className = "nova-btn";
-    button.title = BUILDING_DETAIL[type];
-    button.addEventListener("click", () => {
-      selectedType = selectedType === type ? null : type;
-      if (selectedType) setRoads(false);
-      refreshPalette();
-    });
-    paletteRow.appendChild(button);
-  }
-
-  const roadButton = document.createElement("button");
-  roadButton.dataset.road = "true";
-  roadButton.textContent = "Road (5$/cell)";
-  roadButton.className = "nova-btn";
-  roadButton.addEventListener("click", () => {
-    setRoads(!roadsEnabled);
-    refreshPalette();
-  });
+  const palette = createPalette({ onBuildTypeSelected: callbacks.onBuildTypeSelected });
 
   const saveButton = textButton("Save", "save", callbacks.onSave);
   const loadButton = textButton("Load", "load", callbacks.onLoad);
@@ -153,7 +115,7 @@ export function createControlsPanel(callbacks: {
     [
       "d2",
       "Day-0 colony",
-      "New game: the shipped day-0 colony — 24 buildings, 12 roads, 10 colonists.",
+      "New game: the shipped day-0 colony — 22 buildings, 10 roads, 10 colonists, no workshop (Age 1 is the stone age).",
     ],
     [
       "empty",
@@ -178,6 +140,12 @@ export function createControlsPanel(callbacks: {
     if (active) setActive(scenarioRow, active);
   }
 
+  // Events on/off and their frequency are a sandbox knob, not a decision the
+  // player makes about the colony: the player view does not show them.
+  function setViewMode(mode: ViewMode): void {
+    element.dataset.view = mode;
+  }
+
   const speedRow = row("nova-row--gap nova-row--mt");
   for (const setting of SPEED_SETTINGS) {
     const button = textButton(setting.id, `speed-${setting.id}`, () => {
@@ -189,7 +157,7 @@ export function createControlsPanel(callbacks: {
   }
 
   const controlsRow = row("nova-row--gap nova-row--wrap");
-  controlsRow.append(roadButton, saveButton, loadButton, resetButton);
+  controlsRow.append(palette.roadButton, saveButton, loadButton, resetButton);
 
   const overlayRow = row("nova-row--gap nova-row--mt");
   const overlayModes: Array<[OverlayMode, string]> = [
@@ -214,7 +182,7 @@ export function createControlsPanel(callbacks: {
 
   // Events configuration (Step047): master toggle + frequency cursor.
   // Labels are reconciled from game state by setEventsConfig.
-  const eventsRow = row("nova-row--gap nova-row--mt");
+  const eventsRow = row("nova-row--gap nova-row--mt nova-events-row");
   const eventsToggle = textButton("Events: off", "events-toggle", () => {
     callbacks.onEventsToggled();
   });
@@ -223,93 +191,10 @@ export function createControlsPanel(callbacks: {
   });
   eventsRow.append(eventsToggle, eventsFrequency);
 
-  element.append(scenarioRow, controlsRow, paletteRow, overlayRow, speedRow, eventsRow);
+  element.append(scenarioRow, controlsRow, palette.element, overlayRow, speedRow, eventsRow);
 
-  /**
-   * One place that reconciles palette state: native hidden/disabled
-   * attributes plus data-locked; CSS paints the three states.
-   */
-  function applyPaletteVisibility(): void {
-    for (const child of paletteRow.children) {
-      const button = child as HTMLButtonElement;
-      const type = button.dataset.buildType as BuildingType;
-      if (ageLockedTypes.includes(type)) {
-        const requiredAge = BUILDING_DEFINITIONS[type].requiredAge ?? 1;
-        // Tier2: only touch the DOM when the visible state changed
-        const label = `${paletteLabel(type)} — requires Age ${requiredAge}`;
-        if (button.textContent !== label) button.textContent = label;
-        if (button.title !== `Unlocks in Age ${requiredAge}`) {
-          button.title = `Unlocks in Age ${requiredAge}`;
-        }
-        button.dataset.locked = "true";
-        button.disabled = true;
-        button.hidden = false;
-      } else if (availableTypes.includes(type)) {
-        const label = paletteLabel(type);
-        if (button.textContent !== label) button.textContent = label;
-        if (button.title !== BUILDING_DETAIL[type]) button.title = BUILDING_DETAIL[type];
-        delete button.dataset.locked;
-        button.disabled = false;
-        button.hidden = false;
-      } else {
-        button.hidden = true;
-        button.disabled = true;
-      }
-    }
-  }
-
-  function refreshPalette(): void {
-    for (const child of paletteRow.children) {
-      const button = child as HTMLElement;
-      if (button.dataset.buildType === selectedType) button.dataset.selected = "true";
-      else delete button.dataset.selected;
-    }
-    if (roadsEnabled) roadButton.dataset.active = "true";
-    else delete roadButton.dataset.active;
-    // Announce only on effective change (Step053): refreshPalette runs on
-    // every tick via setAvailableBuildings — per-tick callbacks would wipe
-    // unrelated status messages.
-    const effective = selectedType ?? (roadsEnabled ? undefined : null);
-    if (effective !== announcedSelection) {
-      announcedSelection = effective;
-      if (effective !== undefined) callbacks.onBuildTypeSelected(effective);
-    }
-  }
-
-  function setRoads(enabled: boolean): void {
-    roadsEnabled = enabled;
-    if (enabled) selectedType = null;
-  }
-
-  function clearBuildSelection(): void {
-    if (selectedType === null) return;
-    selectedType = null;
-    refreshPalette();
-  }
-
-  // Tier2: refreshStats runs every tick — skip reconciliation when the
-  // palette inputs did not change (same list, same order).
-  function sameTypes(a: BuildingType[], b: BuildingType[]): boolean {
-    return a.length === b.length && a.every((type, i) => type === b[i]);
-  }
-
-  function setAvailableBuildings(types: BuildingType[]): void {
-    if (sameTypes(availableTypes, types)) return;
-    availableTypes = [...types];
-    if (selectedType && !availableTypes.includes(selectedType)) selectedType = null;
-    applyPaletteVisibility();
-    refreshPalette();
-  }
-
-  function setAgeLocked(types: BuildingType[]): void {
-    if (sameTypes(ageLockedTypes, types)) return;
-    ageLockedTypes = [...types];
-    applyPaletteVisibility();
-    refreshPalette();
-  }
-
-  // Tier2: refreshStats runs every tick — only touch the DOM when the
-  // visible labels changed.
+  // Tier2: refreshStats runs every tick — only touch the DOM when the visible
+  // labels changed.
   function setEventsConfig(enabled: boolean, frequency: string): void {
     const toggleLabel = enabled ? "Events: on" : "Events: off";
     if (eventsToggle.textContent !== toggleLabel) {
@@ -322,18 +207,16 @@ export function createControlsPanel(callbacks: {
     }
   }
 
-  // initial paint: palette state; createUi's caller (boot) runs a
-  // refreshStats() right after creation which applies age locks
-  refreshPalette();
-
   return {
     element,
-    activeBuildType: () => selectedType,
-    roadMode: () => roadsEnabled,
-    setAvailableBuildings,
-    setAgeLocked,
+    activeBuildType: palette.activeBuildType,
+    roadMode: palette.roadMode,
+    setAvailableBuildings: palette.setAvailable,
+    setAgeLocked: palette.setAgeLocked,
+    setAge: palette.setAge,
     setEventsConfig,
-    clearBuildSelection,
+    clearBuildSelection: palette.clearSelection,
     setScenario,
+    setViewMode,
   };
 }

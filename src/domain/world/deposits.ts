@@ -9,7 +9,7 @@ import { cellKey, orthogonalNeighbors, sortedCellKeys } from "@/domain/shared/ce
  * a generic framework.
  */
 
-export interface Deposit {
+interface Deposit {
   remaining: number;
   /** Ceiling for regrowth: the cell's initial seeded amount. */
   capacity: number;
@@ -79,6 +79,40 @@ export function regrowAdjacent(deposits: Deposits, x: number, y: number, amount:
 export function hasDepositAt(deposits: Deposits, x: number, y: number): boolean {
   const deposit = deposits[cellKey(x, y)];
   return deposit !== undefined && deposit.remaining > 0;
+}
+
+/**
+ * Add seeds to an existing deposit map, merging by cell (remaining and ceiling
+ * summed). The counterpart of `normalizeDeposits` for a map that already lives
+ * in the state — the one home of "seed a deposit onto a board", used by the
+ * foraging grounds the opening plants (Step152).
+ */
+export function addDepositSeeds(deposits: Deposits, seeds: readonly DepositSeed[]): void {
+  for (const [key, seed] of Object.entries(normalizeDeposits(seeds))) {
+    const existing = deposits[key];
+    deposits[key] = existing
+      ? {
+          remaining: existing.remaining + seed.remaining,
+          capacity: existing.capacity + seed.capacity,
+        }
+      : seed;
+  }
+}
+
+/**
+ * Drain every source in the order given, capped by what each reaches. The one
+ * shape of an extraction phase: camps, quarries and gathering huts all collect
+ * a list of (cell, share) and drain it — none of them re-implements the loop.
+ */
+export function extractFromSources(
+  deposits: Deposits,
+  sources: ReadonlyArray<{ x: number; y: number; share: number }>,
+): number {
+  let taken = 0;
+  for (const { x, y, share } of sources) {
+    taken += extractAdjacent(deposits, x, y, share);
+  }
+  return taken;
 }
 
 /**

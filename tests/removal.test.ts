@@ -13,9 +13,11 @@ function freshState(): GameState {
 
 /** Isolated residence + staffed farm by road, matured, pop 1. */
 function settledState(): { state: GameState; ids: { residence: string; farm: string } } {
-  const state = freshState();
-  stripToAnchor(state);
-  state.population = 0;
+      const state = freshState();
+    stripToAnchor(state);
+    // L'entretien commence à l'âge 3 (propriétaire, 2026-12-05).
+    state.age = 3;
+    state.population = 0;
   mustOk(applyCommand(state, { kind: "placeRoads", cells: [cellKey(0, 0)] }));
   mustOk(applyCommand(state, { kind: "placeBuilding", type: "residence", x: 1, y: 1 }));
   const residence = `building-${state.buildingCounter - 1}`;

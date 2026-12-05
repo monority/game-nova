@@ -38,7 +38,9 @@ function bare(): GameState {
   state.resources.money = 2000;
   state.resources.planks = 200;
   state.resources.stone = 200;
-  state.resources.wood = 0;
+  // Age 1 pays in timber (2026-12-04): a 0-wood fixture can build nothing at
+  // all, and each test sets the wood it needs for the rule under test.
+  state.resources.wood = 200;
   return state;
 }
 
@@ -163,6 +165,10 @@ describe("W1 inactivity reasons", () => {
 
     // off the network: never eligible, so "no worker" would be a lie.
     state.resources.money = 2000;
+    // Age 1/2 pays the workshop in timber and stone (2026-12-04): the wood was
+    // spent to zero two lines up, and a 0-wood placement would be refused.
+    state.resources.wood = 200;
+    state.resources.stone = 200;
     const remote = isolatedSpot(state);
     mustOk(applyCommand(state, { kind: "placeBuilding", type: "workshop", x: remote.x, y: remote.y }));
     stepTicks(state, 2); // it must be FINISHED before a cause applies

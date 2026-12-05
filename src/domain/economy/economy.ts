@@ -28,6 +28,22 @@ import { waterProductionPerTick } from "@/domain/production/production.js";
  * -2/tick and freeze the treasury at t=120 — it needs a D2 re-anchor first.
  */
 
+/**
+ * MONEY DOES NOT EXIST IN THE STONE AGE (owner, 2026-12-04: « l'argent n'existe
+ * pas à l'âge de pierre. Ce n'est pas logique »).
+ *
+ * Age 1 is a barter economy: nothing is paid in money and nothing earns any.
+ * The treasury is minted when the settlement enters Age 2, which is also the
+ * age that unlocks the workshop — the building that turns work into a traded
+ * good. Every rule below reads this gate instead of the age number, so there is
+ * one place to change when a later age mints something else.
+ */
+export const MONEY_START_AGE = 2;
+
+export function moneyExists(state: GameState): boolean {
+  return state.age >= MONEY_START_AGE;
+}
+
 export const TAX_PER_INHABITANT_PER_TICK = 1;
 export const COMMERCE_PER_CONNECTED_WORKSHOP_PER_TICK = 2;
 /**
@@ -45,10 +61,26 @@ export const COMMERCE_PER_PLANK_PRODUCED_PER_TICK = 1;
  */
 export const MIN_POP_FOR_COMMERCE = 8;
 
-export function commerceUnlocked(state: GameState): boolean {
+function commerceUnlocked(state: GameState): boolean {
   return state.population >= MIN_POP_FOR_COMMERCE;
 }
 export const MAINTENANCE_PER_OPERATIONAL_BUILDING_PER_TICK = 1;
+
+/**
+ * L'entretien commence à l'âge 3 (propriétaire, 2026-12-05 : « l'entretien
+ * commencera plus tard aussi »).
+ *
+ * Mesure qui a motivé la décision : une colonie qui entre en âge 2 sans un sou
+ * paie tout de suite 30 $/tick d'entretien pour 16 $/tick d'impôts, et les
+ * routes payantes de l'âge 2 la laissent sans le moindre moyen de construire —
+ * donc de gagner. Arrivée en âge 2, elle est insolvable PAR CONSTRUCTION.
+ *
+ * L'âge 2 est l'âge où l'on découvre le commerce ; le faire payer avant qu'il
+ * ait produit quoi que ce soit était une dette posée sur le premier jour d'un
+ * métier. À l'âge 3, les ateliers tournent, les planches se vendent, et la
+ * facture a un revenu en face.
+ */
+const MAINTENANCE_START_AGE = 3;
 
 /**
  * Tax quality (Step112, owner decision 2026-11-26: "les impôts rapportent plus
@@ -92,7 +124,7 @@ export function connectedWorkshops(state: GameState): number {
  */
 
 /** The quality half of the tax roll: one money per level a house gained. */
-export function residenceTaxPerTick(state: GameState): number {
+function residenceTaxPerTick(state: GameState): number {
   let quality = 0;
   for (const building of Object.values(state.buildings)) {
     if (building.type !== "residence") continue;
@@ -103,8 +135,13 @@ export function residenceTaxPerTick(state: GameState): number {
   return quality;
 }
 
-/** Taxes: 1 money per inhabitant per tick, plus the houses' quality (Step112). */
+/**
+ * Taxes: 1 money per inhabitant per tick, plus the houses' quality (Step112).
+ * Zero in Age 1: a stone-age settlement takes no tribute, it has no money to
+ * take it in.
+ */
 export function taxesPerTick(state: GameState): number {
+  if (!moneyExists(state)) return 0;
   return state.population * TAX_PER_INHABITANT_PER_TICK + residenceTaxPerTick(state);
 }
 
@@ -116,6 +153,9 @@ export function taxesPerTick(state: GameState): number {
  * `planksProducedThisTick` is the actual transformation output this tick.
  */
 export function commercePerTick(state: GameState, planksProducedThisTick = 0): number {
+  // No money in Age 1: the plank bonus is the only commerce line that could
+  // speak there, and nothing transforms planks before the workshop unlocks.
+  if (!moneyExists(state)) return 0;
   const perWorkshop =
     COMMERCE_PER_CONNECTED_WORKSHOP_PER_TICK + techLevel(state, "workshopCommerce");
   // Closed trade routes (Step047), P2 (Step049): the connection floor runs
@@ -130,8 +170,12 @@ export function commercePerTick(state: GameState, planksProducedThisTick = 0): n
   return floor + planksProducedThisTick * COMMERCE_PER_PLANK_PRODUCED_PER_TICK;
 }
 
-/** Maintenance owed per tick: non-exempt operational buildings (Step028 shared). */
+/**
+ * Maintenance owed per tick: non-exempt operational buildings (Step028
+ * shared). Nothing is owed in Age 1 — there is no money to owe it in.
+ */
 export function maintenancePerTick(state: GameState): number {
+  if (state.age < MAINTENANCE_START_AGE) return 0;
   return operationalBuildingCount(state) * MAINTENANCE_PER_OPERATIONAL_BUILDING_PER_TICK;
 }
 
@@ -159,7 +203,7 @@ export function operationalBuildingCount(state: GameState): number {
  * maintenance (Step004): billing the recovery capability itself would be
  * an economy-balancing change.
  */
-export function isMaintenanceExempt(building: { type: string }): boolean {
+function isMaintenanceExempt(building: { type: string }): boolean {
   // Housing is infrastructure, not industry (Step021 D2 contract):
   // residences never pay upkeep, mirroring the anchor exemption.
   // Mothballing still removes their housing and jobs as before.
@@ -211,9 +255,11 @@ export function isMaintenanceExempt(building: { type: string }): boolean {
  * disarmed the hydric reserve and blacked the colony out. Fixed in
  * `tests/selfplay.governor.ts` (Step084) and pinned by the self-play suite.
  */
-export const CROWDING_FREE_POPULATION = 10;
+const CROWDING_FREE_POPULATION = 10;
 
 export function crowdingCostPerTick(state: GameState): number {
+  // Money does not exist in Age 1, so the people's upkeep cannot be charged.
+  if (!moneyExists(state)) return 0;
   const above = state.population - CROWDING_FREE_POPULATION;
   if (above <= 0) return 0;
   return Math.floor(above / 5);

@@ -6,6 +6,7 @@ import {
   waterProductionPerTick,
 } from "@/domain/production/production.js";
 import { compareCellCoords } from "@/domain/shared/cells.js";
+import { isFoodPost } from "@/domain/building/building.js";
 import { waterBalancePerTick } from "@/domain/water/water.js";
 import { foodTicksRemaining, foodTicksToCap, projectFoodTick } from "@/domain/storage/spoilage.js";
 import { waterCapacity } from "@/domain/storage/storage.js";
@@ -172,7 +173,9 @@ export function getResourceContributors(
 ): ResourceContributors {
   const type = resource === "food" ? "farm" : "well";
   const producers: ResourceContributor[] = Object.values(state.buildings)
-    .filter((b) => b.type === type)
+    // Step153: a food producer is a farm OR a gathering hut (isFoodPost) — the
+    // drill-down said "no producing building" while five huts fed the colony.
+    .filter((b) => (resource === "food" ? isFoodPost(b.type) : b.type === type))
     .map((b) => ({
       id: b.id,
       type: b.type,

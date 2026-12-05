@@ -253,18 +253,14 @@ function measureColony(label: string, state: GameState): ScaleRow {
 
 describe("banc d'échelle (Step103)", () => {
   it.skipIf(!ENABLED)("mesure tick, refresh, sauvegarde et parse à grande colonie", () => {
-    const governed = playGame(
-      -1,
-      false,
-      HOUSING_CAP,
-      GROWTH_CAP,
-      false,
-      undefined,
-      SELFPLAY_CONFIG,
-      BUILD_BUDGET,
-      CAMP_CAP,
-      WORKSHOP_CAP,
-    ).state;
+    const governed = playGame({
+      stopEarly: false,
+      housingCap: HOUSING_CAP,
+      growthCap: GROWTH_CAP,
+      tickBudget: BUILD_BUDGET,
+      campCap: CAMP_CAP,
+      workshopCap: WORKSHOP_CAP,
+    }).state;
 
     const authoredState = authorScaleColony();
     const rows = [measureColony("governor", governed), measureColony("authored", authoredState)];

@@ -1,7 +1,7 @@
 import type { GameState } from "@/domain/simulation/state.js";
 import type { Building } from "@/domain/building/building.js";
 import { cellKey } from "@/domain/shared/cells.js";
-import { isActive } from "@/domain/building/building.js";
+import { isActive, isFoodPost } from "@/domain/building/building.js";
 import {
   FOOD_PER_COLONIST_PER_TICK,
   foodProductionPerTick,
@@ -106,7 +106,9 @@ function computeFoodOverlay(state: GameState): OverlayCell[] {
   const cells: OverlayCell[] = [];
   const balance = foodBalance(state);
   for (const building of Object.values(state.buildings)) {
-    if (building.type !== "farm" || building.status !== "operational") continue;
+    // Step152: a gathering hut feeds the colony exactly like a farm, so the
+    // "who is feeding us" overlay cannot be blind until the first field.
+    if (!isFoodPost(building.type) || building.status !== "operational") continue;
     if (!isActive(building) || !building.staffed) {
       cells.push({ key: tintOf(building), tint: "off" });
     } else {

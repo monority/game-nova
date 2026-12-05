@@ -73,11 +73,13 @@ describe("scene signature (rebuild cache)", () => {
 
     expect(sceneSignatures(state, "staffing").buildings).not.toBe(before.buildings);
 
-    // the age repaints the roads, not the buildings
-    state.age = 2;
-    expect(sceneSignatures(state, "none").roads).not.toBe(before.roads);
-    expect(sceneSignatures(state, "none").buildings).toBe(before.buildings);
+    // the age repaints the roads, not the buildings. The stocked fixture is an
+    // Age-2 colony (Step151), so the stone age is the state that has to move.
     state.age = 1;
+    const stoneRoads = sceneSignatures(state, "none").roads;
+    expect(stoneRoads).not.toBe(before.roads);
+    expect(sceneSignatures(state, "none").buildings).toBe(before.buildings);
+    state.age = 2;
 
     const cell = Object.keys(state.woodDeposits)[0];
     if (!cell) throw new Error("no wood deposit");

@@ -1,0 +1,180 @@
+import type { BuildingType } from "@/content/buildings.js";
+import { BUILDING_DEFINITIONS, buildingMaterialCost } from "@/content/buildings.js";
+import { PALETTE_TYPES, row } from "../kit.js";
+import { BUILDING_DETAIL } from "../../details.js";
+
+/**
+ * The build palette (Step153 split out of `controlsPanel.ts`): one button per
+ * building, its price, its age lock, and the placement selection it owns.
+ *
+ * Split because it is the one part of the bar with STATE the rest of the app
+ * reads: `input.ts` asks "what is selected, is road mode on?", while save, load,
+ * speed and overlays are pure buttons. Two reasons to change, two files.
+ * State is expressed as data-attributes (selected, locked) + native
+ * hidden/disabled; nova.css paints them.
+ */
+
+/**
+ * Button label without the age suffix (base palette labels). The material part
+ * is read PER AGE (`buildingMaterialCost`): a house shows `3w` in the stone age
+ * and `3pl` from Age 2, which is what the command actually charges.
+ */
+function paletteLabel(type: BuildingType, age: number): string {
+  const definition = BUILDING_DEFINITIONS[type];
+  const material = buildingMaterialCost(type, age);
+  const cost = [
+    definition.moneyCost > 0 ? `${definition.moneyCost}$` : "",
+    material.wood > 0 ? `${material.wood}w` : "",
+    material.planks > 0 ? `${material.planks}pl` : "",
+    definition.stoneCost > 0 ? `${definition.stoneCost}st` : "",
+  ].filter((part) => part.length > 0);
+  return `${definition.displayName} (${cost.join(" + ")})`;
+}
+
+/** Tier2: refreshStats runs every tick — skip reconciliation when the palette
+ * inputs did not change (same list, same order). */
+function sameTypes(a: BuildingType[], b: BuildingType[]): boolean {
+  return a.length === b.length && a.every((type, i) => type === b[i]);
+}
+
+interface Palette {
+  /** The row of build buttons (one per PALETTE_TYPES entry, fixed at build). */
+  element: HTMLElement;
+  /** The road toggle: the controls bar places it with save/load. */
+  roadButton: HTMLButtonElement;
+  activeBuildType(): BuildingType | null;
+  roadMode(): boolean;
+  setAvailable(types: BuildingType[]): void;
+  /** Buildings shown in the palette but locked behind a later age. */
+  setAgeLocked(types: BuildingType[]): void;
+  /** Current age: the material price printed on each button follows it. */
+  setAge(age: number): void;
+  /** Clears the build selection (Step053 F8: after a successful placement).
+   * No-op when nothing is selected; roads mode is untouched. */
+  clearSelection(): void;
+}
+
+export function createPalette(callbacks: {
+  onBuildTypeSelected(type: BuildingType | null): void;
+}): Palette {
+  let selectedType: BuildingType | null = null;
+  let roadsEnabled = false;
+  /** Last selection announced through onBuildTypeSelected (undefined = road mode). */
+  let announcedSelection: BuildingType | null | undefined;
+  let availableTypes: BuildingType[] = [...PALETTE_TYPES];
+  let ageLockedTypes: BuildingType[] = [];
+  let currentAge = 1;
+
+  const element = row("nova-row--gap");
+  for (const type of PALETTE_TYPES) {
+    const button = document.createElement("button");
+    button.dataset.buildType = type;
+    button.textContent = paletteLabel(type, currentAge);
+    button.className = "nova-btn";
+    button.title = BUILDING_DETAIL[type];
+    button.addEventListener("click", () => {
+      selectedType = selectedType === type ? null : type;
+      if (selectedType) setRoads(false);
+      refresh();
+    });
+    element.appendChild(button);
+  }
+
+  const roadButton = document.createElement("button");
+  roadButton.dataset.road = "true";
+  roadButton.textContent = "Road (5$/cell)";
+  roadButton.className = "nova-btn";
+  roadButton.addEventListener("click", () => {
+    setRoads(!roadsEnabled);
+    refresh();
+  });
+
+  /**
+   * One place that reconciles palette state: native hidden/disabled attributes
+   * plus data-locked; CSS paints the three states.
+   */
+  function applyVisibility(): void {
+    for (const child of element.children) {
+      const button = child as HTMLButtonElement;
+      const type = button.dataset.buildType as BuildingType;
+      if (ageLockedTypes.includes(type)) {
+        const requiredAge = BUILDING_DEFINITIONS[type].requiredAge ?? 1;
+        // Tier2: only touch the DOM when the visible state changed
+        const label = `${paletteLabel(type, currentAge)} — requires Age ${requiredAge}`;
+        const lockedTitle = `Unlocks in Age ${requiredAge}`;
+        if (button.textContent !== label) button.textContent = label;
+        if (button.title !== lockedTitle) button.title = lockedTitle;
+        button.dataset.locked = "true";
+        button.disabled = true;
+        button.hidden = false;
+      } else if (availableTypes.includes(type)) {
+        const label = paletteLabel(type, currentAge);
+        if (button.textContent !== label) button.textContent = label;
+        if (button.title !== BUILDING_DETAIL[type]) button.title = BUILDING_DETAIL[type];
+        delete button.dataset.locked;
+        button.disabled = false;
+        button.hidden = false;
+      } else {
+        button.hidden = true;
+        button.disabled = true;
+      }
+    }
+  }
+
+  function refresh(): void {
+    for (const child of element.children) {
+      const button = child as HTMLElement;
+      if (button.dataset.buildType === selectedType) button.dataset.selected = "true";
+      else delete button.dataset.selected;
+    }
+    if (roadsEnabled) roadButton.dataset.active = "true";
+    else delete roadButton.dataset.active;
+    // Announce only on effective change (Step053): refresh runs on every tick
+    // via setAvailable — per-tick callbacks would wipe unrelated status.
+    const effective = selectedType ?? (roadsEnabled ? undefined : null);
+    if (effective !== announcedSelection) {
+      announcedSelection = effective;
+      if (effective !== undefined) callbacks.onBuildTypeSelected(effective);
+    }
+  }
+
+  function setRoads(enabled: boolean): void {
+    roadsEnabled = enabled;
+    if (enabled) selectedType = null;
+  }
+
+  // initial paint: createUi's caller (boot) runs a refreshStats() right after
+  // creation, which applies the age locks
+  refresh();
+
+  return {
+    element,
+    roadButton,
+    activeBuildType: () => selectedType,
+    roadMode: () => roadsEnabled,
+    setAvailable: (types) => {
+      if (sameTypes(availableTypes, types)) return;
+      availableTypes = [...types];
+      if (selectedType && !availableTypes.includes(selectedType)) selectedType = null;
+      applyVisibility();
+      refresh();
+    },
+    setAgeLocked: (types) => {
+      if (sameTypes(ageLockedTypes, types)) return;
+      ageLockedTypes = [...types];
+      applyVisibility();
+      refresh();
+    },
+    setAge: (age) => {
+      if (age === currentAge) return;
+      currentAge = age;
+      // The price is part of the label, so an age change re-labels the whole row.
+      applyVisibility();
+    },
+    clearSelection: () => {
+      if (selectedType === null) return;
+      selectedType = null;
+      refresh();
+    },
+  };
+}

@@ -34,54 +34,38 @@ test.describe("accessibility (Tier2)", () => {
   });
 
   test("alert announcements fire on kind changes, not every tick", async ({ page }) => {
-    await page.goto("/");
+    await page.goto("/?view=full"); // the visual alert block is the cockpit's
     // Scenario: a persistent alert whose NUMBERS change while its kind AND
-    // severity stay stable — the environment alert (pollution rises, quality
-    // falls but stays above the warning band at 25). A food-deficit alert
-    // would instead vanish (the colony starves).
-    //
-    // The D2 opening is left exactly as shipped: since Step083 its park absorbs
-    // the two unstaffed workshops it also emits, so net air is 0 and the
-    // authored stock drifts only by the controlled +1 per 100 ms below. This
-    // used to mothball every workshop first, which stopped working the moment
-    // the park existed: net -2/tick ate all 52 points before the first frame
-    // and the alert the test waits for never appeared (measured 2026-11-17).
-    //
-    // The treasury is topped up for a different reason — the budget line keeps
-    // a stable "info" kind only while money is above 0; at 0 it becomes the
-    // "warning" treasury line, a kind change this test would read as noise.
-    await page.evaluate(() => {
-      const h = window.__nova!;
-      const s = h.getState();
-      s.pollution = 52; // quality 48 -> alert fires, still "info" severity
-      s.resources.money = 5000;
-      window.setInterval(() => {
-        h.getState().pollution += 1;
-      }, 100);
-    });
+    // severity stay stable. Since Step152 that is the granary: the shipped band
+    // loses 3% of its stock to damp and rodents every tick, so the spoilage
+    // rate is recomputed from a falling stock (it reads 2/tick, then 1/tick)
+    // while the line itself never changes kind. Re-pinned 2026-12-04 (Step153):
+    // the previous scenario injected a rising pollution, which the stone-age
+    // opening cannot sustain — it owns no emitter (the workshop is Age 2) and
+    // ships the park that absorbs 2/tick, so the value decayed to zero before
+    // the alert could be read.
     await page.getByRole("button", { name: "8x", exact: true }).click();
     const announcer = page.locator("[data-announcer='alerts']");
-    // The environment line is not necessarily first: the granary's spoilage
-    // notice (Step067) rides ahead of it and also stays quiet between ticks,
-    // so the assertion names the environment line, not the opening of the region.
-    await expect(announcer).toContainText("Environment: quality");
-    const first = await announcer.textContent();
-    const firstPollution = Number(first?.match(/pollution (\d+)/)?.[1] ?? -1);
-    await page.waitForTimeout(600); // several ticks — numbers change, kind stays
-    // the live region stayed silent: same kinds, same severity -> no re-announce
-    expect(await announcer.textContent()).toBe(first);
-    expect(await announcer.textContent()).not.toContain("Alerts cleared");
-    // the world moved on: the visual panel shows a newer pollution value
+    await expect(announcer).toContainText("Granary:");
+    const first = ((await announcer.textContent()) ?? "").replace(/^Alerts: /, "");
+    expect(first).toContain("spoils in storage");
+    // the world moved on: the VISUAL panel is repainted each tick and reads
+    // differently as the stock falls...
     const visual = page.locator("#stats [data-section='alerts']");
-    await expect(visual).toContainText("Environment");
-    const visualPollution = Number((await visual.textContent())?.match(/pollution (\d+)/)?.[1] ?? -1);
-    expect(visualPollution).toBeGreaterThan(firstPollution);
+    await expect
+      .poll(async () => ((await visual.textContent()) ?? "").trim(), { timeout: 15_000 })
+      .not.toBe(first);
+    await pause(page); // freeze the numbers before reading them back
+    // ...while the live region stayed silent: same kind, same severity -> no
+    // re-announcement between ticks.
+    expect(((await announcer.textContent()) ?? "").replace(/^Alerts: /, "")).toBe(first);
+    expect(await announcer.textContent()).not.toContain("Alerts cleared");
   });
 
   test("forecast rows open the drill-down; overlay toggles are keyboard-operable and inert", async ({
     page,
   }) => {
-    await page.goto("/");
+    await page.goto("/?view=full"); // forecast rows are the cockpit's
     await pause(page);
 
     // the forecast rows are real buttons, not clickable divs

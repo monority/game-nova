@@ -1,6 +1,6 @@
 import type { GameState } from "@/domain/simulation/state.js";
 import type { Building } from "@/domain/building/building.js";
-import { isActive } from "@/domain/building/building.js";
+import { isWorking } from "@/domain/building/building.js";
 import { compareCellsWithId } from "@/domain/shared/cells.js";
 import { deductTools } from "@/domain/resource/resource.js";
 import { BUILDING_DEFINITIONS } from "@/content/buildings.js";
@@ -65,7 +65,7 @@ export function wearActive(state: GameState): boolean {
   return state.wearEnabled && state.age >= WEAR_START_AGE;
 }
 
-export function wearsTools(building: Building): boolean {
+function wearsTools(building: Building): boolean {
   return BUILDING_DEFINITIONS[building.type].jobCapacity > 0;
 }
 
@@ -81,7 +81,7 @@ export function toolReserveTarget(state: GameState): number {
   if (!wearActive(state)) return 0;
   let workplaces = 0;
   for (const building of Object.values(state.buildings)) {
-    if (isActive(building) && building.staffed && wearsTools(building)) workplaces += 1;
+    if (isWorking(building) && wearsTools(building)) workplaces += 1;
   }
   return workplaces;
 }
@@ -116,7 +116,7 @@ export function maintainWorkplaces(state: GameState): number {
   if (state.tick % WEAR_INTERVAL_TICKS !== 0) return 0;
 
   const workplaces = Object.values(state.buildings)
-    .filter((b) => isActive(b) && b.staffed && wearsTools(b))
+    .filter((b) => isWorking(b) && wearsTools(b))
     .sort(compareCellsWithId);
 
   let unpaid = 0;

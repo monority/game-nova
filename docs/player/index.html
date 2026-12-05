@@ -1,0 +1,353 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NOVA — bêta 0.1 — espace joueur</title>
+<style>
+  :root {
+    --surface: #0b0e14;
+    --panel: #11151d;
+    --panel-2: #161b26;
+    --border: #2c3442;
+    --text: #d8dee9;
+    --muted: #8a93a3;
+    --accent: #7fb069;
+    --info: #5bc0eb;
+    --warn: #d9a44a;
+    --danger: #d96a4a;
+    --radius: 8px;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--surface); color: var(--text);
+    font: 14px/1.6 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  body { padding: 0 0 4rem; }
+  main { max-width: 980px; margin: 0 auto; padding: 0 1.25rem; }
+  header.hero {
+    border-bottom: 1px solid var(--border);
+    background: linear-gradient(180deg, #0f141d 0%, #0b0e14 100%);
+    padding: 2.25rem 1.25rem 1.75rem;
+    margin-bottom: 2rem;
+  }
+  header.hero .inner { max-width: 980px; margin: 0 auto; }
+  .brand { display: flex; align-items: baseline; gap: .75rem; flex-wrap: wrap; }
+  h1 { font-size: 2rem; letter-spacing: .14em; margin: 0; font-weight: 700; }
+  .tag {
+    font-size: .68rem; letter-spacing: .12em; text-transform: uppercase;
+    border: 1px solid var(--warn); color: var(--warn);
+    border-radius: 999px; padding: .12rem .55rem;
+  }
+  .tag.version { border-color: var(--border); color: var(--muted); }
+  .lede { color: var(--muted); margin: .6rem 0 0; max-width: 62ch; }
+  h2 { font-size: 1.05rem; margin: 2.4rem 0 .35rem; letter-spacing: .01em; }
+  h2 .n { color: var(--accent); font-variant-numeric: tabular-nums; margin-right: .5rem; }
+  h3 { font-size: .88rem; margin: 1.3rem 0 .4rem; color: var(--text); }
+  p { margin: .55rem 0; }
+  .sub { color: var(--muted); font-size: .86rem; }
+  ul { margin: .4rem 0 .4rem 1.1rem; padding: 0; }
+  li { margin: .25rem 0; }
+  code, .k {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: .86em; background: #0d1117; border: 1px solid var(--border);
+    border-radius: 4px; padding: .05rem .35rem; white-space: nowrap;
+  }
+  table { width: 100%; border-collapse: collapse; margin: .7rem 0 0; font-size: .88rem; }
+  th, td { text-align: left; padding: .45rem .55rem; border-bottom: 1px solid var(--border); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: .76rem; letter-spacing: .06em; text-transform: uppercase; }
+  td.num { font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .card {
+    background: var(--panel); border: 1px solid var(--border);
+    border-radius: var(--radius); padding: 1rem 1.1rem; margin: .9rem 0;
+  }
+  .card.note { border-left: 3px solid var(--info); }
+  .card.warn { border-left: 3px solid var(--warn); }
+  .card.bad  { border-left: 3px solid var(--danger); }
+  .card h3 { margin-top: 0; }
+  .grid { display: grid; gap: .8rem; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); }
+  .grid .card { margin: 0; }
+  .stat { font-size: 1.5rem; font-variant-numeric: tabular-nums; color: var(--accent); }
+  .stat small { font-size: .72rem; color: var(--muted); display: block; letter-spacing: .04em; }
+  .ok { color: var(--accent); } .wa { color: var(--warn); } .no { color: var(--danger); }
+  .muted { color: var(--muted); }
+  .chips { display: flex; flex-wrap: wrap; gap: .35rem; margin: .35rem 0 0; }
+  .chip {
+    font-size: .78rem; color: var(--text); background: var(--panel-2);
+    border: 1px solid var(--border); border-radius: 999px; padding: .1rem .55rem;
+    font-variant-numeric: tabular-nums;
+  }
+  .chip.done { border-color: var(--accent); color: var(--accent); }
+  details { border: 1px solid var(--border); border-radius: var(--radius); padding: .55rem .8rem; margin: .6rem 0; background: var(--panel); }
+  details summary { cursor: pointer; color: var(--info); }
+  .log td { height: 2.1rem; }
+  .check { list-style: none; margin-left: 0; }
+  .check li { display: flex; gap: .5rem; align-items: flex-start; }
+  .check input { margin-top: .35rem; accent-color: var(--accent); }
+  footer { max-width: 980px; margin: 3rem auto 0; padding: 1.2rem 1.25rem 0; border-top: 1px solid var(--border); color: var(--muted); font-size: .82rem; }
+  a { color: var(--info); }
+  @media print {
+    body { background: #fff; color: #111; }
+    header.hero { background: #fff; }
+    .card, details, table { break-inside: avoid; }
+  }
+</style>
+</head>
+<body>
+
+<header class="hero">
+  <div class="inner">
+    <div class="brand">
+      <h1>NOVA</h1>
+      <span class="tag">bêta ouverte</span>
+      <span class="tag version">0.1</span>
+    </div>
+    <p class="lede">
+      Tu fondes une colonie. Des colons travaillent, mangent, boivent, et la colonie
+      grandit si tu leur donnes de quoi. Cette page est <strong>ton espace de joueur</strong> :
+      uniquement ce que le jeu te montre, ce qu'il attend de toi, et ce qui ne marche
+      pas encore. Aucune information interne.
+    </p>
+  </div>
+</header>
+
+<main>
+
+<h2><span class="n">01</span>Ta colonie de départ</h2>
+<p>Le jeu ne commence pas sur une carte vide : il te donne une petite colonie qui tourne déjà.
+Tu n'as pas à la construire, tu as à la faire grandir.</p>
+
+<div class="grid">
+  <div class="card"><div class="stat">10<small>colons</small></div></div>
+  <div class="card"><div class="stat">10<small>maisons · 10 lits</small></div></div>
+  <div class="card"><div class="stat">5 + 5<small>fermes + puits</small></div></div>
+  <div class="card"><div class="stat">2<small>ateliers</small></div></div>
+</div>
+
+<table>
+  <tr><th>Tu possèdes</th><th>Quantité</th><th>À quoi ça sert</th></tr>
+  <tr><td>Vivres</td><td class="num">60 / 180</td><td>1 par colon et par tick. Une ferme en produit 2.</td></tr>
+  <tr><td>Eau</td><td class="num">40 / 80</td><td>1 par colon servi et par tick. Un puits en produit 2.</td></tr>
+  <tr><td>Planches</td><td class="num">12</td><td>elles paient presque toutes les constructions.</td></tr>
+  <tr><td>Bois / pierre</td><td class="num">0 / 0</td><td>il faut un camp et une carrière pour en avoir.</td></tr>
+  <tr><td>Pièces</td><td class="num">100</td><td>les puits, les parcs et les routes se paient en pièces.</td></tr>
+  <tr><td>Postes de travail</td><td class="num">12 pour 10 colons</td><td>ce sont les deux ateliers qui restent vides au départ.</td></tr>
+</table>
+
+<div class="card note">
+  <h3>Le seul chiffre qui compte au début</h3>
+  <p><strong>Workers : 10 / 12 staffed.</strong> Tu as douze endroits où travailler et dix paires de bras.
+  Tout ce que tu construiras ensuite ajoute des postes, pas des bras. Les bras, ce sont les maisons
+  qui les amènent — et une maison ne se remplit que si la colonie peut nourrir et abreuver l'arrivant.</p>
+</div>
+
+<h2><span class="n">02</span>Les commandes</h2>
+<table>
+  <tr><th>Touche / geste</th><th>Effet</th></tr>
+  <tr><td><code>Espace</code></td><td>pause / reprise</td></tr>
+  <tr><td><code>1</code> <code>2</code> <code>4</code> <code>8</code></td><td>vitesse de la simulation</td></tr>
+  <tr><td>Palette du bas</td><td>choisir un bâtiment, puis cliquer une case libre. Le prix est affiché sur le bouton.</td></tr>
+  <tr><td>Mode route</td><td>tracer une route ; chaque case coûte 5 pièces. Les lieux de travail ont besoin d'une route pour être reliés.</td></tr>
+  <tr><td>Clic sur un bâtiment</td><td>l'inspecter : production, poste, pollution, boutons <em>Mothball</em> (mise en veille) et <em>Remove</em> (démolition).</td></tr>
+  <tr><td>Calques</td><td>Staffing, Deposits, Food, Water, Pollution, Population, Logistics — la couleur dit l'état, la légende du bouton dit ce qu'elle veut dire.</td></tr>
+  <tr><td>Sauvegarde</td><td>enregistrer / recharger / repartir de zéro.</td></tr>
+  <tr><td>Vue joueur / cockpit</td><td>le jeu s'ouvre sur la <strong>vue joueur</strong> : six questions, aucune ligne technique.
+    Le bouton <em>Show all numbers</em> en bas du panneau ouvre le cockpit complet ; <em>Player view</em> en haut le referme.
+    L'adresse <code>/?view=full</code> ouvre directement le cockpit ; ton choix est mémorisé.</td></tr>
+</table>
+<p class="sub">Rien ne s'arrête tout seul : si tu ne mets pas en pause, le temps avance. La pause est ton amie avant chaque décision.</p>
+
+<h2><span class="n">03</span>Ce que racontent les chiffres</h2>
+<p>Le panneau de gauche est le seul endroit où la colonie parle. Voici comment le lire, ligne par ligne.</p>
+
+<table>
+  <tr><th>Ligne</th><th>Ce qu'elle dit</th><th>Quand t'inquiéter</th></tr>
+  <tr><td><strong>Spring · 12 ticks left</strong></td><td>la saison et le temps qu'il reste avant la suivante</td><td>l'hiver approche : lis la ligne <em>Lean season</em></td></tr>
+  <tr><td><strong>Population</strong></td><td>colons / lits disponibles</td><td>« housing full » : plus personne ne peut arriver</td></tr>
+  <tr><td><strong>Workers</strong></td><td>postes occupés / postes existants</td><td>la sous-ligne nomme les bâtiments sans ouvrier</td></tr>
+  <tr><td><strong>Food</strong></td><td>stock / capacité, et le temps avant la panne</td><td>« runs out in N ticks », « reserve thin » ou « deficit »</td></tr>
+  <tr><td><strong>Lean season</strong></td><td>quand l'hiver arrive et ce qu'il coûtera</td><td>« food short » : le grenier ne couvre pas</td></tr>
+  <tr><td><strong>Water</strong></td><td>stock / capacité</td><td>« colonists thirsty » ou « runs out in N ticks »</td></tr>
+  <tr><td><strong>Air</strong></td><td>qualité de l'air sur 100</td><td>sous 50 : « new colonists blocked »</td></tr>
+  <tr><td><strong>Wood · Stone · Planks · Tools</strong></td><td>ce que tu as pour construire</td><td>quand une construction te manque</td></tr>
+  <tr><td><strong>Money</strong></td><td>trésorerie, puis le net par tick</td><td>net négatif pendant longtemps</td></tr>
+</table>
+
+<div class="card warn">
+  <h3>Deux pièges de lecture</h3>
+  <p><strong>1. Une réserve pleine n'est pas une réserve suffisante.</strong> 180 vivres avec 16 colons,
+  c'est onze ticks — pas la fin du monde, mais pas l'hiver. La ligne <strong>Food</strong> te donne
+  le temps avant la panne (« runs out in N ticks ») : c'est ce chiffre-là qu'il faut regarder.</p>
+  <p><strong>2. Un chiffre vert peut cacher un poste vide.</strong> Une ferme sans ouvrier n'affiche
+  pas d'erreur : elle produit simplement zéro. La sous-ligne de <strong>Workers</strong> est la seule
+  à te le dire.</p>
+</div>
+
+<h2><span class="n">04</span>Tes villageois, et comment ils prennent les ressources</h2>
+<p>C'est le cœur du jeu, et c'est là que la bêta demande le plus de patience.</p>
+
+<h3>La règle de base</h3>
+<ul>
+  <li><strong>Un colon = un poste.</strong> Un bâtiment qui demande de la main-d'œuvre n'en accepte qu'un.</li>
+  <li>Un colon <strong>mange 1 vivre et boit 1 eau</strong> par tick.</li>
+  <li>Une <strong>ferme</strong> nourrit 2 colons, un <strong>puits</strong> abreuve 2 colons.</li>
+  <li>Un <strong>atelier</strong> consomme 2 bois et rend 2 planches ; si les outils manquent, il fabrique 4 outils à la place.</li>
+  <li>Un <strong>camp</strong> et une <strong>carrière</strong> extraient 2 bois / 2 pierre par tick, et moins si le dépôt est loin de la route.</li>
+</ul>
+
+<div class="card bad">
+  <h3>L'arithmétique qui bloque tout le monde</h3>
+  <p>Nourrir et abreuver un colon demande <strong>un demi-poste de ferme et un demi-poste de puits</strong> :
+  exactement un ouvrier. Autrement dit, une colonie qui emploie tous ses habitants aux fermes et aux puits
+  n'a <strong>plus une seule main</strong> pour le bois, la pierre ou les planches.</p>
+  <p>Ce n'est pas un bug, c'est la tension centrale du jeu : pour produire autre chose que de la survie,
+  il faut soit plus d'habitants, soit une technologie qui fait produire plus par bâtiment.</p>
+</div>
+
+<h3>L'ordre dans lequel ils choisissent</h3>
+<p>Quand un colon arrive, il prend le premier poste libre dans cet ordre :
+<strong>1. les fermes</strong>, <strong>2. les puits</strong>, <strong>3. tout le reste</strong>
+(et dans « le reste », l'ordre dépend de la position du bâtiment sur la carte — pas de son importance).</p>
+<p>Conséquence concrète, et c'est le défaut le plus gênant de la bêta : <strong>tu ne choisis pas qui
+travaille où.</strong> Si tu construis une carrière juste après un camp, le camp peut prendre le dernier
+ouvrier libre et la carrière rester vide très longtemps. Le jeu ne te le dit pas : la carrière affiche
+simplement zéro pierre.</p>
+
+<div class="card note">
+  <h3>Ton premier geste utile</h3>
+  <p>Construis <strong>une maison</strong>. Elle coûte une planche, elle ouvre un lit, et le onzième colon
+  arrive : c'est le premier ouvrier qui peut tenir un atelier. Sans cela, tes dix colons sont aux
+  fermes et aux puits, tes deux ateliers restent vides, et tes planches ne bougent plus.</p>
+</div>
+
+<div class="card note">
+  <h3>Ce que tu peux faire aujourd'hui pour reprendre la main</h3>
+  <ul>
+    <li><strong>Mettre en veille</strong> un bâtiment (Mothball) : il rend son ouvrier au tick suivant.</li>
+    <li><strong>Chercher une technologie</strong> : +1 par ferme ou par carrière, soit un demi-ouvrier virtuel par bâtiment.</li>
+    <li><strong>Surveiller la sous-ligne de <em>Workers</em></strong> : c'est la liste des postes que personne n'occupe, donc la liste des décisions à prendre.</li>
+  </ul>
+</div>
+
+<h2><span class="n">05</span>L'économie en quatre lignes</h2>
+<table>
+  <tr><th>Ce qui entre</th><th>Ce qui sort</th></tr>
+  <tr><td><strong>1 pièce par colon</strong> et par tick (l'impôt)</td><td><strong>1 pièce par bâtiment</strong> en service et par tick (l'entretien)</td></tr>
+  <tr><td><strong>2 pièces par atelier relié</strong> par route (le commerce), plus un bonus quand l'atelier produit des planches</td><td><strong>1 pièce par tranche de 5 colons</strong> au-delà de dix (la population coûte)</td></tr>
+  <tr><td></td><td>les puits et les parcs à construire (25 pièces), les routes (5 pièces la case)</td></tr>
+</table>
+<p class="sub">La trésorerie ne descend jamais sous zéro : elle se gèle. Une colonie gelée continue de tourner,
+mais elle ne peut plus rien acheter — et c'est irréversible tant que le <em>net</em> reste négatif.</p>
+
+<h2><span class="n">06</span>Les saisons</h2>
+<p>Quatre saisons de quinze ticks : printemps, été, automne, hiver. <strong>L'hiver est maigre</strong> :
+une partie des fermes s'arrête, d'autant plus que ton grenier est plein — un grenier plein fait
+« dormir » les fermes, un grenier vide les fait travailler.</p>
+<p>La ligne <strong>Lean season</strong> t'annonce le coût avant qu'il n'arrive : <em>in N ticks</em>,
+puis <em>X food stored</em> si tu es couvert — <em>X food short</em> en rouge sinon. <strong>C'est l'information
+la plus utile du panneau</strong>, et celle qu'on ignore en premier.</p>
+
+<h2><span class="n">07</span>Les âges</h2>
+<p>Un âge se franchit quand <strong>tous</strong> ses jalons sont remplis, et c'est toi qui appuies sur
+<em>Advance</em>. Rien ne se déclenche tout seul, rien ne se perd en attendant.</p>
+
+<div class="card">
+  <h3>Âge 1 — Age of Founding</h3>
+  <div class="chips">
+    <span class="chip">Population 8</span><span class="chip">8 bâtiments en service</span>
+    <span class="chip">Food 30</span><span class="chip">3 technologies</span>
+  </div>
+  <p class="sub">Le vrai travail : passer de 10 à 15 colons sans casser la nourriture.</p>
+</div>
+
+<div class="card">
+  <h3>Âge 2 — Age of Expansion</h3>
+  <div class="chips">
+    <span class="chip">Population 15</span><span class="chip">14 bâtiments en service</span>
+    <span class="chip">Food 60</span><span class="chip">5 technologies</span>
+  </div>
+  <p class="sub">Le jalon alimentaire est celui qui bloque : il demande une ferme de plus que l'ouverture.</p>
+</div>
+
+<div class="card">
+  <h3>Âge 3 — Age of Prosperity</h3>
+  <div class="chips">
+    <span class="chip">Population 20</span><span class="chip">Food 75</span>
+    <span class="chip">30 bâtiments en service</span><span class="chip">20 lits</span>
+  </div>
+  <p class="sub">Le seul âge où la pierre devient un matériau de croissance : les maisons montent de niveau.</p>
+</div>
+
+<h2><span class="n">08</span>La recherche</h2>
+<table>
+  <tr><th>Technologie</th><th>Prix</th><th>Âge</th><th>Effet</th></tr>
+  <tr><td>Crop Rotation</td><td class="num">50</td><td>1</td><td>+1 vivre par ferme</td></tr>
+  <tr><td>Masonry</td><td class="num">50</td><td>1</td><td>+1 pierre par carrière</td></tr>
+  <tr><td>Trade Routes</td><td class="num">50</td><td>1</td><td>+1 pièce par atelier</td></tr>
+  <tr><td>Irrigation</td><td class="num">150</td><td>2</td><td>+1 vivre par ferme</td></tr>
+  <tr><td>Deep Mining</td><td class="num">150</td><td>2</td><td>+1 pierre par carrière</td></tr>
+  <tr><td>Wheelbarrow</td><td class="num">150</td><td>2</td><td>le transport porte plus loin</td></tr>
+  <tr><td>Cobbled Roads</td><td class="num">800</td><td>3</td><td>le transport porte plus loin, encore</td></tr>
+  <tr><td>Winter Wheat</td><td class="num">1200</td><td>3</td><td>+1 vivre par ferme</td></tr>
+</table>
+<p class="sub">Les trois premières sont les meilleures pièces du jeu : un demi-ouvrier par bâtiment, donc un ouvrier entier toutes les deux fermes, pour 50 pièces.</p>
+
+<h2><span class="n">09</span>Ce qui ne marche pas encore</h2>
+<p>Une bêta, c'est une liste de choses cassées qu'on assume. Voilà la nôtre, en langage de joueur.</p>
+
+<div class="card bad">
+  <ul>
+    <li><strong>Manquer d'eau ne fait pas partir les colons.</strong> Ils sont « non servis », la réserve tombe à zéro,
+      la pression monte… et la population ne bouge pas. La soif est une alarme, pas encore une menace.</li>
+    <li><strong>Démolir ne rembourse rien.</strong> Ni les planches, ni la pierre, ni les pièces. Et une maison démolie
+      alors qu'elle est habitée ne fait pas partir son occupant : tu peux avoir plus de colons que de lits.</li>
+    <li><strong>L'âge 4 existe mais est vide.</strong> Le bouton apparaît, l'écran affiche « Age 4 », et il n'y a
+      ni jalon ni contenu. Ne va pas y voir : c'est une porte sans pièce derrière.</li>
+    <li><strong>La trésorerie peut monter sans fin</strong> en fin de partie : il n'y a plus grand-chose à acheter.</li>
+    <li><strong>Tu ne choisis pas qui travaille où</strong>, et un bâtiment n'accepte qu'un ouvrier.</li>
+    <li><strong>La facture d'outils n'est pas mise de côté.</strong> Un chantier peut manger les outils du prochain
+      paiement ; le poste se repose alors un tick, sans que tu l'aies décidé.</li>
+    <li><strong>Une maison de niveau 3 qui ne paie pas son entretien ne perd rien.</strong> Elle devrait.</li>
+  </ul>
+</div>
+
+<h2><span class="n">10</span>Ton carnet de session</h2>
+<p>Note ce que tu fais, ce que tu attends, et ce qui arrive. C'est ce carnet qui rend un retour utile :
+« la carrière est restée vide » ne se corrige pas, « la carrière est restée vide de tick 660 à 1 010
+avec 22 colons et 22 postes occupés » se corrige.</p>
+
+<table class="log">
+  <tr><th style="width:7rem">Tick</th><th style="width:34%">Ce que je fais</th><th>Ce que j'attendais / ce qui arrive</th></tr>
+  <tr><td></td><td></td><td></td></tr>
+  <tr><td></td><td></td><td></td></tr>
+  <tr><td></td><td></td><td></td></tr>
+  <tr><td></td><td></td><td></td></tr>
+  <tr><td></td><td></td><td></td></tr>
+  <tr><td></td><td></td><td></td></tr>
+  <tr><td></td><td></td><td></td></tr>
+  <tr><td></td><td></td><td></td></tr>
+</table>
+
+<h3>Avant de signaler quelque chose</h3>
+<ul class="check">
+  <li><input type="checkbox"><span>J'ai mis en pause et relu la ligne concernée du panneau.</span></li>
+  <li><input type="checkbox"><span>J'ai vérifié la sous-ligne de <strong>Workers</strong> (le poste est-il vide ?).</span></li>
+  <li><input type="checkbox"><span>J'ai vérifié que le bâtiment est en service et relié par une route.</span></li>
+  <li><input type="checkbox"><span>J'ai noté le tick exact, la population, et le stock concerné.</span></li>
+  <li><input type="checkbox"><span>J'ai sauvegardé la partie juste avant.</span></li>
+</ul>
+
+<details>
+  <summary>Les trois erreurs de jugement les plus fréquentes</summary>
+  <p><strong>« Le jeu est cassé, rien ne pousse. »</strong> Vérifie <em>Workers</em> : un bâtiment sans ouvrier ne produit pas zéro « par bug », il produit zéro parce que personne n'y travaille.</p>
+  <p><strong>« J'ai assez de nourriture. »</strong> Regarde la réserve en ticks, pas le stock. 180 vivres, c'est onze ticks pour seize colons.</p>
+  <p><strong>« J'ai construit, donc c'est actif. »</strong> Une construction prend deux ticks, et un atelier sans route ne commerce pas. Le calque <em>Staffing</em> montre les deux d'un coup d'œil.</p>
+</details>
+
+</main>
+
+<footer>
+  NOVA bêta 0.1 — espace joueur. Cette page ne contient que ce que le jeu t'affiche.
+  Si un chiffre te semble faux, c'est un retour : note-le dans le carnet avec son tick.
+</footer>
+
+</body>
+</html>

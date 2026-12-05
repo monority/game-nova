@@ -50,7 +50,7 @@ test.describe("rendering efficiency (Tier2)", () => {
   test("stats rows keep their identity and load cycles keep the mesh set flat", async ({
     page,
   }) => {
-    await page.goto("/");
+    await page.goto("/?view=full"); // the persistent-row surface is the cockpit
     await pause(page);
     await page.evaluate(() => {
       const w = window as unknown as { __row0?: Element };

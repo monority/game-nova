@@ -5,6 +5,7 @@ import { applyCommand } from "@/domain/simulation/commands.js";
 import { stepTicks } from "@/domain/simulation/tick.js";
 import {
   PLANKS_PER_WORKSHOP_PER_TICK,
+  transformingWorkshops,
   WOOD_PER_PLANK_BATCH,
 } from "@/domain/production/transformation.js";
 import { assignJobs } from "@/domain/jobs/jobs.js";
@@ -53,6 +54,9 @@ describe("transformation invariants (Step006)", () => {
   it("transforms nothing without a worker or without a full batch (all-or-nothing)", () => {
     const idle = freshState();
     stripToAnchor(idle);
+    // L'entretien commence à l'âge 3 (propriétaire, 2026-12-05) : c'est la
+    // seule ligne que ce fixture paie, il la lit donc là où elle existe.
+    idle.age = 3;
     idle.population = 0; // D2 ships pop 10: zero it before maturation staffing
     const road = freeCell(idle);
     mustOk(applyCommand(idle, { kind: "placeRoads", cells: [cellKey(road.x, road.y)] }));
@@ -79,7 +83,10 @@ describe("transformation invariants (Step006)", () => {
 
     const empty = freshState();
     placeStaffedWorkshop(empty);
-    stepTicks(empty, 1); // wood 0
+    // The stocked fixture now carries timber (Step151): an empty stock has to be
+    // stated for the "no lot, no planks" case to measure the law.
+    empty.resources.wood = 0;
+    stepTicks(empty, 1);
     expect(empty.resources).toMatchObject({ wood: 0, planks: 0 });
 
     // The batch is per workshop: 2 wood feeds ONE of two staffed workshops,
@@ -120,35 +127,85 @@ describe("transformation invariants (Step006)", () => {
     expect(paired.resources).toMatchObject({ wood: 0, planks: stock + 2 });
   });
 
+  it("feeds floor(wood / 2) workshops: one log never buys a second batch", () => {
+    // La borne que `transformingWorkshops` documente (« W bois nourrit
+    // floor(W / 2) ateliers ») n'avait aucun observateur : la mutation qui
+    // rend un atelier de plus survivait à toute la suite (M5, banc des 71
+    // mutations, 2026-12-05). L'affectation budgette déjà 2 bois par atelier,
+    // donc la seule façon de voir la borne est de staffer deux ateliers à la
+    // main puis de lire la fonction pure avec un bois IMPAIR : 3 bois = 1 lot,
+    // pas 2. Sans la borne, le second atelier fabriquerait deux planches avec
+    // un bois que la colonie n'a pas.
+    const state = freshState();
+    stripToAnchor(state);
+    const buildable = (x: number, y: number) =>
+      !state.world.blockedCells[cellKey(x, y)] &&
+      !Object.values(state.buildings).some((b) => b.x === x && b.y === y);
+    let lane: { x: number; y: number } | null = null;
+    for (let y = 1; y < 15 && !lane; y++) {
+      for (let x = 1; x < 13; x++) {
+        if ([x, x + 1].every((cx) => buildable(cx, y)) && buildable(x - 1, y) && buildable(x + 2, y)) {
+          lane = { x, y };
+          break;
+        }
+      }
+    }
+    if (!lane) throw new Error("no free road pair");
+    mustOk(
+      applyCommand(state, {
+        kind: "placeRoads",
+        cells: [cellKey(lane.x, lane.y), cellKey(lane.x + 1, lane.y)],
+      }),
+    );
+    mustOk(applyCommand(state, { kind: "placeBuilding", type: "workshop", x: lane.x - 1, y: lane.y }));
+    mustOk(applyCommand(state, { kind: "placeBuilding", type: "workshop", x: lane.x + 2, y: lane.y }));
+    // Staffing by hand: the question is the batch bound, not the assignment.
+    for (const workshop of Object.values(state.buildings)) {
+      if (workshop.type !== "workshop") continue;
+      workshop.status = "operational";
+      workshop.constructionTicksLeft = 0;
+      workshop.active = true;
+      workshop.staffed = true;
+    }
+    state.age = 1; // no tool bill: nothing rests a workshop for it
+    state.resources.wood = 3;
+    expect(transformingWorkshops(state)).toHaveLength(1);
+    state.resources.wood = 5;
+    expect(transformingWorkshops(state)).toHaveLength(2);
+  });
+
 });
 
-describe("quarry plank gate (Step006, D3 2026-11-20)", () => {
-  it("requires 4 planks, no stone, and never accepts money instead", () => {
+describe("quarry timber gate (Step151, 2026-12-04)", () => {
+  it("requires 8 wood, no plank, no stone, and never accepts money instead", () => {
     const state = freshState();
     stripToAnchor(state);
     const spot = freeCell(state);
-    state.resources.planks = 3;
+    state.resources.wood = 7;
     expect(
       applyCommand(state, { kind: "placeBuilding", type: "quarry", x: spot.x, y: spot.y }),
-    ).toEqual({ ok: false, reason: "insufficientPlanks" });
+    ).toEqual({ ok: false, reason: "insufficientWood" });
 
-    state.resources.planks = 4;
+    state.resources.wood = 8;
     const stoneBefore = state.resources.stone;
+    const planksBefore = state.resources.planks;
+    const moneyBefore = state.resources.money;
     mustOk(applyCommand(state, { kind: "placeBuilding", type: "quarry", x: spot.x, y: spot.y }));
-    expect(state.resources.planks).toBe(0);
+    expect(state.resources.wood).toBe(0);
+    expect(state.resources.planks).toBe(planksBefore); // the quarry is never charged planks
     // The bootstrap building is free of money and of stone (D3): charging it
     // stone would make the only stone producer impossible to build.
-    expect(state.resources.money).toBe(100);
+    expect(state.resources.money).toBe(moneyBefore);
     expect(state.resources.stone).toBe(stoneBefore); // the quarry is never charged stone
 
     const rich = freshState();
     stripToAnchor(rich);
-    rich.resources.money = 1000; // money cannot substitute for planks
-    rich.resources.planks = 0;
+    rich.resources.money = 1000; // money cannot substitute for timber
+    rich.resources.wood = 0;
     const other = freeCell(rich);
     expect(
       applyCommand(rich, { kind: "placeBuilding", type: "quarry", x: other.x, y: other.y }),
-    ).toEqual({ ok: false, reason: "insufficientPlanks" });
+    ).toEqual({ ok: false, reason: "insufficientWood" });
 
     // Heavy buildings cannot pay stone with money either.
     const heavy = freshState();
@@ -161,14 +218,19 @@ describe("quarry plank gate (Step006, D3 2026-11-20)", () => {
       applyCommand(heavy, { kind: "placeBuilding", type: "warehouse", x: yard.x, y: yard.y }),
     ).toEqual({ ok: false, reason: "insufficientStone" });
 
-    // A residence is paid in planks and in nothing else (D3).
+    // A residence is paid in PLANKS at Age 2 and in nothing else (owner,
+    // 2026-12-05): `freshState` is a developed colony, so the catalogue's
+    // timber column is not what it costs here — and the timber it owns is not
+    // spent on the house.
     const free = freshState();
     stripToAnchor(free);
-    free.resources.planks = 1;
+    free.resources.wood = 3;
+    free.resources.planks = 3;
     free.resources.money = 5;
     const home = freeCell(free);
     mustOk(applyCommand(free, { kind: "placeBuilding", type: "residence", x: home.x, y: home.y }));
     expect(free.resources.planks).toBe(0);
+    expect(free.resources.wood).toBe(3);
     expect(free.resources.money).toBe(5);
   });
 });

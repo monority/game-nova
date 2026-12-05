@@ -19,7 +19,7 @@ import { cellKey } from "@/domain/shared/cells.js";
  * queries. Wording states the situation and never instructs (design rule §7).
  */
 
-export type ForestOverview = ForestProjection;
+type ForestOverview = ForestProjection;
 
 export function getForestOverview(state: GameState): ForestOverview {
   return forestProjection(state);

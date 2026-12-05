@@ -3,6 +3,8 @@ import type { ColonyStats } from "@/application/queries/stats.js";
 import type { ResourceContributors, ResourceForecast, Alert, SurvivalResource } from "@/application/queries/analysis.js";
 import type { OverlayMode } from "@/renderer/overlay.js";
 import { createStatsPanel } from "@/app/ui/statsPanel.js";
+import { createPlayerPanel } from "@/app/ui/playerPanel.js";
+import { initialViewMode, persistViewMode, type ViewMode } from "@/app/ui/viewMode.js";
 import { createControlsPanel, type ScenarioId } from "@/app/ui/controlsPanel.js";
 import { createInspectionPanel, type InspectionInfo, type RemoveBuildingInfo, type RemoveRoadInfo } from "@/app/ui/inspectionPanel.js";
 import { createProgressionPanel, type ProgressionInfo } from "@/app/ui/progressionPanel.js";
@@ -38,12 +40,17 @@ export interface Ui {
   setAvailableBuildings(types: BuildingType[]): void;
   /** Buildings that exist in the palette but are locked behind a later age. */
   setAgeLocked(types: BuildingType[]): void;
+  /** Current age: the palette's material prices follow it (Age 2 = planks). */
+  setAge(age: number): void;
   /** Reconciles the events toggle/frequency labels with game state (Step047). */
   setEventsConfig(enabled: boolean, frequency: string): void;
   /** Clears the build selection after a successful placement (Step053 F8). */
   clearBuildSelection(): void;
   /** Marks the opening the running game was started from. */
   setScenario(id: ScenarioId): void;
+  /** Player screen (default) or full cockpit; remembered across visits. */
+  setViewMode(mode: ViewMode): void;
+  viewMode(): ViewMode;
 }
 
 export interface UiCallbacks {
@@ -71,7 +78,13 @@ export function createUi(container: HTMLElement, callbacks: UiCallbacks): Ui {
   root.id = "ui";
   container.appendChild(root);
 
-  const stats = createStatsPanel({ onForecastRowClick: callbacks.onForecastRowClick });
+  /** Set below, once both panels exist (they call it from their own button). */
+  let applyView: ((mode: ViewMode) => void) | null = null;
+  const stats = createStatsPanel({
+    onForecastRowClick: callbacks.onForecastRowClick,
+    onShowPlayerView: () => applyView?.("player"),
+  });
+  const player = createPlayerPanel({ onShowCockpit: () => applyView?.("full") });
   const controls = createControlsPanel({
     onBuildTypeSelected: callbacks.onBuildTypeSelected,
     onSpeedChanged: callbacks.onSpeedChanged,
@@ -93,7 +106,27 @@ export function createUi(container: HTMLElement, callbacks: UiCallbacks): Ui {
     onResearchTech: callbacks.onResearchTech,
     onAdvanceAge: callbacks.onAdvanceAge,
   });
-  root.append(stats.element, controls.element, inspection.element, progression.element);
+  root.append(
+    stats.element,
+    player.element,
+    controls.element,
+    inspection.element,
+    progression.element,
+  );
+
+  // --- view switch -------------------------------------------------------------
+  // The player screen is the game's interface; the cockpit is the diagnostic
+  // surface behind one button. Both panels stay live, so switching costs no
+  // rebuild and no state is lost (Step144).
+  let currentView: ViewMode = initialViewMode();
+  applyView = (mode: ViewMode): void => {
+    currentView = mode;
+    stats.element.hidden = mode !== "full";
+    player.element.hidden = mode !== "player";
+    controls.setViewMode(mode);
+    persistViewMode(mode);
+  };
+  applyView(currentView);
 
   // --- status line -------------------------------------------------------------
   const status = document.createElement("div");
@@ -132,11 +165,21 @@ export function createUi(container: HTMLElement, callbacks: UiCallbacks): Ui {
 
   return {
     root,
-    updateStats: stats.updateStats,
-    updateForecast: stats.updateForecast,
-    setStartHint: stats.setStartHint,
+    updateStats(statsNow: ColonyStats) {
+      stats.updateStats(statsNow);
+      player.updateStats(statsNow);
+    },
+    updateForecast(forecasts: ResourceForecast[]) {
+      stats.updateForecast(forecasts);
+      player.updateForecast(forecasts);
+    },
+    setStartHint(text: string | null) {
+      stats.setStartHint(text);
+      player.setStartHint(text);
+    },
     setAlerts(alerts: Alert[]) {
       stats.setAlerts(alerts);
+      player.setAlerts(alerts);
       // announce only when the alert *kinds* change (not every tick)
       const kinds = alerts.map((a) => `${a.severity}:${alertKind(a.message)}`).join("|");
       if (kinds === lastAlertKinds) return;
@@ -156,9 +199,12 @@ export function createUi(container: HTMLElement, callbacks: UiCallbacks): Ui {
     roadMode: controls.roadMode,
     setAvailableBuildings: controls.setAvailableBuildings,
     setAgeLocked: controls.setAgeLocked,
+    setAge: controls.setAge,
     setEventsConfig: controls.setEventsConfig,
     clearBuildSelection: controls.clearBuildSelection,
     setScenario: controls.setScenario,
+    setViewMode: applyView,
+    viewMode: () => currentView,
     setStatus(message: string, announce = true) {
       status.textContent = message;
       if (announce) statusAnnouncer.textContent = message;

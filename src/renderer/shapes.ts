@@ -31,6 +31,7 @@ export function isCachedMaterial(material: THREE.Material): boolean {
 
 export const BUILDING_PALETTE: Record<BuildingType, BuildingPalette> = {
   residence: { body: 0x3f6fa8, accent: 0x6fb3e0 },
+  gatheringHut: { body: 0x7a5c3a, accent: 0xc8a165 },
   farm: { body: 0x5c8a4e, accent: 0x9fce7a },
   well: { body: 0x4d8a99, accent: 0x9fd8e8 },
   workshop: { body: 0xa06a38, accent: 0xd98e4a },
@@ -95,6 +96,13 @@ export function createBuildingMeshes(
       add(new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.18, 0.55), body), -0.05, 0.09, 0.08);
       const silo = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 0.42, 8), accent);
       add(silo, 0.28, 0.21, -0.22);
+      break;
+    }
+    case "gatheringHut": {
+      // a lean-to with a basket: reads as "food from the land", not as a farm
+      add(new THREE.Mesh(new THREE.ConeGeometry(0.34, 0.34, 5), body), 0, 0.17, 0);
+      const basket = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.1, 0.16, 8), accent);
+      add(basket, 0.24, 0.36, 0.12);
       break;
     }
     case "well": {

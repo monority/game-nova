@@ -100,28 +100,22 @@ function run(
   growthCap?: number,
 ): Snapshot {
   let fullTicks = 0;
-  const { state } = playGame(
-    -1,
-    false,
+  const { state } = playGame({
+    stopEarly: false,
     // The cap counts HOUSES, so the ladder is what lets a capped settlement
     // keep growing without a parcel: 14 houses hold 14 or 42 colonists.
     housingCap,
     growthCap,
-    false,
-    (s) => {
+    onTick: (s) => {
       const slots = Object.values(s.buildings)
         .filter((b) => b.type === "residence" && b.status === "operational")
         .reduce((sum, b) => sum + b.level, 0);
       if (s.population >= slots) fullTicks += 1;
     },
-    BENCH_CONFIG,
-    TICKS,
-    1,
-    4,
-    "conditional-wood",
-    undefined,
+    config: BENCH_CONFIG,
+    tickBudget: TICKS,
     residencePolicy,
-  );
+  });
   return snapshot(state, label, fullTicks);
 }
 
@@ -139,10 +133,14 @@ function runToAge3(
   housingCap = 14,
   growthCap: number | undefined = 24,
 ): Snapshot {
-  const { state } = playGame(
-    -1, false, housingCap, growthCap, false, undefined, BENCH_CONFIG, TICKS, 1, 4,
-    "conditional-wood", undefined, residencePolicy,
-  );
+  const { state } = playGame({
+    stopEarly: false,
+    housingCap,
+    growthCap,
+    config: BENCH_CONFIG,
+    tickBudget: TICKS,
+    residencePolicy,
+  });
   for (const techId of ["irrigation", "deepMining"]) {
     if (state.researchedTechs.includes(techId)) continue;
     for (let i = 0; i < 400 && state.resources.money < 160; i++) stepTicks(state, 1);

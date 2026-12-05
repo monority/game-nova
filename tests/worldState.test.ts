@@ -37,16 +37,26 @@ describe("canonical state", () => {
     const count = (t: string): number =>
       Object.values(state.buildings).filter((b) => b.type === t).length;
     expect(count("residence")).toBe(10);
-    expect(count("farm")).toBe(5);
+    // Step152 (2026-12-04): the Stone Age ships NO farm. Five gathering huts
+    // stand on five foraging grounds instead — the farm is what the player
+    // buys, so the opening must not hand it over.
+    expect(count("farm")).toBe(0);
+    expect(count("gatheringHut")).toBe(5);
+    expect(Object.keys(state.foodDeposits)).toHaveLength(5);
     expect(count("well")).toBe(5);
-    expect(count("workshop")).toBe(2);
-    // Step083: one park pays for the two unstaffed shops' emission.
+    // Age 1 is the stone age (2026-12-04): the opening ships NO workshop, and
+    // no planks — the workshop is what unlocks at Age 2.
+    expect(count("workshop")).toBe(0);
+    expect(state.resources.planks).toBe(0);
+    // Step083 added a park to absorb the two unstaffed shops; the shops are
+    // gone, so the park is kept for its other half (regrowth) and emits nothing
+    // to pay for. One park, unchanged.
     expect(count("park")).toBe(1);
     // functioning colony: everything operational, workplaces road-adjacent.
-    // The total is pinned so the loop cannot walk an empty list: 23 buildings
-    // counted above plus the colony center.
+    // The total is pinned so the loop cannot walk an empty list: 21 buildings
+    // counted above (10 houses, 5 huts, 5 wells, 1 park) plus the center.
     const all = Object.values(state.buildings);
-    expect(all).toHaveLength(24);
+    expect(all).toHaveLength(22);
     for (const b of all) {
       expect(b.status).toBe("operational");
     }
@@ -60,15 +70,19 @@ describe("canonical state", () => {
     const center = Object.values(state.buildings).find((b) => b.type === "colonyCenter");
     if (!center) throw new Error("day 0 has no Colony Center");
     const others = Object.values(state.buildings).filter((b) => b.type !== "colonyCenter");
-    expect(others).toHaveLength(23);
+    expect(others).toHaveLength(21);
     for (const b of others) {
       const ring = Math.max(Math.abs(b.x - center.x), Math.abs(b.y - center.y));
-      expect(ring).toBeLessThanOrEqual(5);
+      // 6 since Step152: the opening carries five grounds and five hut roads
+      // (15 cells) around the anchor, so the outermost residence sits one ring
+      // further out. Still "around its Colony Center", never a far-off strip.
+      expect(ring).toBeLessThanOrEqual(6);
     }
     // The compact block must still leave every workplace a road cell to stand on.
     const roads = new Set(Object.values(state.roads).flatMap((r) => r.cells));
     const workplaces = others.filter((b) => BUILDING_DEFINITIONS[b.type].jobCapacity > 0);
-    expect(workplaces).toHaveLength(12);
+    // Five huts + five wells: the two workshops are no longer part of day 0.
+    expect(workplaces).toHaveLength(10);
     for (const b of workplaces) {
       const adjacent = [
         [1, 0],
@@ -88,11 +102,13 @@ describe("empty opening (?empty=1)", () => {
     expect(buildings.map((b) => b.type)).toEqual(["colonyCenter"]);
     expect(Object.keys(state.roads)).toHaveLength(0);
     expect(state.population).toBe(0);
-    // The D3 grants stay: 0 planks would close the loop before the first move.
-    expect(state.resources.planks).toBe(12);
+    // The grant is timber now (2026-12-04): 0 wood would close the loop before
+    // the first move just as 0 planks did, and Age 1 has no money at all.
+    expect(state.resources.wood).toBe(20);
+    expect(state.resources.planks).toBe(0);
     expect(state.resources.food).toBe(60);
     expect(state.resources.water).toBe(40);
-    expect(state.resources.money).toBe(100);
+    expect(state.resources.money).toBe(0);
 
     // The admission law is the growth mechanism: one residence, one colonist.
     const cell = freeCell(state);

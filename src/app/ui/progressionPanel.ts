@@ -13,7 +13,7 @@ export interface ProgressionInfo {
   ageName: string;
   milestones: MilestoneStatus[];
   canAdvance: boolean;
-  availableTechs: Array<{ id: string; displayName: string; cost: number }>;
+  availableTechs: Array<{ id: string; displayName: string; cost: number; woodCost: number }>;
   researchedTechs: string[];
 }
 
@@ -63,7 +63,10 @@ export function createProgressionPanel(callbacks: {
     researchedLine.className = "nova-sub";
     element.appendChild(researchedLine);
     for (const tech of info.availableTechs) {
-      const button = textButton(`${tech.displayName} (${tech.cost}$)`, `research-${tech.id}`, () => {
+      // Age 1 buys knowledge with timber, not money (2026-12-04) — showing
+      // "0$" would read as a free technology instead of a wood-priced one.
+      const price = tech.woodCost > 0 ? `${tech.woodCost} wood` : `${tech.cost}$`;
+      const button = textButton(`${tech.displayName} (${price})`, `research-${tech.id}`, () => {
         callbacks.onResearchTech(tech.id);
       });
       element.appendChild(button);

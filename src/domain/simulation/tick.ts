@@ -15,6 +15,7 @@ import {
 import { updateEnvironment } from "@/domain/environment/environment.js";
 import { resolveEvents } from "@/domain/events/events.js";
 import { produceStone, produceWood } from "@/domain/production/extraction.js";
+import { produceGatheredFood, regrowFoodGrounds } from "@/domain/production/gathering.js";
 import { producePlanks } from "@/domain/production/transformation.js";
 import { updateWaterPressure } from "@/domain/water/water.js";
 import { maintainWorkplaces } from "@/domain/building/tools.js";
@@ -76,8 +77,11 @@ export function emptyTickFlows(): TickFlows {
  *
  * Current pipeline (mirrors the validated phase order):
  *   1. advanceConstruction
- *   2. produceFood / produceWater (previous tick's staffing)
- *   3. produceWood / produceStone (extraction from finite deposits)
+ *   2. produceFood (farms + hearth) / produceGatheredFood (Step152: the huts
+ *      drain their ground) / produceWater (previous tick's staffing)
+ *   3. produceWood / produceStone (extraction from finite deposits), then
+ *      regrowFoodGrounds (the land creeps back outside the lean season, and
+ *      rots in it)
  *   4. producePlanks (Workshop transformation, 2 wood → 1 plank)
  *   5a. applyFoodSpoilage (Step067: proportional conservation loss, runs
  *       AFTER production and BEFORE consumption so colonists eat what
@@ -128,11 +132,17 @@ export function stepSimulation(
 
   const foodBeforeHarvest = state.resources.food;
   produceFood(state);
+  // Step152: the gathered half, on its own phase so it pays its ground. Placed
+  // inside the food measurement window: the flow reads the whole harvest, never
+  // farms alone.
+  produceGatheredFood(state);
   const foodProduced = state.resources.food - foodBeforeHarvest;
   produceWater(state);
   const depositsBeforeExtraction = flows ? totalWoodRemaining(state) : 0;
   produceWood(state);
   produceStone(state);
+  // The land's clock: growth in the growing seasons, rot in the lean one.
+  regrowFoodGrounds(state);
   const woodProduced = flows ? depositsBeforeExtraction - totalWoodRemaining(state) : 0;
   const woodBeforeTransformation = state.resources.wood;
   const toolsBeforeTransformation = state.resources.tools;

@@ -38,7 +38,8 @@ test.describe("NOVA settings", () => {
   });
 
   test("events toggle and frequency update game state and survive save/load", async ({ page }) => {
-    await page.goto("/"); // runs unpaused: the first event spawns next tick
+    await page.goto("/?view=full"); // events knobs live in the cockpit
+    // runs unpaused: the first event spawns next tick
     const toggle = page.locator("button[data-action='events-toggle']");
     const frequency = page.locator("button[data-action='events-frequency']");
     await expect(toggle).toHaveText("Events: off");

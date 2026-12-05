@@ -15,8 +15,8 @@ import { WOOD_REGROWTH_PER_PARK_PER_TICK } from "@/domain/resource/forest.js";
  * existing population is never harmed by pollution in the MVP.
  */
 
-export const POLLUTION_PER_WORKSHOP_PER_TICK = 1;
-export const POLLUTION_PER_QUARRY_PER_TICK = 1;
+const POLLUTION_PER_WORKSHOP_PER_TICK = 1;
+const POLLUTION_PER_QUARRY_PER_TICK = 1;
 export const ABSORPTION_PER_PARK_PER_TICK = 2;
 // The regrowth rate itself lives with the wood system (`domain/resource/forest.ts`):
 // the environment phase is one WRITER of that law, not its owner.
@@ -56,7 +56,7 @@ export function pollutionContributionPerTick(type: BuildingType): number {
 
 /** Pure per-tick pollution flows (Step053 F1): the single counting used by
  * both the simulation phase and the UI stats — they cannot drift. */
-export interface PollutionFlows {
+interface PollutionFlows {
   emissions: number;
   absorption: number;
   net: number;

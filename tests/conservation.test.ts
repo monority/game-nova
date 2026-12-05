@@ -8,8 +8,12 @@ import {
   saveToString,
   serialize,
 } from "@/application/persistence/save.js";
-import { FOOD_SPOILAGE_RATE_PER_TICK } from "@/content/conservation.js";
 import {
+  FOOD_SPOILAGE_RATE_PER_TICK,
+  LEAN_SEASON_SPOILAGE_SURCHARGE,
+} from "@/content/conservation.js";
+import {
+  foodSpoilageRate,
   foodTicksRemaining,
   projectFoodTick,
   spoilFood,
@@ -41,6 +45,20 @@ function anchoredState(): GameState {
 describe("conservation law (Step067)", () => {
   it("is the approved experimental rate, owned by content", () => {
     expect(FOOD_SPOILAGE_RATE_PER_TICK).toBe(0.03);
+  });
+
+  it("rots faster in the lean season — the weather, not the soil (Step152)", () => {
+    expect(LEAN_SEASON_SPOILAGE_SURCHARGE).toBe(0.02);
+    // spring (0-14) and autumn (30-44) keep the base rate; winter (45-59) adds
+    expect(foodSpoilageRate(0)).toBe(FOOD_SPOILAGE_RATE_PER_TICK);
+    expect(foodSpoilageRate(30)).toBe(FOOD_SPOILAGE_RATE_PER_TICK);
+    expect(foodSpoilageRate(45)).toBeCloseTo(FOOD_SPOILAGE_RATE_PER_TICK + 0.02, 10);
+    // and the rate is really the one the phase applies: same stock, more lost
+    const winter = spoilFood(100, 0, foodSpoilageRate(45));
+    const spring = spoilFood(100, 0, foodSpoilageRate(0));
+    expect(winter.spoiled).toBeGreaterThan(spring.spoiled);
+    expect(spring.spoiled).toBe(3);
+    expect(winter.spoiled).toBe(5);
   });
 
   it("takes whole units and carries the fraction, so no stock is spared", () => {

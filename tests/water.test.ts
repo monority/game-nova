@@ -174,23 +174,24 @@ describe("well productivity (option C, out of the shipped catalogue — D1)", ()
     expect(waterPerWell(state)).toBe(WATER_PER_WELL_PER_TICK);
   });
 
-  it("still reads the third mouth from a save that carries the lever", () => {
-    // The arithmetic the option exists for: 10 colonists need 5 wells at
-    // 2/tick and 4 at 3/tick, so the third mouth hands one post back to
-    // industry. Measured the only way the lever can appear now — seeded the
-    // way a loaded save carries it, since nothing can buy it.
+  it("still reads a fourth mouth from a save that carries the lever", () => {
+    // The arithmetic the option exists for: 10 colonists need 4 wells at
+    // 3/tick and 3 at 4/tick (the plain well moved to 3 on 2026-12-05), so each
+    // mouth above the plain one hands a post back to industry. Measured the
+    // only way the lever can appear now — seeded the way a loaded save carries
+    // it, since nothing can buy it.
     const state = createInitialState(CONFIG);
     stripToAnchor(state);
     state.researchedTechs.push("wellShafts");
     expect(techLevel(state, "wellWater")).toBe(1);
     expect(waterPerWell(state)).toBe(WATER_PER_WELL_PER_TICK + 1);
-    expect(Math.ceil(10 / waterPerWell(state))).toBe(4);
+    expect(Math.ceil(10 / waterPerWell(state))).toBe(3);
     // D2: the NOMINAL yield is what a build plan sizes on (capacity), and the
     // drought is what the tick and the hydric reserve read (a stock event the
     // cistern absorbs). Two questions, two numbers, both read from the law.
     expect(nominalWaterPerWell(state)).toBe(WATER_PER_WELL_PER_TICK + 1);
-    // Drought stays a flat removal, not a fraction: a shafted well goes 3 -> 2,
-    // exactly as the plain well went 2 -> 1 — and the nominal is untouched.
+    // Drought stays a flat removal, not a fraction: a shafted well goes 4 -> 3,
+    // exactly as the plain well goes 3 -> 2 — and the nominal is untouched.
     state.events = [{ kind: "drought", ticksLeft: 9 }];
     expect(nominalWaterPerWell(state)).toBe(WATER_PER_WELL_PER_TICK + 1);
     expect(waterPerWell(state)).toBe(WATER_PER_WELL_PER_TICK);
@@ -207,10 +208,10 @@ describe("well productivity (option C, out of the shipped catalogue — D1)", ()
     state.waterReserveLatched = false;
     expect(waterWorkerReserve(state)).toBe(0); // not latched, no reserve
     state.waterReserveLatched = true;
-    expect(waterWorkerReserve(state)).toBe(6); // ceil(12 / 2), the plain well
+    expect(waterWorkerReserve(state)).toBe(4); // ceil(12 / 3), the plain well
     state.researchedTechs.push("wellShafts");
-    expect(waterWorkerReserve(state)).toBe(4); // ceil(12 / 3), the shafted well
+    expect(waterWorkerReserve(state)).toBe(3); // ceil(12 / 4), the shafted well
     state.events = [{ kind: "drought", ticksLeft: 9 }];
-    expect(waterWorkerReserve(state)).toBe(6); // 3 -> 2 under drought
+    expect(waterWorkerReserve(state)).toBe(4); // 4 -> 3 under drought
   });
 });

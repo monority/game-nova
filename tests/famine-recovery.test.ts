@@ -72,7 +72,16 @@ const SPECS: Spec[] = [
 
 function restFactories(state: GameState): void {
   for (const b of Object.values(state.buildings)) {
-    if ((b.type === "farm" || b.type === "well" || b.type === "workshop") && b.active) {
+    // Step152: the Stone Age opening feeds itself from gathering huts, so a
+    // fixture that wants "only the posts I build are working" must rest them
+    // too — otherwise five huts outrank the fixture's wells for the workforce.
+    if (
+      (b.type === "farm" ||
+        b.type === "gatheringHut" ||
+        b.type === "well" ||
+        b.type === "workshop") &&
+      b.active
+    ) {
       mustOk(applyCommand(state, { kind: "setBuildingActive", id: b.id, active: false }));
     }
   }
@@ -138,9 +147,11 @@ function run(spec: Spec): Run {
   // the loss must have stopped on its own
   expect(state.population).toBe(floor);
 
-  // player answer: wake every farm (food first, the rest of the economy after)
+  // player answer: wake every food post — farms and the opening's gathering
+  // huts (Step152: a band's answer to a deficit is to put people back on the
+  // land as much as to sow)
   for (const b of Object.values(state.buildings)) {
-    if (b.type === "farm" && !b.active) {
+    if ((b.type === "farm" || b.type === "gatheringHut") && !b.active) {
       mustOk(applyCommand(state, { kind: "setBuildingActive", id: b.id, active: true }));
     }
   }

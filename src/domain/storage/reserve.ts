@@ -67,7 +67,7 @@ export const FOOD_RESERVE_TICKS = 5;
 export const FOOD_TRIAGE_TICKS = 2;
 
 /** Production needed to hold `target` in stock at equilibrium (float). */
-export function foodProductionForReserve(population: number, target: number): number {
+function foodProductionForReserve(population: number, target: number): number {
   if (population <= 0) return 0;
   return (population + FOOD_SPOILAGE_RATE_PER_TICK * target) / (1 - FOOD_SPOILAGE_RATE_PER_TICK);
 }
@@ -188,7 +188,7 @@ export function planFoodReserve(
  * 71, real dip 49). No farm count is re-derived here — duplicating the
  * affordability rule would be a second law to keep in sync.
  */
-export interface LeanSeasonOutlook {
+interface LeanSeasonOutlook {
   /** 0 while the lean season runs, N when it starts in N ticks. */
   ticksAway: number;
   /** Length of the lean season, in ticks. */
@@ -227,7 +227,7 @@ export type FoodReserveStatus =
   | "building"
   | "funded";
 
-export interface FoodReserveIsolation {
+interface FoodReserveIsolation {
   stock: number;
   /** Steady stock the current production reaches, capped by the granary. */
   equilibrium: number;

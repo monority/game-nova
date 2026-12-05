@@ -14,8 +14,8 @@ import type { WorldConfig } from "@/domain/world/world.js";
  * (`init` with explicit deposits, or `SELFPLAY_CONFIG` in tests/).
  */
 export const SHIPPED_WOOD_DEPOSITS = [
-  { x: 4, y: 4, amount: 60 },
-  { x: 18, y: 6, amount: 40 },
+  { x: 4, y: 4, amount: 120 },
+  { x: 18, y: 6, amount: 120 },
 ] as const;
 
 // Stone became a growth material in Step104 (house upgrades cost 4 then 6),

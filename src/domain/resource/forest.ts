@@ -38,7 +38,7 @@ import {
 /** Wood regrown per active park per tick into adjacent deposits (Step018). */
 export const WOOD_REGROWTH_PER_PARK_PER_TICK = 1;
 
-export interface WoodSite {
+interface WoodSite {
   id: string;
   /** The anchor trickles without a worker; a camp does not. */
   kind: "lumberCamp" | "colonyCenter";
@@ -52,7 +52,7 @@ export interface WoodSite {
   staffed: boolean;
 }
 
-export interface ParkSite {
+interface ParkSite {
   id: string;
   x: number;
   y: number;
@@ -93,7 +93,7 @@ export interface ForestProjection {
 }
 
 /** Wood on the four cells orthogonal to (x, y). */
-export function adjacentWood(deposits: Deposits, x: number, y: number): number {
+function adjacentWood(deposits: Deposits, x: number, y: number): number {
   let total = 0;
   for (const { x: nx, y: ny } of orthogonalNeighbors(x, y)) {
     total += deposits[cellKey(nx, ny)]?.remaining ?? 0;
@@ -136,7 +136,7 @@ function parkBuildings(state: GameState): Building[] {
     .sort(compareCellsWithId);
 }
 
-export function woodSites(state: GameState): WoodSite[] {
+function woodSites(state: GameState): WoodSite[] {
   const map = buildLogisticsMap(state);
   return woodBuildings(state).map((building) => {
     if (building.type === "colonyCenter") {
@@ -178,7 +178,7 @@ export function woodSites(state: GameState): WoodSite[] {
  * because the tick extracts before it regrows and a park tending a FULL deposit
  * has room only once the camp has opened some.
  */
-export function parkSites(state: GameState, deposits: Deposits = state.woodDeposits): ParkSite[] {
+function parkSites(state: GameState, deposits: Deposits = state.woodDeposits): ParkSite[] {
   return parkBuildings(state).map((building) => {
     const room = adjacentRoom(deposits, building.x, building.y);
     const inReach = orthogonalNeighbors(building.x, building.y).some(

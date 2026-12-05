@@ -15,7 +15,7 @@ export interface OrbitPose {
   target: THREE.Vector3;
 }
 
-export interface OrbitState extends OrbitPose {
+interface OrbitState extends OrbitPose {
   /** Re-fit the whole board on screen, leaving `bottomInset` px of chrome clear. */
   frame(bottomInset?: number): void;
   detach(): void;

@@ -80,7 +80,10 @@ describe("scheduling (tick phase 11)", () => {
 });
 
 describe("effects (next-tick timing)", () => {
-  it("drought halves each well", () => {
+  it("a drought costs each well one mouth", () => {
+    // Flat -1 since Step016; since the well moved to 3/tick (2026-12-05) that is
+    // a third of the flow, not half. The rule is unchanged, the severity is not
+    // — said here rather than hidden behind the old name.
     const state = freshState();
     activate(state, "drought");
     expect(waterPerWell(state)).toBe(WATER_PER_WELL_PER_TICK - 1);
@@ -88,10 +91,10 @@ describe("effects (next-tick timing)", () => {
       id: "b1", type: "well", x: 1, y: 1,
       status: "operational", constructionTicksLeft: 0, staffed: true, active: true, level: 1,
     };
-    expect(waterProductionPerTick(state)).toBe(1);
+    expect(waterProductionPerTick(state)).toBe(WATER_PER_WELL_PER_TICK - 1);
     state.resources.water = 0;
     produceWater(state);
-    expect(state.resources.water).toBe(1);
+    expect(state.resources.water).toBe(WATER_PER_WELL_PER_TICK - 1);
   });
 
   it("tapers the rate reduction every other tick during the final 8", () => {
@@ -100,11 +103,11 @@ describe("effects (next-tick timing)", () => {
       state.events = [{ kind: "drought", ticksLeft }];
       return waterPerWell(state);
     };
-    expect(rateAt(9)).toBe(1); // full effect until 8 left
-    expect(rateAt(8)).toBe(1); // even tick → reduction applies
-    expect(rateAt(7)).toBe(2); // odd tick → skipped
-    expect(rateAt(2)).toBe(1);
-    expect(rateAt(1)).toBe(2);
+    expect(rateAt(9)).toBe(WATER_PER_WELL_PER_TICK - 1); // full effect until 8 left
+    expect(rateAt(8)).toBe(WATER_PER_WELL_PER_TICK - 1); // even tick → reduction applies
+    expect(rateAt(7)).toBe(WATER_PER_WELL_PER_TICK); // odd tick → skipped
+    expect(rateAt(2)).toBe(WATER_PER_WELL_PER_TICK - 1);
+    expect(rateAt(1)).toBe(WATER_PER_WELL_PER_TICK);
   });
 });
 
@@ -146,7 +149,8 @@ describe("tick integration + alerts + persistence", () => {
   });
 
   it("round-trips an active event, migrates v17 and rejects corrupt ones", () => {
-    expect(SAVE_VERSION).toBe(24);
+    // v25 (Step152, 2026-12-04): the foraging grounds the opening seeds.
+    expect(SAVE_VERSION).toBe(25);
     expect(MIGRATABLE_SAVE_VERSION).toBe(13);
 
     const state = freshState();

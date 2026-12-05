@@ -13,3 +13,17 @@
  * settled balance constant.
  */
 export const FOOD_SPOILAGE_RATE_PER_TICK = 0.03;
+
+/**
+ * Step152 (owner 2026-12-04): « les fruits se détériorent plus vite à cause du
+ * temps ». In the lean season the WEATHER takes its share of the harvest, not
+ * the soil: the same granary loses this much more per tick, gathered food first
+ * because that is what a stone-age band lives on. Added to the base rate, so
+ * winter rots 5%/tick against 3% in the growing seasons.
+ *
+ * Deliberately a surcharge on the ONE conservation law rather than a separate
+ * per-source rate: the granary holds one stock (`state.resources.food`), and a
+ * second rate for "gathered" food would need cohorts the model does not have
+ * (docs/roadmap/Step056-food-preservation-design.md §8).
+ */
+export const LEAN_SEASON_SPOILAGE_SURCHARGE = 0.02;

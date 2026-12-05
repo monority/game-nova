@@ -49,6 +49,7 @@ If implementation conflicts with a higher-level rule, implementation is wrong un
 - `09-UI-UX.md` — information architecture and analysis.
 - `10-VISUAL-DIRECTION.md` — art, rendering and presentation.
 - `11-ROADMAP.md` — implementation sequence and gates.
+- `12-SESSION-CONTRACT.md` — the first playable session: its promise, the three decisions it asks, and how completion is judged.
 - `12-AGENT-WORKFLOW.md` and `AGENTS.md` — agent workflow and contract, both superseded by the repository root `AGENTS.md` on 2026-11-04 and archived under `../archive/superseded/`.
 
 ## MVP north star

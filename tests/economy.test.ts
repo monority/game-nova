@@ -101,6 +101,8 @@ describe("revenue", () => {
 describe("maintenance", () => {
   it("charges 1 per operational non-exempt building, exempts residences, and clamps at 0", () => {
     const state = freshState();
+    // L'entretien commence à l'âge 3 (propriétaire, 2026-12-05).
+    state.age = 3;
     placeConnectedWorkshop(state); // 1 workshop + roads
     const home = freeCell(state);
     mustOk(applyCommand(state, { kind: "placeBuilding", type: "residence", x: home.x, y: home.y }));
@@ -135,6 +137,8 @@ describe("maintenance", () => {
 
   it("cannot be farmed by residence spam or deactivate-reactivate cycling", () => {
     const spam = freshState();
+    // L'entretien commence à l'âge 3 (propriétaire, 2026-12-05).
+    spam.age = 3;
     placeConnectedWorkshop(spam);
     spam.population = 8;
     spam.resources.money = 500; // test-level funding for the spam itself
@@ -148,6 +152,10 @@ describe("maintenance", () => {
     }
     stepTicks(spam, 3); // all operational
     expect(payMaintenance(spam)).toBe(1); // residences stay exempt: spam is pure cost
+    // No timber for the measured tick: the stocked fixture ships 200 wood
+    // (Step151), so the workshop would transform and its plank throughput
+    // bonus would smear the three lines this test prices.
+    spam.resources.wood = 0;
     const m0 = spam.resources.money;
     stepTicks(spam, 1);
     expect(spam.resources.money).toBe(m0 + 9); // +8 taxes +2 commerce −1 upkeep

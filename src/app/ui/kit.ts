@@ -6,7 +6,7 @@ import type { BuildingType } from "@/content/buildings.js";
  * classes and data attributes; JS never paints styles here.
  */
 
-export interface SpeedSetting {
+interface SpeedSetting {
   id: "pause" | "1x" | "2x" | "4x" | "8x";
   ticksPerSecond: number; // 0 for pause
 }
@@ -22,6 +22,7 @@ export const SPEED_SETTINGS: SpeedSetting[] = [
 /** Base palette order (palette entries carry their own age gates). */
 export const PALETTE_TYPES: BuildingType[] = [
   "residence",
+  "gatheringHut",
   "farm",
   "well",
   "workshop",

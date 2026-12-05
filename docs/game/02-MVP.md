@@ -219,8 +219,9 @@ Suggested families:
 - road;
 - green space/tree/natural element.
 
-**Status (2026-11-13).** Implemented building types: residence, farm, well,
-workshop, lumber camp, quarry, park, warehouse, colony center. Fishery, school
+**Status (2026-11-13, building list re-read 2026-12-04).** Implemented building
+types: residence, gathering hut (Step152), farm, well, workshop, lumber camp,
+quarry, park, warehouse, colony center. Fishery, school
 and health are **not implemented**. A fixed-price market was implemented and then
 removed (Step065) and has not been replaced. The list above is a set of scope
 directions, not a commitment.

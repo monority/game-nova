@@ -23,6 +23,7 @@ import { foodCapacity, waterCapacity } from "@/domain/storage/storage.js";
 import { hasKeepers, projectFoodTick } from "@/domain/storage/spoilage.js";
 import { currentSeason, ticksLeftInSeason } from "@/domain/season/season.js";
 import { waterProductionPerTick, workingFarms } from "@/domain/production/production.js";
+import { workingGatheringHuts } from "@/domain/production/gathering.js";
 import { ticksUntilToolBill, toolReserveTarget } from "@/domain/building/tools.js";
 import {
   waterPressureLevel,
@@ -35,17 +36,46 @@ import {
   type FoodReserveStatus,
 } from "@/domain/storage/reserve.js";
 import type { TickFlows } from "@/domain/simulation/tick.js";
+import type { BuildingActivityReason } from "@/domain/building/activity.js";
 import { BUILDING_DEFINITIONS, type BuildingType } from "@/content/buildings.js";
 import { getStaffingOverview, type StaffingOverview } from "./staffing.js";
 
 /** Derived read-only view for the UI (queries never mutate state). */
 
-/** One kind of workplace the assignment left idle — a count, never a list. */
-export interface IdleWorkplace {
+/**
+ * Short English tag of a cause, one per verdict: a `Record`, so a new cause
+ * cannot be added to `BuildingActivityReason` without being named here. The
+ * panel's value column is ~156 px (Step075), so these stay two words at most;
+ * the full sentences live in the inspection (`ACTIVITY_LABEL`, staffing.ts).
+ */
+const IDLE_CAUSE_TAG: Record<BuildingActivityReason, string> = {
+  operational: "working",
+  no_workers: "no workers",
+  insufficient_input: "no input",
+  disconnected: "no road",
+  inactive: "inactive",
+  under_construction: "building",
+  no_tools: "no tools",
+};
+
+/** How many vacant posts of one kind share one cause. */
+interface IdleCause {
+  /** The assignment's own verdict (`buildingActivity`), never a re-reading. */
+  reason: BuildingActivityReason;
+  /** Player-facing English tag (`IDLE_CAUSE_TAG`). */
+  label: string;
+  count: number;
+}
+
+/** Visiting kinds of workplace that hold NO worker — a count, never a list. */
+interface IdleWorkplace {
   type: BuildingType;
   /** Player-facing name from the catalog (`displayName`), never a re-label. */
   name: string;
+  /** Vacant posts of this kind — the sum of `causes`. */
   count: number;
+  /** Per-cause split, biggest group first (Step143). */
+  causes: IdleCause[];
 }
 
 export interface ColonyStats {
@@ -58,6 +88,12 @@ export interface ColonyStats {
   seasonLean: boolean;
   /** Farms that work this tick, out of those staffed (differs in the lean season). */
   workingFarms: number;
+  /**
+   * Gathering huts that work this tick (Step152). A stone-age colony has no
+   * farms at all, so a season row that only counted farms would read "0" over
+   * five working food posts.
+   */
+  workingGatheringHuts: number;
   /** Ticks until the lean season starts (0 while it runs). */
   leanSeasonTicksAway: number;
   /** Food the lean season will take from the granary, conservation included. */
@@ -113,10 +149,27 @@ export interface ColonyStats {
   staffedWorkplaces: number;
   eligibleWorkplaces: number;
   /**
-   * The ceiling's cost, by kind (Step095): eligible workplaces the assignment
-   * left without a worker, counted from its OWN verdict (`state: "idle"`), so
-   * the panel cannot list a post the tick staffed. "22 / 25 staffed" says a
-   * ratio; this says 2 workshops and a camp are not producing.
+   * Step143 R1: the third term, `population − staffed` — colonists that no
+   * post employs. "22 / 26 staffed" reads the SAME whether 22 colonists fill
+   * 22 of 26 posts, or 26 fill 22 of 26 with 4 hands standing idle; only
+   * this number tells the two apart. It is not the vacant posts (that is
+   * `eligible − staffed`, and the ratio already reads it). Never negative: a
+   * colony can hold more posts than people, never more workers than people.
+   */
+  spareWorkers: number;
+  /**
+   * The ceiling's cost, by kind (Step095): workplaces the assignment left
+   * without a worker, counted from its OWN verdict, so the panel cannot list a
+   * post the tick staffed. "22 / 25 staffed" says a ratio; this says 2
+   * workshops and a camp are not producing.
+   *
+   * Step143: exhaustive by CAUSE, not only "no hands". Reading `activity ===
+   * "no_workers"` alone erased a workshop skipped by the conditional wood
+   * budget (`insufficient_input`), a well off the road (`disconnected`) and a
+   * post the player mothballed (`inactive`) — the vacant posts a player most
+   * needs to find, since the first is the one the tick created and the other
+   * two only they can undo. Each group carries the split, so the row names
+   * why instead of blaming the workforce for a workshop defect.
    */
   idleWorkplaces: IdleWorkplace[];
   /**
@@ -201,20 +254,35 @@ export function getColonyStats(
   const lean = forecastLeanSeason(state);
   // One bill read: the panel states the size, the deadline and the gap.
   const toolBill = toolReserveTarget(state);
-  // The posts short of HANDS, grouped by kind, from the assignment's own
-  // verdicts: `state: "idle"` says the post got no worker, `activity`
-  // "no_workers" says that is WHY it is not producing. Both tests are needed —
-  // a workshop skipped by the conditional wood budget is idle too, but it is
-  // short of input, not of colonists (Step095, caught by a test asserting the
-  // list was empty). Biggest group first, then catalog name, so the row does
-  // not reshuffle while the player reads it.
-  const idleByType = new Map<BuildingType, number>();
+  // Step143: EVERY vacant post, grouped by kind, from the assignment's own
+  // verdict — the post holds no worker (`state !== "staffed"`) and its
+  // `activity` says WHY it is not producing. A site is not a post yet
+  // (`under_construction`) and a staffed post that cannot produce (resting for
+  // tools, exhausted gisement) is not vacant, so neither joins the line.
+  // Biggest group first, then catalog name, then cause, so the row does not
+  // reshuffle while the player reads it.
+  const idleByType = new Map<BuildingType, Map<BuildingActivityReason, number>>();
   for (const entry of overview.entries) {
-    if (entry.state !== "idle" || entry.activity !== "no_workers") continue;
-    idleByType.set(entry.type, (idleByType.get(entry.type) ?? 0) + 1);
+    if (entry.state === "staffed" || entry.activity === "under_construction") continue;
+    let causes = idleByType.get(entry.type);
+    if (!causes) {
+      causes = new Map<BuildingActivityReason, number>();
+      idleByType.set(entry.type, causes);
+    }
+    causes.set(entry.activity, (causes.get(entry.activity) ?? 0) + 1);
   }
   const idleWorkplaces: IdleWorkplace[] = [...idleByType]
-    .map(([type, count]) => ({ type, name: BUILDING_DEFINITIONS[type].displayName, count }))
+    .map(([type, causes]) => {
+      const split: IdleCause[] = [...causes]
+        .map(([reason, count]) => ({ reason, label: IDLE_CAUSE_TAG[reason], count }))
+        .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label));
+      return {
+        type,
+        name: BUILDING_DEFINITIONS[type].displayName,
+        count: split.reduce((sum, cause) => sum + cause.count, 0),
+        causes: split,
+      };
+    })
     .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
   return {
     tick: state.tick,
@@ -223,6 +291,7 @@ export function getColonyStats(
     seasonTicksLeft: ticksLeftInSeason(state.tick),
     seasonLean: season.lean,
     workingFarms: workingFarms(state),
+    workingGatheringHuts: workingGatheringHuts(state),
     leanSeasonTicksAway: lean.ticksAway,
     leanSeasonShortfall: lean.shortfall,
     leanSeasonCovered: lean.covered,
@@ -251,6 +320,7 @@ export function getColonyStats(
     waterDepartureTicksAway: ticksUntilWaterDeparture(state),
     staffedWorkplaces: overview.staffed,
     eligibleWorkplaces: overview.eligible,
+    spareWorkers: Math.max(0, state.population - overview.staffed),
     idleWorkplaces,
     toolBill,
     toolBillTicksAway: ticksUntilToolBill(state),

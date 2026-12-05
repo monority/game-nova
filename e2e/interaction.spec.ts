@@ -3,14 +3,15 @@ import { pause, waitForTick } from "./helpers.js";
 
 test.describe("NOVA interaction flows", () => {
   test("placement: guidance, paid cost, refusal keeps the selection", async ({ page }) => {
-    await page.goto("/");
+    await page.goto("/?view=full"); // this test drives the cockpit surface
     await pause(page);
 
-    // planks are a physical resource: injecting them proves the quarry gate
-    // opens through the palette, and the deduction is atomic. D3: resources
-    // build, money only arbitrates — the quarry is paid in 4 planks, never 25 $.
+    // Age 1 pays in TIMBER (owner, 2026-12-04): the quarry is 8 wood, never
+    // planks (the workshop that saws them is Age 2) and never money (there is
+    // no treasury before Age 2). Injecting the wood proves the gate opens
+    // through the palette and that the deduction is atomic.
     await page.evaluate(() => {
-      window.__nova!.getState().resources.planks = 5;
+      window.__nova!.getState().resources.wood = 30;
     });
     const money = await page.evaluate(() => window.__nova!.getState().resources.money);
     await page.locator("button[data-build-type='quarry']").click();
@@ -19,12 +20,14 @@ test.describe("NOVA interaction flows", () => {
       const s = window.__nova!.getState();
       return {
         count: Object.values(s.buildings).filter((b) => b.type === "quarry").length,
+        wood: s.resources.wood,
         planks: s.resources.planks,
         money: s.resources.money,
       };
     });
     expect(quarry.count).toBe(1);
-    expect(quarry.planks).toBe(1); // 5 seeded − 4 for the quarry (D3)
+    expect(quarry.wood).toBe(22); // 30 seeded − 8 for the quarry
+    expect(quarry.planks).toBe(0); // a quarry is felled timber, not sawn timber
     expect(quarry.money).toBe(money); // placement never bills money (D3)
 
     // selecting announces the guidance; a successful placement confirms and deselects
@@ -34,6 +37,7 @@ test.describe("NOVA interaction flows", () => {
     const stock = () =>
       page.evaluate(() => ({
         money: window.__nova!.getState().resources.money,
+        wood: window.__nova!.getState().resources.wood,
         planks: window.__nova!.getState().resources.planks,
       }));
     const before = await stock();
@@ -41,7 +45,8 @@ test.describe("NOVA interaction flows", () => {
     await expect(page.locator(".nova-status")).toHaveText("Farm placed.");
     await expect(farm).not.toHaveAttribute("data-selected", "true");
     const placed = await stock();
-    expect(placed.planks).toBe(before.planks - 1); // one plank per farm (D3)
+    expect(placed.wood).toBe(before.wood - 3); // three timber per farm
+    expect(placed.planks).toBe(before.planks);
     expect(placed.money).toBe(before.money);
 
     // an invalid cell states the reason and keeps the selection armed
@@ -54,87 +59,147 @@ test.describe("NOVA interaction flows", () => {
   test("inspect → remove restores the cell and the stats; mothball → reactivate balances", async ({
     page,
   }) => {
-    await page.goto("/");
+    await page.goto("/?view=full"); // this test drives the cockpit surface
     await pause(page);
-    // D3: a farm costs one plank and no money. Seeded, then the ticks stay
-    // paused, so the deductions asserted below are exact.
+    // Age 1 has no books to read: maintenance only exists from Age 2, so the
+    // "stats" this journey follows are the colony's LABOUR. A farm is a post,
+    // and a post counts only while it works — that is what removal and
+    // mothball take away and give back. Re-pinned 2026-12-04 (Step153): the old
+    // observable was maintenancePerTick, always 0 in a moneyless age.
     await page.evaluate(() => {
-      window.__nova!.getState().resources.planks = 3;
+      const s = window.__nova!.getState();
+      s.resources.wood = 40; // four farms' worth; the ticks stay paused
+      s.resources.food = 180; // the farm's output must not be confounded by famine
+      s.resources.water = 80; // one well is about to be removed...
+      // ...to free one hand. The day-0 colony employs exactly one colonist per
+      // post, so a new post would otherwise stay idle — and an idle farm is not
+      // the thing this journey measures. Its water is buffered above for the
+      // few ticks this test runs (same device as the W1 journey below).
+      const well = Object.values(s.buildings).find((b) => b.type === "well");
+      if (well) window.__nova!.command({ kind: "removeBuilding", id: well.id });
     });
-    const base = await page.evaluate(() => window.__nova!.stats().maintenancePerTick);
+    const base = await page.evaluate(() => ({
+      working: window.__nova!.stats().workingFarms,
+      wood: window.__nova!.getState().resources.wood,
+    }));
     const farms = () =>
       page.evaluate(
         () =>
           Object.values(window.__nova!.getState().buildings).filter((b) => b.type === "farm")
             .length,
       );
+    const working = () => page.evaluate(() => window.__nova!.stats().workingFarms);
+    // Staffing requires road access, and the click position is not a promised
+    // road cell: lay a real road on a free neighbour of the farm, the same law
+    // the campaign follows.
+    const connectFarm = () =>
+      page.evaluate(() => {
+        const s = window.__nova!.getState();
+        const farm = Object.values(s.buildings).find((b) => b.type === "farm");
+        if (!farm) throw new Error("farm missing");
+        const roads = Object.values(s.roads).flatMap((r) => r.cells);
+        const free = [
+          { x: farm.x + 1, y: farm.y },
+          { x: farm.x - 1, y: farm.y },
+          { x: farm.x, y: farm.y + 1 },
+          { x: farm.x, y: farm.y - 1 },
+        ].find((c) => {
+          const key = `${c.x},${c.y}`;
+          if (c.x < 0 || c.y < 0 || c.x >= s.world.width || c.y >= s.world.height) return false;
+          if (roads.includes(key) || s.world.blockedCells[key]) return false;
+          return !Object.values(s.buildings).some((b) => b.x === c.x && b.y === c.y);
+        });
+        if (!free) throw new Error("no free neighbour for a road");
+        const result = window.__nova!.command({
+          kind: "placeRoads",
+          cells: [`${free.x},${free.y}`],
+        });
+        if (!result.ok) throw new Error("road refused: " + result.reason);
+      });
 
-    // place and mature a farm so it really pays upkeep
+    // place and mature a farm so it really works a hand
     await page.locator("button[data-build-type='farm']").click();
     await page.locator("#app canvas").click({ position: { x: 600, y: 160 } });
     const farmsBefore = await farms();
+    await connectFarm();
     await page.getByRole("button", { name: "8x", exact: true }).click();
-    await expect
-      .poll(() => page.evaluate(() => window.__nova!.stats().maintenancePerTick))
-      .toBe(base + 1);
+    await expect.poll(working, { timeout: 15_000 }).toBe(base.working + 1);
     await pause(page);
 
     // the palette auto-deselected, so this click inspects the building
     await page.locator("#app canvas").click({ position: { x: 600, y: 160 } });
     const remove = page.locator("button[data-action='remove-building']");
     await expect(remove).toBeVisible();
-    // the inspection states the farm's staffing rank and state
+    // the inspection states the farm's staffing rank and state. (The old
+    // pattern only accepted the "no road access" branch: the staffed form reads
+    // "staffing 1/10 · staffed", without the dot it was written with.)
     await expect(page.locator("#inspection")).toContainText(
-      /staffing · (no road access|\d+\/\d+ · (staffed|idle))/,
+      /staffing (\d+\/\d+ · (staffed|idle)|· no road access)/,
     );
     const spent = await page.evaluate(() => ({
       money: window.__nova!.getState().resources.money,
-      planks: window.__nova!.getState().resources.planks,
+      wood: window.__nova!.getState().resources.wood,
     }));
     await remove.click();
     const removed = await page.evaluate(() => ({
       money: window.__nova!.getState().resources.money,
-      planks: window.__nova!.getState().resources.planks,
-      maintenance: window.__nova!.stats().maintenancePerTick,
+      wood: window.__nova!.getState().resources.wood,
+      working: window.__nova!.stats().workingFarms,
     }));
     expect(await farms()).toBe(farmsBefore - 1);
     expect(removed.money).toBe(spent.money); // no refund
-    expect(removed.planks).toBe(spent.planks); // the plank is gone for good
-    expect(removed.maintenance).toBe(base); // relief
+    expect(removed.wood).toBe(spent.wood); // the timber is gone for good
+    expect(removed.working).toBe(base.working); // relief at the next calculation
 
     // the cell is reusable: same spot, same price
     await page.locator("button[data-build-type='farm']").click();
     await page.locator("#app canvas").click({ position: { x: 600, y: 160 } });
     const again = await page.evaluate(() => ({
       money: window.__nova!.getState().resources.money,
-      planks: window.__nova!.getState().resources.planks,
+      wood: window.__nova!.getState().resources.wood,
     }));
     expect(await farms()).toBe(farmsBefore);
-    expect(again.money).toBe(spent.money); // same spot, same price: one plank
-    expect(again.planks).toBe(spent.planks - 1);
+    expect(again.money).toBe(spent.money); // same spot, same price: three wood
+    expect(again.wood).toBe(spent.wood - 3);
 
-    // mothball the matured farm: upkeep stops, the worker frees; reactivate restores
+    // mothball the matured farm: the hand is freed; reactivate restores the post
+    await connectFarm();
     await page.getByRole("button", { name: "8x", exact: true }).click();
-    await expect
-      .poll(() => page.evaluate(() => window.__nova!.stats().maintenancePerTick))
-      .toBe(base + 1);
+    await expect.poll(working, { timeout: 15_000 }).toBe(base.working + 1);
     await pause(page);
     await page.locator("#app canvas").click({ position: { x: 600, y: 160 } });
     const mothball = page.locator("button[data-action='deactivate-building']");
     await expect(mothball).toBeVisible();
     await mothball.click();
     const off = await page.evaluate(() => ({
-      maintenance: window.__nova!.stats().maintenancePerTick,
+      working: window.__nova!.stats().workingFarms,
       active: Object.values(window.__nova!.getState().buildings).filter(
         (b) => b.type === "farm" && b.active,
       ).length,
     }));
-    expect(off.maintenance).toBe(base); // relief at the next calculation
+    expect(off.working).toBe(base.working); // relief at the next calculation
     expect(off.active).toBe(farmsBefore - 1);
 
     await expect(page.locator("button[data-action='reactivate-building']")).toBeVisible();
     await page.locator("button[data-action='reactivate-building']").click();
-    expect(await page.evaluate(() => window.__nova!.stats().maintenancePerTick)).toBe(base + 1);
+    // Reactivation clears the mothball flag at once; the HAND comes back from
+    // the staffing pass, which only a tick runs. A paused colony would sit at
+    // zero for ever, so the last reading is taken after two ticks at 1x.
+    expect(
+      await page.evaluate(
+        () =>
+          Object.values(window.__nova!.getState().buildings).filter(
+            (b) => b.type === "farm" && b.active,
+          ).length,
+      ),
+    ).toBe(farmsBefore);
+    const tickBefore = await page.evaluate(() => window.__nova!.getState().tick);
+    await page.getByRole("button", { name: "1x", exact: true }).click();
+    await expect
+      .poll(() => page.evaluate(() => window.__nova!.getState().tick), { timeout: 15_000 })
+      .toBeGreaterThanOrEqual(tickBefore + 2);
+    await pause(page);
+    expect(await working()).toBe(base.working + 1);
   });
 
   test("overlays: every mode drives the scene, drill-down names the contributors", async ({
@@ -146,7 +211,7 @@ test.describe("NOVA interaction flows", () => {
       if (message.type() === "error") errors.push(message.text());
     });
 
-    await page.goto("/");
+    await page.goto("/?view=full"); // this test drives the cockpit surface
     await pause(page);
     const before = await page.evaluate(() => JSON.stringify(window.__nova!.getState()));
 
@@ -207,12 +272,19 @@ test.describe("NOVA interaction flows", () => {
       }
       s.pollution = 90; // quality 10 → below the 25 admission threshold
       s.resources.food = 30;
+      // The stone-age opening owns no emitter (the workshop is Age 2) and ships
+      // a park that absorbs 2/tick, so injected pollution would decay under the
+      // threshold before the alert is read. Hold the air foul for the ticks this
+      // assertion needs: the same kind of scenario injection as the value above.
+      window.setInterval(() => {
+        window.__nova!.getState().pollution = 90;
+      }, 100);
       return homes;
     });
     expect(placed).toBe(3);
     await page.getByRole("button", { name: "8x", exact: true }).click();
-    await expect(page.locator(".nova-alerts")).toContainText("Growth blocked");
-    await expect(page.locator(".nova-alerts")).toContainText("admission threshold 25");
+    await expect(page.locator("#stats .nova-alerts")).toContainText("Growth blocked");
+    await expect(page.locator("#stats .nova-alerts")).toContainText("admission threshold 25");
     await pause(page);
     expect(errors).toEqual([]);
   });
@@ -241,11 +313,12 @@ test.describe("NOVA interaction flows", () => {
   });
 
   test("save/load round-trip, overlay coherence, and preference persistence", async ({ page }) => {
-    await page.goto("/");
+    await page.goto("/?view=full"); // this test drives the cockpit surface
     await pause(page);
-    // D3: a residence and a farm cost one plank each; money is not billed.
+    // Age 1 pays in timber: a residence and a farm are 3 wood each, and money
+    // is not billed (there is none before Age 2).
     await page.evaluate(() => {
-      window.__nova!.getState().resources.planks = 3;
+      window.__nova!.getState().resources.wood = 30;
     });
 
     // a player change, saved, then reverted by a second placement
@@ -257,7 +330,7 @@ test.describe("NOVA interaction flows", () => {
       const s = window.__nova!.getState();
       return {
         money: s.resources.money,
-        planks: s.resources.planks,
+        wood: s.resources.wood,
         residences: Object.values(s.buildings).filter((b) => b.type === "residence").length,
       };
     });
@@ -265,10 +338,10 @@ test.describe("NOVA interaction flows", () => {
     await page.locator("#app canvas").click({ position: { x: 680, y: 160 } });
     const afterPlacement = await page.evaluate(() => {
       const s = window.__nova!.getState();
-      return { money: s.resources.money, planks: s.resources.planks };
+      return { money: s.resources.money, wood: s.resources.wood };
     });
     expect(afterPlacement.money).toBe(saved.money); // D3: no money cost
-    expect(afterPlacement.planks).toBe(saved.planks - 1); // one plank for the farm
+    expect(afterPlacement.wood).toBe(saved.wood - 3); // three timber for the farm
 
     await page.locator("button[data-action='load']").click();
     await expect(page.locator(".nova-status")).toHaveText("Colony loaded.");
@@ -277,7 +350,7 @@ test.describe("NOVA interaction flows", () => {
         const s = window.__nova!.getState();
         return {
           money: s.resources.money,
-          planks: s.resources.planks,
+          wood: s.resources.wood,
           residences: Object.values(s.buildings).filter((b) => b.type === "residence").length,
         };
       }),
@@ -325,7 +398,7 @@ test.describe("NOVA interaction flows", () => {
 
 test.describe("W1 inactivity reason in the inspector", () => {
   test("names the cause, and follows it when the cause changes", async ({ page }) => {
-    await page.goto("/");
+    await page.goto("/?view=full"); // this test drives the cockpit surface
     await pause(page);
 
     // Make the cause under test unambiguous: ONE tail post (the workshop we
@@ -335,8 +408,15 @@ test.describe("W1 inactivity reason in the inspector", () => {
     // measured, not survival.
     await page.evaluate(() => {
       const state = window.__nova!.getState();
-      state.resources.planks = 20;
-      state.resources.wood = 0;
+      // The workshop is an Age-2 building (owner, 2026-12-04): the scenario
+      // opens Age 2 and funds its masonry. The timber is exactly its own price
+      // (6), so placement succeeds and NOTHING is left to saw — the input
+      // shortage is the reason line this journey reads.
+      state.age = 2;
+      state.resources.stone = 20;
+      state.resources.wood = 6;
+      // Age 2 lays priced roads (5 money a cell), and this journey lays one.
+      state.resources.money = 100;
       state.resources.food = 180;
       state.resources.water = 80;
       let freed = false;
@@ -348,6 +428,14 @@ test.describe("W1 inactivity reason in the inspector", () => {
         }
       }
     });
+
+    // The palette paints from the state: an age written into the state is not on
+    // screen until a tick redraws it, and a button the UI still holds locked at
+    // Age 1 would swallow the click. One 1x tick, then back to paused.
+    const tickBeforeAge = await page.evaluate(() => window.__nova!.getState().tick);
+    await page.getByRole("button", { name: "1x", exact: true }).click();
+    await waitForTick(page, tickBeforeAge + 1);
+    await pause(page);
 
     // Place a workshop through the real palette, then inspect the same cell.
     await page.locator("button[data-build-type='workshop']").click();

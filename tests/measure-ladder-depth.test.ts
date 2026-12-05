@@ -168,26 +168,20 @@ describe.skipIf(!ENABLED)("ladder depth (Step111, opt-in)", () => {
           const runs = new Map<string, Run>();
           for (const map of MAPS) {
             const doors = new Map<string, number>();
-            const { state } = playGame(
-              -1,
-              false,
-              24,
-              24,
-              false,
-              (s) => {
+            const { state } = playGame({
+              stopEarly: false,
+              housingCap: 24,
+              growthCap: 24,
+              onTick: (s) => {
                 if (s.population < housingCapacity(s)) return;
                 const door = blockingDoor(s);
                 doors.set(door, (doors.get(door) ?? 0) + 1);
               },
-              map.config,
-              TICKS,
-              1,
-              4,
-              "conditional-wood",
-              undefined,
-              policy,
+              config: map.config,
+              tickBudget: TICKS,
+              residencePolicy: policy,
               tuning,
-            );
+            });
             runs.set(map.name, { score: scoreGame(state), state, doors });
           }
           const mean =
@@ -295,26 +289,20 @@ describe.skipIf(!ENABLED)("ladder depth (Step111, opt-in)", () => {
         };
         for (const policy of POLICIES) {
           let firstRung = -1;
-          const { state } = playGame(
-            -1,
-            false,
-            24,
-            24,
-            false,
-            (s) => {
+          const { state } = playGame({
+            stopEarly: false,
+            housingCap: 24,
+            growthCap: 24,
+            onTick: (s) => {
               if (firstRung >= 0) return;
               const beds = housesByLevel(s).get(3) ?? 0;
               if (beds > 0) firstRung = s.tick;
             },
             config,
-            TICKS,
-            1,
-            4,
-            "conditional-wood",
-            undefined,
-            policy,
-            top.tuning,
-          );
+            tickBudget: TICKS,
+            residencePolicy: policy,
+            tuning: top.tuning,
+          });
           const score = scoreGame(state);
           const ladder = score.rows.find((r) => r.id === "ladder");
           console.log(

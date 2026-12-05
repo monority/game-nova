@@ -139,6 +139,13 @@ Automatic imports can be enabled where a source exists. Otherwise shortages emer
 existed and was removed at Step065; nothing replaced it, and no trade or market
 model is decided. The section states a long-term direction, not a plan.
 
+> **Cible Step141 (2026-12-03).** Le propriétaire a validé D8 : la cible est
+> une simulation commerciale complète, introduite par paliers (troc local,
+> marché local, marchés régionaux, marchés connectés, marché global). Le
+> dossier [`../design/civilization/07-economy-and-trade.md`](../design/civilization/07-economy-and-trade.md)
+> décrit le modèle proposé (prix par marché, offre/demande, transport agrégé,
+> déterminisme). Rien n'est implémenté : le build reste sans marché.
+
 ## 11. Maintenance
 
 Buildings have ongoing maintenance.

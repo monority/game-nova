@@ -77,13 +77,11 @@ function measure(
   let maxPop = 0;
   let firstLoss: number | null = null;
 
-  const { state } = playGame(
-    -1,
-    false,
-    14,
-    24,
-    false,
-    (s: GameState) => {
+  const { state } = playGame({
+    stopEarly: false,
+    housingCap: 14,
+    growthCap: 24,
+    onTick: (s: GameState) => {
       // `flows` est remis à zéro à chaque tick par `stepTicks` : on accumule.
       woodAdded += flows.woodProduced;
       planksAdded += flows.planksProduced;
@@ -108,24 +106,13 @@ function measure(
       minPop = Math.min(minPop, s.population);
       maxPop = Math.max(maxPop, s.population);
     },
-    SHIPPED_WORLD_CONFIG,
-    TICKS,
-    1,
-    4,
-    "conditional-wood",
+    config: SHIPPED_WORLD_CONFIG,
+    tickBudget: TICKS,
     flows,
-    "never",
     tuning,
-    "shipped",
-    3,
-    "stock",
-    undefined,
-    "shipped",
-    undefined,
-    undefined,
     preGateChain,
     bankingRule,
-  );
+  });
 
   // Le débit d'argent : la variation la plus fréquente du trésor hors achats.
   // Aucune loi n'est lue ici — c'est bien le trésor observé, tick par tick.

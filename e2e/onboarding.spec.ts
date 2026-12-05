@@ -4,15 +4,16 @@ import { pause } from "./helpers.js";
 /**
  * Onboarding: the first minute, played the way a newcomer meets it.
  *
- * Every other journey injects state — planks for the quarry gate, pollution for the
+ * Every other journey injects state — wood for the quarry gate, pollution for the
  * admission alert, a pre-built colony for the overlays — because each one owns a rule.
- * This one injects nothing: it starts from the shipped opening (D2: 10 colonists in 10
- * homes, 5 farms, 5 wells) and buys the first two things with the palette and the
- * canvas only.
+ * This one injects nothing: it starts from the shipped opening (10 colonists in 10
+ * homes, 5 gathering huts on 5 foraging grounds, 5 wells) and buys the first two
+ * things with the palette and the canvas only.
  *
  * Measured on that opening: housing is exactly full, so growth cannot begin before a
  * home is bought, and the water works are exactly balanced at ten mouths, so the
- * eleventh colonist cannot be held without a sixth well. The self-play governor proves
+ * eleventh colonist cannot be held without a sixth well. Both are paid in TIMBER
+ * (Age 1, 2026-12-04): a home is 3 wood, a well 5. The self-play governor proves
  * the rules allow growth; only a journey through the interface shows that a player can
  * take the two steps the colony asks for.
  */
@@ -37,11 +38,13 @@ test.describe("NOVA onboarding", () => {
       return {
         population: state.population,
         money: state.resources.money,
-        planks: state.resources.planks,
+        wood: state.resources.wood,
         housing: window.__nova!.stats().housingCapacity,
       };
     });
     expect(start.population).toBe(10);
+    // Age 1 is moneyless: the opening ships timber, not a treasury.
+    expect(start.money).toBe(0);
     // the opening is exactly full: nothing grows until the player buys a home
     expect(start.housing).toBe(start.population);
 
@@ -61,7 +64,7 @@ test.describe("NOVA onboarding", () => {
       const state = window.__nova!.getState();
       return {
         money: state.resources.money,
-        planks: state.resources.planks,
+        wood: state.resources.wood,
         residences: Object.values(state.buildings).filter((b) => b.type === "residence").length,
         wells: Object.values(state.buildings).filter((b) => b.type === "well").length,
         housing: window.__nova!.stats().housingCapacity,
@@ -69,9 +72,10 @@ test.describe("NOVA onboarding", () => {
     });
     expect(placed.residences).toBe(11);
     expect(placed.wells).toBe(6);
-    // D3: the home is paid in planks, the well in money — 25 $ and one plank.
-    expect(placed.money).toBe(start.money - 25);
-    expect(placed.planks).toBe(start.planks - 1);
+    // Age 1 pays in felled timber: a home is 3 wood, a well 5 — eight in all.
+    // Placement never bills money, because there is none before Age 2.
+    expect(placed.wood).toBe(start.wood - 8);
+    expect(placed.money).toBe(start.money);
     // both are still under construction, so neither houses nor waters anyone yet
     expect(placed.housing).toBe(10);
 
@@ -111,10 +115,11 @@ test.describe("NOVA onboarding", () => {
     expect(settled.population).toBe(11);
     expect(settled.waterPressure).toBe(0);
     expect(settled.pollution).toBe(0);
-    // Food at eleven mouths: the five shipped farms feed exactly eleven colonists
-    // (prod 11, eaten 11) and the reserve spoils on top, so the opening is food
-    // negative at the eleventh and the 60-unit stock empties in about thirty ticks
-    // (measured headless: t=30 food 14, t=50 food 3, t=80 food 0). Asserting a
+    // Food at eleven mouths: the five shipped huts feed eleven colonists
+    // (huts 10 + the Center's trickle 1 = 11, eaten 11) and the reserve spoils
+    // on top, so the opening is food negative at the eleventh and the 60-unit
+    // stock empties in about thirty ticks (measured headless: t=30 food 14,
+    // t=50 food 3, t=80 food 0). Asserting a
     // surviving food stock here asserted a surplus the opening does not have; what
     // this journey owns is that the colonist is admitted and kept, and that food
     // never goes negative while that happens.

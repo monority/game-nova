@@ -25,14 +25,14 @@ import type { OverlayMode } from "../overlay.js";
  * anything a mesh reads and this omits is a stale scene.
  */
 
-export interface SceneSignatures {
+interface SceneSignatures {
   buildings: string;
   roads: string;
   deposits: string;
 }
 
 /** Buildings: identity, cell, status, mothball, staffing, level, overlay. */
-export function buildingSignature(state: GameState, overlayMode: OverlayMode): string {
+function buildingSignature(state: GameState, overlayMode: OverlayMode): string {
   const parts: string[] = [
     overlayMode,
     // the overlay tints read these two facts for the whole colony
@@ -59,7 +59,7 @@ export function buildingSignature(state: GameState, overlayMode: OverlayMode): s
  * Roads: the cells themselves, plus the age — the atmosphere palette reaches
  * the road meshes and nothing else does.
  */
-export function roadSignature(state: GameState): string {
+function roadSignature(state: GameState): string {
   const parts: string[] = [String(state.age)];
   for (const road of Object.values(state.roads)) {
     parts.push(`${road.id}:${road.cells.join(" ")}`);
@@ -68,13 +68,18 @@ export function roadSignature(state: GameState): string {
 }
 
 /** Deposits: the remaining amount is the pile height, nothing else matters. */
-export function depositSignature(state: GameState): string {
+function depositSignature(state: GameState): string {
   const parts: string[] = [];
   for (const [cell, deposit] of Object.entries(state.woodDeposits)) {
     parts.push(`w${cell}:${String(deposit.remaining)}`);
   }
   for (const [cell, deposit] of Object.entries(state.stoneDeposits)) {
     parts.push(`s${cell}:${String(deposit.remaining)}`);
+  }
+  // Foraging grounds (Step152): the patch thins as it is eaten, so the meshes
+  // must rebuild on the amount like the other deposits.
+  for (const [cell, deposit] of Object.entries(state.foodDeposits)) {
+    parts.push(`f${cell}:${String(deposit.remaining)}`);
   }
   return parts.join("|");
 }

@@ -40,11 +40,29 @@ describe("building placement", () => {
       ok: false,
       reason: "unknownBuildingType",
     });
-    // Materials are checked before money (D3): planks for a farm, stone for
-    // a warehouse, money only for the civic park.
+    // Materials are checked before money (D3), and the material follows the
+    // age (propriétaire, 2026-12-05): `stockedState` is Age 2, where the light
+    // buildings are bought in PLANKS — the timber column is what Age 1 pays.
+    state.resources.wood = 0;
     state.resources.planks = 0;
     const poor = freeCell(state);
     expect(applyCommand(state, { kind: "placeBuilding", type: "farm", x: poor.x, y: poor.y })).toEqual({
+      ok: false,
+      reason: "insufficientPlanks",
+    });
+    // The same farm in the stone age is refused for want of TIMBER, with
+    // planks in store: the price is the age's, never the catalogue's.
+    const stoneAge = freshState();
+    stoneAge.age = 1;
+    stoneAge.resources.wood = 0;
+    const timberPoor = freeCell(stoneAge);
+    expect(
+      applyCommand(stoneAge, { kind: "placeBuilding", type: "farm", x: timberPoor.x, y: timberPoor.y }),
+    ).toEqual({ ok: false, reason: "insufficientWood" });
+    state.resources.wood = 200;
+    state.resources.planks = 0;
+    const plankPoor = freeCell(state);
+    expect(applyCommand(state, { kind: "placeBuilding", type: "warehouse", x: plankPoor.x, y: plankPoor.y })).toEqual({
       ok: false,
       reason: "insufficientPlanks",
     });
@@ -56,11 +74,12 @@ describe("building placement", () => {
       reason: "insufficientStone",
     });
     state.resources.stone = 200;
-    state.resources.money = 10;
-    const moneyPoor = freeCell(state);
-    expect(applyCommand(state, { kind: "placeBuilding", type: "park", x: moneyPoor.x, y: moneyPoor.y })).toEqual({
+    // The park costs 4 planks at Age 2: three is one short.
+    state.resources.planks = 3;
+    const woodPoor = freeCell(state);
+    expect(applyCommand(state, { kind: "placeBuilding", type: "park", x: woodPoor.x, y: woodPoor.y })).toEqual({
       ok: false,
-      reason: "insufficientMoney",
+      reason: "insufficientPlanks",
     });
   });
 
@@ -86,6 +105,11 @@ describe("roads", () => {
   it("roads cost 5 per unique cell and dedupe the path", () => {
     const state = freshState();
     stripToAnchor(state);
+    // Un chemin ne se paie pas : le prix commence à l'âge 3 avec les routes
+    // d'ouvrage (propriétaire, 2026-12-05 : « les routes seront dispo plus tard
+    // pour améliorer la vitesse »). Le test lit le prix là où il existe.
+    state.age = 3;
+    state.resources.money = 100;
     const before = state.roadCounter;
     const result = applyCommand(state, {
       kind: "placeRoads",

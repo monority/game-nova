@@ -7,7 +7,7 @@ import { addWater } from "@/domain/resource/resource.js";
 import { consumeWater, waterProductionPerTick } from "@/domain/production/production.js";
 import { getResourceSummaries, getAlerts } from "@/application/queries/analysis.js";
 import { foodCapacity } from "@/domain/storage/storage.js";
-import { stockedState, mustOk, stripToAnchor } from "./helpers.js";
+import { stockedState, mustOk, stripToAnchor, freeCell } from "./helpers.js";
 import { WEAR_INTERVAL_TICKS } from "@/domain/building/tools.js";
 
 const CONFIG = { seed: "analysis-test", width: 16, height: 16 };
@@ -175,6 +175,9 @@ describe("alerts (states, not instructions)", () => {
 
   it("warns when the treasury is frozen at 0 with a negative net, and stays silent otherwise", () => {
     const state = fedColony();
+    // L'entretien n'existe qu'à l'âge 3 (propriétaire, 2026-12-05) : sans lui,
+    // une colonie d'âge 2 a toujours un net positif et l'alerte ne parle jamais.
+    state.age = 3;
     // residences are upkeep-exempt (Step021): a well makes upkeep bite
     mustOk(applyCommand(state, { kind: "placeBuilding", type: "well", x: 4, y: 0 }));
     stepTicks(state, 2); // well operational: upkeep farm + well = 2
@@ -217,9 +220,16 @@ describe("alerts (states, not instructions)", () => {
 
   it("Step083: warns with a countdown while an air surplus is still closing the gate", () => {
     const state = freshState();
+    // The surplus is BUILT here since Step151: the opening ships no workshop any
+    // more (Age 1 is the stone age), so its park would otherwise absorb nothing
+    // and the colony would have no air flow to count down. Two shops against one
+    // park put the flow at net 0 — the gate is not closing while the park stands.
+    const first = freeCell(state);
+    const second = freeCell(state, new Set([cellKey(first.x, first.y)]));
+    for (const spot of [first, second]) {
+      mustOk(applyCommand(state, { kind: "placeBuilding", type: "workshop", x: spot.x, y: spot.y }));
+    }
     stepTicks(state, 3);
-    // The opening's park absorbs exactly its two unstaffed shops: net 0, so
-    // there is nothing to count down and no air alert at all.
     expect(getAlerts(state).some((a) => a.message.startsWith("Environment: air closes"))).toBe(false);
 
     // Mothballing it to save 1/tick upkeep reopens a +2/tick flow. Before

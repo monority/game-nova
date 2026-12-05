@@ -16,7 +16,7 @@ import type { GameState } from "@/domain/simulation/state.js";
  * legacy migration chain (user decision; no legacy saves exist).
  */
 
-export const SAVE_VERSION = 24;
+export const SAVE_VERSION = 25;
 /** Oldest save version this build can migrate forward. */
 export const MIGRATABLE_SAVE_VERSION = 13;
 /**
@@ -32,7 +32,7 @@ export const MAX_SAVE_EVENTS = 1_024;
 /** The single localStorage slot this game reads and writes. */
 export const SAVE_STORAGE_KEY = "nova-save";
 
-export interface SaveDocument {
+interface SaveDocument {
   formatVersion: number;
   world: {
     seed: string;
@@ -41,8 +41,10 @@ export interface SaveDocument {
     blockedCells: string[];
     woodDeposits: Array<{ x: number; y: number; amount: number }>;
     stoneDeposits: Array<{ x: number; y: number; amount: number }>;
+    /** v25 (Step152): the foraging grounds the opening seeds. */
+    foodDeposits?: Array<{ x: number; y: number; amount: number }>;
   };
-  deposits: { wood: Deposits; stone: Deposits };
+  deposits: { wood: Deposits; stone: Deposits; food?: Deposits };
   pollution: number;
   /** Hydric pressure gauge, 0–100 integer (Step078). */
   waterPressure: number;
@@ -87,6 +89,7 @@ export function serialize(state: GameState): SaveDocument {
       blockedCells: [...(state.worldConfig.blockedCells ?? [])],
       woodDeposits: (state.worldConfig.woodDeposits ?? []).map((d) => ({ ...d })),
       stoneDeposits: (state.worldConfig.stoneDeposits ?? []).map((d) => ({ ...d })),
+      foodDeposits: (state.worldConfig.foodDeposits ?? []).map((d) => ({ ...d })),
     },
     deposits: {
       wood: Object.fromEntries(
@@ -94,6 +97,9 @@ export function serialize(state: GameState): SaveDocument {
       ),
       stone: Object.fromEntries(
         Object.entries(state.stoneDeposits).map(([key, cell]) => [key, { ...cell }]),
+      ),
+      food: Object.fromEntries(
+        Object.entries(state.foodDeposits).map(([key, cell]) => [key, { ...cell }]),
       ),
     },
     pollution: state.pollution,

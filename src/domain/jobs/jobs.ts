@@ -2,7 +2,7 @@ import type { GameState } from "@/domain/simulation/state.js";
 import type { Building } from "@/domain/building/building.js";
 import { isAdjacentToCells } from "@/domain/network/network.js";
 import { allRoadCells } from "@/domain/road/road.js";
-import { isActive } from "@/domain/building/building.js";
+import { isActive, isFoodPost } from "@/domain/building/building.js";
 import { compareCellsWithId } from "@/domain/shared/cells.js";
 import { buildLogisticsMap } from "@/domain/logistics/logistics.js";
 import {
@@ -58,7 +58,9 @@ export function isEligibleWorkplace(building: Building, roadCells: Set<string>):
  * player can act on (build housing, mothball, or wait for a farm tech).
  */
 function staffPriority(type: Building["type"]): number {
-  if (type === "farm") return 0;
+  // A gathering hut is a food post like a farm (Step152): the colony eats
+  // before it builds, and the huts are what the opening eats from.
+  if (isFoodPost(type)) return 0;
   if (type === "well") return 1;
   return 2;
 }
@@ -83,7 +85,7 @@ export function staffingOrder(state: GameState): Building[] {
  * `staffed` flag written, same filter and same canonical order as the real
  * assignment — so the answer cannot drift from what the release would produce.
  */
-export function ordinaryWellStaffing(state: GameState): number {
+function ordinaryWellStaffing(state: GameState): number {
   let remaining = state.population;
   let wells = 0;
   for (const workplace of staffingOrder(state)) {
@@ -206,7 +208,7 @@ export function waterWorkerReserve(state: GameState): number {
 export type IndustryAllocationPolicy = "baseline" | "conditional-wood";
 
 /** Pourquoi un poste que l'affectation a croisé n'a pas reçu de bras. */
-export type AllocationRejection =
+type AllocationRejection =
   /** Le seau de bras était vide quand son tour est arrivé. */
   | "no-workers"
   /** Atelier sans budget bois pour son lot (loi conditionnelle). */

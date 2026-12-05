@@ -1,4 +1,9 @@
-import { BUILDING_DEFINITIONS, ROAD_MONEY_COST_PER_CELL, type BuildingType } from "@/content/buildings.js";
+import {
+  BUILDING_DEFINITIONS,
+  buildingMaterialCost,
+  roadMoneyCostPerCell,
+  type BuildingType,
+} from "@/content/buildings.js";
 import { validatePlacement, validateRoads, validateRemoval, validateRoadRemoval, validateSetActivation, type PlacementValidation, type RoadValidation, type RemovalValidation, type RoadRemovalValidation, type ActivationValidation } from "@/domain/building/placement.js";
 import { createBuilding } from "@/domain/building/building.js";
 import { createRoad } from "@/domain/road/road.js";
@@ -9,6 +14,7 @@ import {
   deductStone,
   deductTools,
   deductWater,
+  deductWood,
 } from "@/domain/resource/resource.js";
 import { validateResidenceUpgrade } from "@/domain/building/residence.js";
 import { canAdvanceAge, hasTech } from "@/domain/progression/progression.js";
@@ -71,12 +77,17 @@ function applyPlaceBuilding(
   if (!validation.ok) return validation;
 
   const definition = BUILDING_DEFINITIONS[type];
+  // The material price of the CURRENT age (Age 1 timber, Age 2 planks for the
+  // light buildings): the same helper validation checked, so the two cannot
+  // drift apart.
+  const material = buildingMaterialCost(type, state.age);
   // Tier1: route every deduction through the resource helpers (atomic,
   // clamped >= 0) — validation already guaranteed full funds, so the
   // taken amounts equal the costs exactly as before.
   deductMoney(state.resources, definition.moneyCost);
   deductWater(state.resources, definition.waterCost);
-  deductPlanks(state.resources, definition.plankCost); // atomic, clamped >= 0
+  deductWood(state.resources, material.wood);
+  deductPlanks(state.resources, material.planks); // atomic, clamped >= 0
   deductStone(state.resources, definition.stoneCost); // atomic, clamped >= 0
 
   const id = `building-${state.buildingCounter}`;
@@ -114,7 +125,9 @@ function applyPlaceRoads(state: GameState, cells: readonly string[]): CommandRes
     return pa.y - pb.y || pa.x - pb.x;
   });
 
-  deductMoney(state.resources, unique.length * ROAD_MONEY_COST_PER_CELL);
+  // Age 1 lays paths, Age 2 paves them: money does not exist before Age 2, so
+  // a stone-age road cannot be bought (owner, 2026-12-04).
+  deductMoney(state.resources, unique.length * roadMoneyCostPerCell(state));
 
   const id = `road-${state.roadCounter}`;
   state.roadCounter += 1;
@@ -161,7 +174,11 @@ function applySetBuildingActive(state: GameState, id: string, active: boolean): 
   return { ok: true };
 }
 
-/** Research a technology: age-gated, one-shot, paid from the treasury. */
+/**
+ * Research a technology: age-gated, one-shot, paid from the treasury — except
+ * in Age 1, where money does not exist and the lever is bought with timber
+ * (`woodCost` in the catalogue, owner 2026-12-04).
+ */
 function applyResearchTech(state: GameState, techId: string): CommandResult {
   const definition = TECH_DEFINITIONS[techId];
   if (!definition) return { ok: false, reason: "unknownTech" };
@@ -170,9 +187,13 @@ function applyResearchTech(state: GameState, techId: string): CommandResult {
   if (definition.shipped === false) return { ok: false, reason: "techNotAvailable" };
   if (definition.age > state.age) return { ok: false, reason: "techRequiresLaterAge" };
   if (hasTech(state, techId)) return { ok: false, reason: "alreadyResearched" };
+  if (state.resources.wood < definition.woodCost) {
+    return { ok: false, reason: "insufficientWood" };
+  }
   if (state.resources.money < definition.cost) {
     return { ok: false, reason: "insufficientMoney" };
   }
+  deductWood(state.resources, definition.woodCost);
   deductMoney(state.resources, definition.cost);
   state.researchedTechs.push(techId);
   return { ok: true };

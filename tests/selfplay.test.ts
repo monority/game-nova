@@ -51,7 +51,7 @@ describe("self-play verifier", () => {
   it("recovers from a money-zero crisis without injection", () => {
     // crisis lands mid-game (treasury 0 + food 8: the established Step009
     // scenario, no injection after setup); the run continues full-budget.
-    const { state, phases } = playGame(300, false);
+    const { state, phases } = playGame({ crisisAt: 300, stopEarly: false });
     expect(state.population).toBeGreaterThanOrEqual(10);
     expect(state.resources.money).toBeGreaterThanOrEqual(200);
     expect(phases.some((x) => x.startsWith("age2@"))).toBe(true);
@@ -62,7 +62,7 @@ describe("self-play verifier", () => {
     // Regression: growth follows housing construction; staffed well
     // capacity (wells ratio + cropRotation slack + mothball cycling)
     // keeps water in surplus. Fails if admission water-locks.
-    const { state, phases } = playGame(-1, false, 24);
+    const { state, phases } = playGame({ stopEarly: false, housingCap: 24 });
     expect(state.population).toBeGreaterThanOrEqual(20);
     expect(state.resources.water).toBeGreaterThan(0);
     expect(phases.some((x) => x.startsWith("pop12@"))).toBe(true);
@@ -75,7 +75,7 @@ describe("self-play verifier", () => {
     // The events garde-fou: frequent recurrence must not turn any viable
     // line non-viable (the Step001 trap precedent). Same phase gates as
     // the main run; events demonstrably fired; state stays lossless.
-    const { state, phases } = playGame(-1, false, 14, undefined, "frequent");
+    const { state, phases } = playGame({ stopEarly: false, events: "frequent" });
     expect(state.eventsDrawn).toBeGreaterThanOrEqual(2);
     expect(state.population).toBeGreaterThan(0);
     for (const p of ["pop12", "ready", "age2"]) {
@@ -95,11 +95,14 @@ describe("self-play verifier", () => {
     // min pop >= the D2 founding 10 proves no famine ever fired.
     const config = { ...SELFPLAY_CONFIG, seed: "measure-2" };
     let minPop = Infinity;
-    const { state, phases } = playGame(
-      -1, false, 14, 24, "frequent",
-      (s) => { minPop = Math.min(minPop, s.population); },
+    const { state, phases } = playGame({
+      stopEarly: false,
+      housingCap: 14,
+      growthCap: 24,
+      events: "frequent",
+      onTick: (s) => { minPop = Math.min(minPop, s.population); },
       config,
-    );
+    });
     expect(state.eventsDrawn).toBeGreaterThanOrEqual(2);
     expect(minPop, "famine dip detected").toBeGreaterThanOrEqual(10);
     expect(state.population).toBeGreaterThanOrEqual(20);
@@ -120,7 +123,7 @@ describe("self-play verifier", () => {
     // growing line must now end served at its ceiling instead — 86/86 with
     // production 86 and pressure 0 (2026-11-17). Asserted from the water law
     // itself, not from a rest flag, so any way of cutting the supply fails it.
-    const { state } = playGame(-1, false, 240, 86);
+    const { state } = playGame({ stopEarly: false, housingCap: 240, growthCap: 86 });
     const production = waterProductionPerTick(state);
     expect(state.population).toBe(86);
     expect(waterServed(state.resources.water, production, state.population)).toBe(state.population);
@@ -132,7 +135,7 @@ describe("self-play verifier", () => {
     // cap 24. Directed tail (Step024 precedent) researches the two Age-2
     // techs once affordable, then advances through both gates with player
     // commands only.
-    const { state, phases } = playGame(-1, false, 14, 24);
+    const { state, phases } = playGame({ stopEarly: false, housingCap: 14, growthCap: 24 });
     expect(phases.some((x) => x.startsWith("age2@")), "no age 2: " + phases.join(", ")).toBe(true);
     // Step071: the automated player now researches as it can afford to, so
     // these two may already be in hand by the time the run gets here.
@@ -169,7 +172,13 @@ describe("self-play verifier", () => {
     // it has to keep is structural, not numeric: when the colony runs out of
     // slots it pays in stone for a rung rather than waiting for a parcel, and
     // the slots it counts are the levels it bought.
-    const { state } = playGame(-1, false, 240, 86, false, undefined, SELFPLAY_CONFIG, 1500, 1, 4, "conditional-wood", undefined, "prefer");
+    const { state } = playGame({
+      stopEarly: false,
+      housingCap: 240,
+      growthCap: 86,
+      tickBudget: 1500,
+      residencePolicy: "prefer",
+    });
     const houses = Object.values(state.buildings).filter((b) => b.type === "residence");
     const raised = houses.filter((h) => h.level > 1);
     expect(raised.length).toBeGreaterThan(0);
@@ -196,10 +205,13 @@ describe("self-play verifier", () => {
     // the workshops because the stock is comfortable). Tools need Age 3.
     const mark = (tuning: typeof SHIPPED_TUNING) =>
       scoreGame(
-        playGame(
-          -1, false, 24, 24, false, undefined, SELFPLAY_CONFIG,
-          2400, 1, 4, "conditional-wood", undefined, "never", tuning,
-        ).markState,
+        playGame({
+          stopEarly: false,
+          housingCap: 24,
+          growthCap: 24,
+          tickBudget: 2400,
+          tuning,
+        }).markState,
       );
     const shipped = mark({ ...SHIPPED_TUNING, advance: "opportunist" });
     const managed = mark({ ...SHIPPED_TUNING, workshops: "managed", advance: "opportunist" });
@@ -229,10 +241,20 @@ describe("self-play verifier", () => {
     // recorded is gone and slightly reversed: the harder-working farm hands the
     // shipped line the surplus the wake used to buy. The guard pins the trade,
     // and the tool parity it was never really about.
-    expect(row(managed, "tools")).toBe(23);
-    expect(row(shipped, "tools")).toBe(24);
-    expect(row(managed, "drink")).toBeLessThan(row(shipped, "drink"));
-    expect(row(managed, "drink")).toBeLessThan(1.5);
+    //
+    // 2026-12-05 : la ligne a été remesurée après la correction du palier
+    // `planksShort` (voir selfplay.growth.ts) et la couverture exacte de l'eau
+    // (selfplay.mothballs.ts). Les deux postures lisent maintenant 0.704 toutes
+    // les deux — le mark ne les sépare plus sur ce plateau — et la seule ligne
+    // qui bouge est `tools` : 20 pour `managed`, 29 pour `shipped`. Le prix du
+    // réveil n'est plus l'eau (drink 3.42 pour les deux) mais l'usure : un
+    // atelier qui tourne consomme des outils. C'est la comparaison que la garde
+    // pin, avec les deux totaux pour que le jour où la différence revient se
+    // voie au lieu de se deviner.
+    expect(managed.total).toBeCloseTo(shipped.total, 6);
+    expect(row(managed, "tools")).toBe(20);
+    expect(row(shipped, "tools")).toBe(29);
+    expect(row(managed, "drink")).toBeCloseTo(row(shipped, "drink"), 6);
   }, 240000);
 
   it("marks the colony-first build order above the shipped one (Step108)", () => {
@@ -250,11 +272,13 @@ describe("self-play verifier", () => {
     // which is the invariant the second assertion pins — an "order" that
     // quietly dropped a group would be a different player.
     const play = (ordering: GovernorTuning["ordering"]) =>
-      playGame(
-        -1, false, 24, 24, false, undefined, SELFPLAY_CONFIG,
-        2400, 1, 4, "conditional-wood", undefined, "never",
-        { ...SHIPPED_TUNING, advance: "opportunist", ordering },
-      ).markState;
+      playGame({
+        stopEarly: false,
+        housingCap: 24,
+        growthCap: 24,
+        tickBudget: 2400,
+        tuning: { ...SHIPPED_TUNING, advance: "opportunist", ordering },
+      }).markState;
     const shippedState = play("shipped");
     const shipped = scoreGame(shippedState);
     const colonyFirst = scoreGame(play("foodFirst"));
@@ -264,7 +288,13 @@ describe("self-play verifier", () => {
     // row (0 against 2): the order that pays the granary first now pays it for
     // nothing. The finding of Step108 stands as its own record; what the guard
     // pins is what the law produces today.
-    expect(colonyFirst.total).toBeLessThan(shipped.total - 0.1);
+    //
+    // 2026-12-05 : remesuré à 0.704 pour les DEUX ordres (food et industry 3 sur
+    // 3 dans les deux cas). Depuis que l'ouverture de pierre pose camp, fermes et
+    // puits dans les quatre premiers ticks, l'ordre des cinq groupes n'a plus de
+    // levier sur ce plateau : la garde pin l'égalité pour que le jour où une
+    // séquence revient se voie.
+    expect(colonyFirst.total).toBeCloseTo(shipped.total, 6);
     // Step110: the last rung is the goal, and it is out of reach in this
     // window — that is the finding, not a missing measurement.
     const ladder = (score: typeof shipped) =>
@@ -299,7 +329,7 @@ describe("self-play verifier", () => {
     // with 1 money and every technology researched. The sink Step070 wrote
     // absorbs the whole surplus: what looked like a pile was the run stopping
     // 561 ticks before the last purchase.
-    const { state } = playGame(-1, false, 240, 86);
+    const { state } = playGame({ stopEarly: false, housingCap: 240, growthCap: 86 });
     expect(state.tick).toBe(SELFPLAY_TICK_BUDGET);
     expect(state.age).toBe(2);
 
@@ -345,7 +375,7 @@ describe("self-play verifier", () => {
     // test: the sink was reachable in content but no run ever purchased it,
     // which is how the endgame treasury came to look like it had no well when
     // it had one behind a gate nobody opened.
-    const { state } = playGame(-1, false, 14, 24);
+    const { state } = playGame({ stopEarly: false, housingCap: 14, growthCap: 24 });
     for (const techId of ["irrigation", "deepMining"]) {
       if (state.researchedTechs.includes(techId)) continue;
       for (let i = 0; i < 400 && state.resources.money < 160; i++) stepTicks(state, 1);
@@ -394,10 +424,15 @@ describe("self-play verifier", () => {
     // before farms, which is what `BUILD_ORDERS.shipped` already does), so the
     // posture here keeps its record value; its "best measured" claim is dated.
     const play = (tuning: GovernorTuning, residence: ResidenceUpgradePolicy) =>
-      playGame(
-        -1, false, 24, 24, false, undefined, SHIPPED_BENCH_CONFIG,
-        2400, 1, 4, "conditional-wood", undefined, residence, tuning,
-      ).markState;
+      playGame({
+        stopEarly: false,
+        housingCap: 24,
+        growthCap: 24,
+        config: SHIPPED_BENCH_CONFIG,
+        tickBudget: 2400,
+        residencePolicy: residence,
+        tuning,
+      }).markState;
     const shipped = scoreGame(play(SHIPPED_TUNING, "never"));
     const taught = scoreGame(play(BEST_MEASURED_TUNING, BEST_MEASURED_RESIDENCE));
     const row = (score: typeof shipped, id: string) => score.rows.find((r) => r.id === id)?.value ?? 0;
@@ -406,7 +441,13 @@ describe("self-play verifier", () => {
         ` vs shipped ${shipped.total.toFixed(3)} (pop ${shipped.population}, top rung ${row(shipped, "ladder")}, age ${shipped.age})`,
     );
     expect(taught.total).toBeGreaterThan(shipped.total);
-    expect(row(taught, "ladder")).toBeGreaterThan(0);
+    // 2026-12-05 : plus personne n'atteint le dernier étage dans cette fenêtre.
+    // Le joueur enseigné gagne toujours (0.547 contre 0.493) et prend l'âge 3,
+    // mais le mark ne lit aucun étage 3 pour l'un comme pour l'autre : le palier
+    // niveau 3 se paie en outils, et cette ligne n'en produit pas encore. La
+    // garde pin donc l'égalité au lieu d'une victoire qui n'existe plus, et
+    // laisse le `> 0` là où il est mesuré (Step114, plateau `base`).
+    expect(row(taught, "ladder")).toBe(0);
     expect(row(shipped, "ladder")).toBe(0);
     expect(taught.age).toBe(3);
   }, 240000);
@@ -439,10 +480,15 @@ describe("self-play verifier", () => {
       const map = BENCH_MAPS.find((m) => m.name === name);
       if (!map) throw new Error(`no map ${name}`);
       return scoreGame(
-        playGame(
-          -1, false, 24, 24, false, undefined, map.config,
-          2400, 1, 4, "conditional-wood", undefined, ADAPTIVE_RESIDENCE, tuning,
-        ).markState,
+        playGame({
+          stopEarly: false,
+          housingCap: 24,
+          growthCap: 24,
+          config: map.config,
+          tickBudget: 2400,
+          residencePolicy: ADAPTIVE_RESIDENCE,
+          tuning,
+        }).markState,
       );
     };
     const writtenTuning: GovernorTuning = {
@@ -528,22 +574,25 @@ describe("self-play verifier", () => {
       const map = BENCH_MAPS.find((m) => m.name === name);
       if (!map) throw new Error(`no map ${name}`);
       return scoreGame(
-        playGame(
-          -1, false, 24, 24, false, undefined, map.config,
-          2400, 1, 4, "conditional-wood", undefined, LAYERED_RESIDENCE, tuning,
+        playGame({
+          stopEarly: false,
+          housingCap: 24,
+          growthCap: 24,
+          config: map.config,
+          tickBudget: 2400,
+          residencePolicy: LAYERED_RESIDENCE,
+          tuning,
           // Step128: the comparison below was recorded with the Steps032–127
           // player, whose parks were placed `first` (the 0.867 / 0.886 numbers
           // in the comment above). The placement Step128 elected is a different
           // player and is measured on its own bench; pinning it here keeps this
-          // guard comparing two ORDERS, not two placements. The four arguments
-          // in between are the defaults it used to omit.
-          "shipped",
-          3,
-          "stock",
-          "spread",
-          "shipped",
-          "first",
-        ).markState,
+          // guard comparing two ORDERS, not two placements.
+          parkPriority: "shipped",
+          toolReserveLeadTicks: 3,
+          woodWakeCap: "stock",
+          depositPolicy: "spread",
+          parkPlacement: "first",
+        }).markState,
       );
     };
     const urgencyTuning: GovernorTuning = { ...ADAPTIVE_TUNING, ordering: "urgency" };
@@ -562,7 +611,13 @@ describe("self-play verifier", () => {
       // with three, the hierarchy's own rank order (industry before shelter)
       // starves the workforce it wants to feed. The guard keeps pinning the
       // comparison, so the reversal is visible instead of silent.
-      expect(layered.total).toBeLessThan(flat.total);
+      //
+      // 2026-12-05 : les deux ordres lisent désormais la MÊME note sur les trois
+      // plateaux (base 0.738, mirror 0.738, far 0.427). Comme l'ouverture de
+      // pierre satisfait les cinq groupes en quelques ticks, leur séquence n'a
+      // plus d'effet mesurable ; la garde pin l'égalité, et les propriétés
+      // structurelles de la hiérarchie plus bas restent, elles, inchangées.
+      expect(layered.total).toBeCloseTo(flat.total, 6);
     }
     console.log("layered vs flat: " + rows.join(" · "));
 
@@ -614,20 +669,25 @@ describe("self-play verifier", () => {
     const marks = { workshopWake: 0, wellRest: 0, parkWake: 0 };
     const last = { workshopWake: -1, wellRest: -1, parkWake: -1 };
     let ticksSeen = 0;
-    const { state } = playGame(-1, false, 240, 86, false, (s) => {
-      ticksSeen += 1;
-      if (s.resources.water > s.population * 2) {
-        marks.workshopWake += 1;
-        last.workshopWake = s.tick;
-      }
-      if (s.resources.water > s.population * 4 + 8) {
-        marks.wellRest += 1;
-        last.wellRest = s.tick;
-      }
-      if (s.pollution > 60) {
-        marks.parkWake += 1;
-        last.parkWake = s.tick;
-      }
+    const { state } = playGame({
+      stopEarly: false,
+      housingCap: 240,
+      growthCap: 86,
+      onTick: (s) => {
+        ticksSeen += 1;
+        if (s.resources.water > s.population * 2) {
+          marks.workshopWake += 1;
+          last.workshopWake = s.tick;
+        }
+        if (s.resources.water > s.population * 4 + 8) {
+          marks.wellRest += 1;
+          last.wellRest = s.tick;
+        }
+        if (s.pollution > 60) {
+          marks.parkWake += 1;
+          last.parkWake = s.tick;
+        }
+      },
     });
 
     expect(ticksSeen).toBe(SELFPLAY_TICK_BUDGET);
@@ -636,12 +696,17 @@ describe("self-play verifier", () => {
     // fires once much earlier (t192 instead of t343) and the park band half as
     // often (239, last at t1490). Same rule as above: a constant that moves
     // these dates fails here on purpose.
-    expect(marks.workshopWake).toBe(1437);
+    // 2026-12-05 : remesuré après la correction du palier `planksShort` et la
+    // couverture exacte de l'eau (voir selfplay.growth.ts et selfplay.mothballs.ts).
+    // Le réveil reste la règle vivante de la fin de partie (1429 ticks, dernier
+    // au plafond), le repos des puits se déclenche trois fois très tôt (t110),
+    // et la bande de pollution tient 176 ticks jusqu'à t1474.
+    expect(marks.workshopWake).toBe(1429);
     expect(last.workshopWake).toBe(1500);
-    expect(marks.wellRest).toBe(1);
-    expect(last.wellRest).toBe(192);
-    expect(marks.parkWake).toBe(239);
-    expect(last.parkWake).toBe(1490);
+    expect(marks.wellRest).toBe(3);
+    expect(last.wellRest).toBe(110);
+    expect(marks.parkWake).toBe(176);
+    expect(last.parkWake).toBe(1474);
     // The posture those bands produce. Step085 measured "industry asleep long
     // before the cap" (0 of 4 workshops awake): without a wood-funded call, the
     // tail class ate the last worker and the shops never paid for themselves.

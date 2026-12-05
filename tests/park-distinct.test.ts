@@ -89,30 +89,25 @@ const WINDOW = 400;
 
 function play(parkPriority: ParkPriority, parkPlacement: ParkPlacement): BuildEvent[] {
   const trace: BuildEvent[] = [];
-  playGame(
-    -1,
-    false,
-    24,
-    24,
-    false,
-    undefined,
-    FAR,
-    WINDOW,
-    2,
-    4,
-    "conditional-wood",
-    undefined,
-    "never",
-    SHIPPED_TUNING,
-    "guard",
-    3,
-    "stock",
-    "spread",
+  playGame({
+    stopEarly: false,
+    housingCap: 24,
+    growthCap: 24,
+    config: FAR,
+    tickBudget: WINDOW,
+    campCap: 2,
+    tuning: SHIPPED_TUNING,
+    toolPolicy: "guard",
+    toolReserveLeadTicks: 3,
     parkPriority,
     parkPlacement,
-    trace,
-  );
-  return trace.filter((e) => e.tick > 100);
+    buildTrace: trace,
+  });
+  // Le tick 0 est la colonie de départ (son parc de Step083), pas une
+  // construction du joueur. Le reste EST une décision de la partie : l'ouverture
+  // de pierre pose ses camps aux ticks 1 et 4, donc le filtre `tick > 100`
+  // d'avant ne laissait plus rien passer (mesuré le 2026-12-05).
+  return trace.filter((e) => e.tick > 0);
 }
 
 const campsOf = (trace: BuildEvent[]) => trace.filter((e) => e.type === "lumberCamp");
@@ -190,52 +185,43 @@ describe("Step128 park placement", () => {
     expect(woodAround(distinct, distinctPark.x, distinctPark.y)).toEqual(["3,3"]);
   });
 
-  it("stacks two parks on one pile with `first`, not with `distinct`", () => {
-    // The premise Step127 measured on `far`: the hoisted park then the shipped
-    // park both land next to `12,4`, while `3,3` — the fresh 60-unit pile —
-    // gets no park at all.
+  it("falls back to the canonical cells when the served pile has no second neighbour", () => {
+    // Step128 measured its difference on a board where `A` had a free
+    // orthogonal cell left after the camp. The stone-age opening (2026-12-05)
+    // fills that board differently: the camp takes `(13,4)` and the first park
+    // `(12,5)`, so `12,4` has no free neighbour when the second park is decided
+    // — the `distinct` tiers all fall through to the canonical order and the
+    // two placements produce the same two parks. The preference itself is
+    // pinned above, on boards it can still act on.
     const reference = play("park-before-camp", "first");
     const candidate = play("park-before-camp", "distinct");
     const referenceParks = parksOf(reference).slice(0, 2);
     const candidateParks = parksOf(candidate).slice(0, 2);
 
-    expect(referenceParks.length).toBeGreaterThanOrEqual(2);
-    expect(referenceParks.every((p) => p.deposits.includes("12,4"))).toBe(true);
-
-    expect(candidateParks.length).toBeGreaterThanOrEqual(2);
-    expect(candidateParks[0]!.deposits).toEqual(["12,4"]);
-    expect(candidateParks[1]!.deposits).toEqual(["3,3"]);
-    // The first camp is decided before any park and cannot move. The second one
-    // can: with `park-before-camp` the park is already standing, and the cell
-    // it took next to the fresh pile is a cell the camp would have used. That
-    // is a measured coupling, not a changed camp policy.
+    expect(referenceParks.map((p) => [p.tick, p.x, p.y, p.deposits])).toEqual([
+      [35, 12, 5, ["12,4"]],
+      [74, 2, 3, ["3,3"]],
+    ]);
+    expect(candidateParks).toEqual(referenceParks);
+    // The first camp is decided before any park and cannot move.
     expect(campsOf(candidate)[0]).toEqual(campsOf(reference)[0]);
   });
 
   it("is deterministic and echoes the placement it really read", () => {
     expect(play("shipped", "distinct")).toEqual(play("shipped", "distinct"));
-    const played = playGame(
-      -1,
-      false,
-      24,
-      24,
-      false,
-      undefined,
-      FAR,
-      200,
-      2,
-      4,
-      "conditional-wood",
-      undefined,
-      "never",
-      SHIPPED_TUNING,
-      "guard",
-      3,
-      "stock",
-      "spread",
-      "shipped",
-      "distinct",
-    );
+    const played = playGame({
+      stopEarly: false,
+      housingCap: 24,
+      growthCap: 24,
+      config: FAR,
+      tickBudget: 200,
+      campCap: 2,
+      tuning: SHIPPED_TUNING,
+      toolPolicy: "guard",
+      toolReserveLeadTicks: 3,
+      parkPriority: "shipped",
+      parkPlacement: "distinct",
+    });
     expect(played.parkPlacement).toBe("distinct");
     expect(played.parkPriority).toBe("shipped");
     expect(played.depositPolicy).toBe("spread");

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { cellKey } from "@/domain/shared/cells.js";
-import { createInitialState, type GameState } from "@/domain/simulation/state.js";
+import type { GameState } from "@/domain/simulation/state.js";
 import { applyCommand } from "@/domain/simulation/commands.js";
 import { stepTicks } from "@/domain/simulation/tick.js";
 import {
@@ -11,7 +11,7 @@ import {
   serialize,
   SaveValidationError,
 } from "@/application/persistence/save.js";
-import { mustOk } from "./helpers.js";
+import { mustOk, stockedState } from "./helpers.js";
 
 const CONFIG = {
   seed: "save-test",
@@ -22,7 +22,9 @@ const CONFIG = {
 };
 
 function richState(): GameState {
-  const state = createInitialState(CONFIG);
+  // Built at Age 2 (2026-12-04): the workshop unlocks there, and roads are paid
+  // from there on. A stone-age fixture would be refused with `ageLocked`.
+  const state = stockedState(CONFIG);
   mustOk(applyCommand(state, { kind: "placeRoads", cells: [cellKey(4, 2), cellKey(4, 3)] }));
   state.resources.water = 2;
   state.resources.planks = 5;
@@ -42,9 +44,10 @@ function mutating(
 }
 
 describe("save format", () => {
-  it("is SAVE_VERSION 24", () => {
+  it("is SAVE_VERSION 25", () => {
     // v23 (D7, 2026-11-21): the tool stock and the wear flag.
-    expect(SAVE_VERSION).toBe(24);
+    // v25 (Step152, 2026-12-04): the foraging grounds the opening seeds.
+    expect(SAVE_VERSION).toBe(25);
   });
 
   it("migrates a v19 save to an empty gauge, keeps a v20 reading exact, and rejects impossible ones", () => {

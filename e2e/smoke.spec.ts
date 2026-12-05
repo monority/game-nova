@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 import { pause, waitForTick } from "./helpers.js";
 
 test.describe("NOVA smoke", () => {
-  test("boots, advances, tracks resize, and carries the money-era stat surface", async ({
+  test("boots, advances, tracks resize, and carries the stat surface", async ({
     page,
   }) => {
     const errors: string[] = [];
@@ -11,7 +11,7 @@ test.describe("NOVA smoke", () => {
       if (message.type() === "error") errors.push(message.text());
     });
 
-    await page.goto("/");
+    await page.goto("/?view=full"); // the shipped cockpit surface
     const canvas = page.locator("#app canvas");
     await expect(canvas).toBeVisible();
     await expect(page.locator("#stats")).toBeVisible();
@@ -26,7 +26,13 @@ test.describe("NOVA smoke", () => {
     expect(state.buildings["colony-center"]).toBeDefined();
     expect(state.population).toBe(10);
     expect(Object.values(state.buildings).filter((b) => b.type === "residence")).toHaveLength(10);
-    expect(state.resources.money).toBeGreaterThan(100); // 10 taxes beat upkeep
+    // Age 1 is the stone age (owner, 2026-12-04): no treasury, no taxes and no
+    // upkeep — money starts at 0 and the opening neither earns nor spends any.
+    // Re-pinned 2026-12-04 (Step153): this asserted "10 taxes beat upkeep" from
+    // the money era, which no longer exists before Age 2.
+    expect(state.resources.money).toBe(0);
+    expect(state.resources.wood).toBeGreaterThan(0); // the Age-1 currency
+    expect(state.resources.planks).toBe(0); // planks need the workshop (Age 2)
     expect(state.resources.food).toBeGreaterThan(0);
 
     // Step065: the market left with the money trade — no palette entry at any age

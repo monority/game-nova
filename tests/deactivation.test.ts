@@ -62,6 +62,9 @@ function settledState(): {
 } {
   const state = freshState();
   stripToAnchor(state);
+  // L'entretien commence à l'âge 3 (propriétaire, 2026-12-05) : la colonie
+  // paie ses bâtiments quand le commerce existe, pas le jour où il naît.
+  state.age = 3;
   state.population = 0;
   state.resources.money = 300;
   state.resources.water = 4;
@@ -190,7 +193,11 @@ describe("persistence", () => {
     expect(restored).toEqual(state);
     expect(restored.buildings[ids.well]?.active).toBe(false);
 
+    // v13 predates the age field: the v15→v16 step restores Age 1 for every
+    // save written before it, so the fixture must be a stone-age colony for the
+    // comparison to be about `active` and nothing else.
     const fresh = freshState();
+    fresh.age = 1;
     const doc = serialize(fresh) as unknown as Record<string, unknown>;
     const v13: Record<string, unknown> = { ...doc, formatVersion: MIGRATABLE_SAVE_VERSION };
     v13.buildings = (v13.buildings as Array<Record<string, unknown>>).map(

@@ -41,7 +41,7 @@ export const LOGISTICS_FLOOR_PERCENT = 60;
 /** Wheelbarrow (Step050 L3b): widens the free radius. */
 export const WHEELBARROW_FREE_RADIUS_BONUS = 6;
 
-export interface LogisticsMap {
+interface LogisticsMap {
   /** road cellKey → BFS hops to the nearest warehouse road cell; absent = unreachable. */
   distance: Map<string, number>;
 }

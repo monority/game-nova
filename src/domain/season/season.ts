@@ -8,11 +8,11 @@ import { SEASONS, SEASON_LENGTH_TICKS, type SeasonDefinition } from "@/content/s
  */
 
 /** 0-based index in `SEASONS`; the year starts at tick 0. */
-export function seasonIndexOf(tick: number): number {
+function seasonIndexOf(tick: number): number {
   return Math.floor(tick / SEASON_LENGTH_TICKS) % SEASONS.length;
 }
 
-export function seasonAt(tick: number): SeasonDefinition {
+function seasonAt(tick: number): SeasonDefinition {
   // In range by construction; the fallback keeps a hand-edited table from
   // turning the calendar into `undefined`.
   return (
@@ -36,7 +36,7 @@ export function ticksLeftInSeason(tick: number): number {
 }
 
 /** Total ticks in a year. */
-export const YEAR_TICKS = SEASON_LENGTH_TICKS * SEASONS.length;
+const YEAR_TICKS = SEASON_LENGTH_TICKS * SEASONS.length;
 
 /**
  * Ticks until the lean season starts: 0 while it runs, N when it is N ticks

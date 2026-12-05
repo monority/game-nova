@@ -79,12 +79,107 @@ body {
 }
 
 /* panel positions (state-free layout) */
-#stats {
+/* Two sibling panels share the left column: #player is the screen a player
+   reads (Step144), #stats the full cockpit behind one button. Only one is
+   visible; neither is a filtered copy of the other. */
+#stats,
+#player {
   top: 12px;
   left: 12px;
-  width: 210px;
+  width: 220px;
   max-height: 60vh;
   overflow-y: auto;
+}
+
+/* The player screen may carry an alert or two above its six answers; it gets
+   the room the cockpit does not need (measured: controls start at 518 px at
+   1280×720, so 66vh keeps the panel clear of the bar). */
+#player {
+  max-height: 66vh;
+}
+
+#stats .nova-mode-btn {
+  display: block;
+  width: 100%;
+  margin-bottom: 8px;
+  font-size: 11px;
+  letter-spacing: 0.04em;
+}
+
+/* --- player screen (Step144) --------------------------------------------- */
+
+.nova-player-clock {
+  color: var(--nova-muted);
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  margin-bottom: 4px;
+}
+
+/* The player screen is denser than the cockpit: it must fit without a scroll,
+   including a wrapped alert, so its sections and rows give back a few px each
+   (measured 2026-12-03: 473 px for a 452 px panel before this block). */
+#player .nova-section {
+  margin: 4px 0 1px;
+}
+
+#player .nova-section--loose {
+  margin: 6px 0 1px;
+}
+
+#player .nova-row {
+  line-height: 1.35;
+}
+
+#player .nova-player-detail {
+  margin-bottom: 2px;
+}
+
+#player .nova-player-toggle {
+  margin-top: 6px;
+}
+
+/* The line under a fact. It exists only when it changes a decision
+   (housing full, a post without a worker, the granary running out). */
+.nova-player-detail {
+  font-size: 11px;
+  line-height: 1.35;
+  margin: 0 0 3px;
+}
+
+.nova-player-detail[hidden] {
+  display: none;
+}
+
+.nova-player-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 2px 12px;
+  margin: 2px 0 4px;
+}
+
+.nova-player-cell {
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
+  font-variant-numeric: tabular-nums;
+}
+
+.nova-player-key {
+  color: var(--nova-muted);
+}
+
+.nova-player-toggle {
+  display: block;
+  width: 100%;
+  margin-top: 10px;
+  font-size: 11px;
+  color: var(--nova-muted);
+}
+
+/* Simulation knobs (events toggle/frequency) belong to the cockpit. */
+#controls[data-view="player"] .nova-events-row {
+  display: none;
 }
 
 #controls {

@@ -56,6 +56,9 @@ describe("wood extraction (Step003 contract)", () => {
   it("a staffed camp extracts +2 and drains the deposit, capped at the remaining stock", () => {
     const state = freshState();
     const id = placeExtractor(state, "lumberCamp", 3, 3);
+    // The stocked fixture carries 200 timber, and this test reads the EXACT
+    // stock after one tick: start from nothing so the reading is the law's.
+    state.resources.wood = 0;
     stepTicks(state, 1);
     expect(state.resources.wood).toBe(WOOD_PER_LUMBER_CAMP_PER_TICK);
     expect(state.woodDeposits[cellKey(3, 3)]?.remaining).toBe(8);

@@ -14,7 +14,14 @@ export type TechEffect =
 interface TechDefinition {
   id: string;
   displayName: string;
+  /** Money price. Zero for every Age-1 technology: money does not exist yet. */
   cost: number;
+  /**
+   * Timber price (2026-12-04, owner: « l'argent n'existe pas à l'âge de
+   * pierre »). Age 1 buys knowledge with work: a seed selection is a bundle of
+   * felled wood, not a purse. Age 2+ keeps the treasury.
+   */
+  woodCost: number;
   /** Minimum age required to research. */
   age: number;
   effect: TechEffect;
@@ -33,7 +40,9 @@ export const TECH_DEFINITIONS: Record<string, TechDefinition> = {
   cropRotation: {
     id: "cropRotation",
     displayName: "Crop Rotation",
-    cost: 50,
+    // Age 1 is moneyless: 10 wood is five ticks of one camp.
+    cost: 0,
+    woodCost: 10,
     age: 1,
     effect: "farmFood",
   },
@@ -54,7 +63,8 @@ export const TECH_DEFINITIONS: Record<string, TechDefinition> = {
   wellShafts: {
     id: "wellShafts",
     displayName: "Well Shafts",
-    cost: 50,
+    cost: 0,
+    woodCost: 10,
     age: 1,
     effect: "wellWater",
     shipped: false,
@@ -62,14 +72,18 @@ export const TECH_DEFINITIONS: Record<string, TechDefinition> = {
   masonry: {
     id: "masonry",
     displayName: "Masonry",
-    cost: 50,
+    cost: 0,
+    woodCost: 10,
     age: 1,
     effect: "quarryStone",
   },
   tradeRoutes: {
     id: "tradeRoutes",
     displayName: "Trade Routes",
-    cost: 50,
+    // The most expensive Age-1 lever, because it is the one that will pay in
+    // money once money exists (Age 2 commerce, +1 per connected workshop).
+    cost: 0,
+    woodCost: 12,
     age: 1,
     effect: "workshopCommerce",
   },
@@ -77,6 +91,7 @@ export const TECH_DEFINITIONS: Record<string, TechDefinition> = {
     id: "irrigation",
     displayName: "Irrigation",
     cost: 150,
+    woodCost: 0,
     age: 2,
     effect: "farmFood",
   },
@@ -84,6 +99,7 @@ export const TECH_DEFINITIONS: Record<string, TechDefinition> = {
     id: "deepMining",
     displayName: "Deep Mining",
     cost: 150,
+    woodCost: 0,
     age: 2,
     effect: "quarryStone",
   },
@@ -91,6 +107,7 @@ export const TECH_DEFINITIONS: Record<string, TechDefinition> = {
     id: "wheelbarrow",
     displayName: "Wheelbarrow",
     cost: 150,
+    woodCost: 0,
     age: 2,
     // Step050 L3b: transport technology — widens the logistics free radius.
     effect: "logisticsRadius",
@@ -107,6 +124,7 @@ export const TECH_DEFINITIONS: Record<string, TechDefinition> = {
     id: "cobbledRoads",
     displayName: "Cobbled Roads",
     cost: 800,
+    woodCost: 0,
     age: 3,
     effect: "logisticsRadius",
   },
@@ -114,6 +132,7 @@ export const TECH_DEFINITIONS: Record<string, TechDefinition> = {
     id: "winterWheat",
     displayName: "Winter Wheat",
     cost: 1200,
+    woodCost: 0,
     age: 3,
     effect: "farmFood",
   },
