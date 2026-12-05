@@ -611,9 +611,15 @@ export const BENCH_MAPS: { name: string; config: WorldConfig }[] = [
     config: {
       ...SHIPPED_BENCH_CONFIG,
       seed: "selfplay-mirror",
+      // Step154 : le plateau LIVRÉ, pas celui de 2026-10. Step151 a porté le
+      // bois du jeu à 120 + 120 ; ces deux cartes étaient restées à 60 + 40,
+      // donc elles mesuraient une forêt que le jeu ne distribue plus — et le
+      // joueur de pierre, qui dépense maintenant quatre maisons et des fermes
+      // de plus pour sa porte, y rasait la forêt avant l'âge 2 (mesuré : zéro
+      // planche de t100 à t400 sur `far`, aucun parc possible).
       woodDeposits: [
-        { x: 10, y: 5, amount: 60 },
-        { x: 4, y: 4, amount: 40 },
+        { x: 10, y: 5, amount: 120 },
+        { x: 4, y: 4, amount: 120 },
       ],
       stoneDeposits: [
         { x: 5, y: 10, amount: 240 },
@@ -628,8 +634,8 @@ export const BENCH_MAPS: { name: string; config: WorldConfig }[] = [
       ...SHIPPED_BENCH_CONFIG,
       seed: "selfplay-far",
       woodDeposits: [
-        { x: 3, y: 3, amount: 60 },
-        { x: 12, y: 4, amount: 40 },
+        { x: 3, y: 3, amount: 120 },
+        { x: 12, y: 4, amount: 120 },
       ],
       stoneDeposits: [
         { x: 12, y: 12, amount: 240 },

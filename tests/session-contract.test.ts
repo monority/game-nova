@@ -5,46 +5,41 @@ import { applyCommand } from "@/domain/simulation/commands.js";
 import { stepTicks } from "@/domain/simulation/tick.js";
 import { canAdvanceAge } from "@/domain/progression/progression.js";
 import { TECH_DEFINITIONS } from "@/content/techs.js";
-import { cellKey } from "@/domain/shared/cells.js";
-import { adjacentFree, freeCell, mustOk } from "./helpers.js";
+import { mustOk } from "./helpers.js";
+import { SHIPPED_TUNING, playGame } from "./selfplay.governor.js";
 
 /**
- * The session contract, executable (Step147 C6).
+ * The session contract, executable (Step147 C6, re-measured Step154).
  *
  * `docs/game/12-SESSION-CONTRACT.md` §1–§3 makes four claims about the shipped
- * opening. They were measured by hand on 2026-12-04; this file is the same
- * measurement, so a balance change cannot silently make the page false:
+ * opening. This file is the same measurement, so a balance change cannot
+ * silently make the page false:
  *
  *   a. the untouched opening survives 120 ticks (through winter) with all ten
  *      colonists — "no colonist lost" is a guard, not the challenge;
- *   b. the cheapest line that opens the Age 1 gate OPENS THE WOOD CHAIN first:
- *      two farms and one lumber camp, three gathering huts stood down to staff
- *      them, then the three technologies as the timber arrives. Since Step152
- *      the door to the wood chain is AGRICULTURE: ten mouths need ten posts to
- *      the tick, so the hand that works the camp has to be freed by a farm
- *      (three mouths per hand) — the age's answer is the farm, not the extra
- *      hut (measured on this line: gate at tick ~15);
- *   c. the passive line does NOT reach the gate, because the gate asks for
- *      three technologies;
- *   d. the timber is REQUIRED: research alone never finishes, because the
- *      opening ships 12 wood and cuts none — the second technology is never
- *      affordable (measured: one technology bought, gate closed after 120
- *      ticks). §3's "no building is required" sentence died with Step151.
+ *   b. the reference player opens the Age-1 gate INSIDE THE FIRST SEASON. Since
+ *      Step154 the door asks for 14 colonists, 24 buildings, 100 food and two
+ *      technologies — the age's own economy, not a research race — and the
+ *      player the repository ships reaches it at **t37** (measured on this
+ *      board: 14 colonists, 34 buildings, 2 technologies, 100 food);
+ *   c. the passive line does NOT reach the gate: it researches nothing and
+ *      never grows past the opening's ten beds;
+ *   d. the timber is REQUIRED: research alone never finishes. The opening ships
+ *      12 wood and cuts none, so the first technology spends the stock and the
+ *      second is never affordable.
  *
- * Step151 (2026-12-04) moved the Age-1 price from money to timber. This file
- * followed the law, not the other way round: the line that used to be
- * research-only now has to open the camp, and the four claims above are the
- * re-measured ones.
+ * Step151 (2026-12-04) moved the Age-1 price from money to timber; Step154
+ * (2026-12-05) moved `tradeRoutes` to Age 2 and replaced the three-tech race
+ * with the age's economy. This file followed the law, not the other way round.
  *
  * The board is `SHIPPED_WORLD_CONFIG`, the one the game boots, not a fixture.
- * The guard on the tick is one season (60), not the measured 14: the claim P2
+ * The guard on the tick is one season (60), not the measured 37: the claim P2
  * displays is "one season", and a small yield tweak should not repaint it.
  */
 
 const SESSION_TICKS = 120;
-/** The gate must open within the first season (measured: tick 14). */
+/** The gate must open within the first season (measured: tick 37). */
 const FIRST_SEASON = 60;
-
 
 function boot(): GameState {
   return createInitialState(SHIPPED_WORLD_CONFIG);
@@ -64,53 +59,7 @@ function research(state: GameState, techId: string): void {
   mustOk(applyCommand(state, { kind: "researchTech", techId }));
 }
 
-/**
- * The cheapest line: buy each technology as soon as the stock can pay it.
- * Since Step151 an Age-1 technology is paid in TIMBER, not in money (there is
- * no money before Age 2), so the line waits on the price the catalogue names.
- */
-function researchAll(state: GameState, ids: readonly string[]): void {
-  for (const techId of ids) {
-    const price = TECH_DEFINITIONS[techId];
-    if (!price) throw new Error(`unknown tech ${techId}`);
-    while (state.resources.wood < price.woodCost || state.resources.money < price.cost) {
-      stepTicks(state, 1);
-      if (state.tick > SESSION_TICKS) {
-        throw new Error(`no stock for ${techId} by tick ${state.tick}`);
-      }
-    }
-    research(state, techId);
-  }
-}
-
-/**
- * The cheapest opening of the wood chain (re-measured 2026-12-04, Step152): two
- * farms on free cells, each with the road cell that makes it a workplace; a
- * camp on the shipped deposit at (4,4) with its own road; and three gathering
- * huts stood down, because every colonist is otherwise feeding the colony or
- * drawing water, and a camp nobody staffs cuts nothing.
- */
-function openTheWood(state: GameState): void {
-  // Step152 — the Stone Age line. Ten colonists fill ten posts (five huts, five
-  // wells) exactly, so nothing can be built on top: a hand only comes free by
-  // replacing a two-mouth hut with a three-mouth farm. Two farms buy the three
-  // hands the camp and the new fields need.
-  for (let i = 0; i < 2; i++) {
-    const spot = freeCell(state);
-    const road = adjacentFree(state, spot.x, spot.y);
-    mustOk(applyCommand(state, { kind: "placeRoads", cells: [cellKey(road.x, road.y)] }));
-    mustOk(applyCommand(state, { kind: "placeBuilding", type: "farm", x: spot.x, y: spot.y }));
-  }
-  mustOk(applyCommand(state, { kind: "placeBuilding", type: "lumberCamp", x: 5, y: 4 }));
-  mustOk(applyCommand(state, { kind: "placeRoads", cells: [cellKey(5, 5)] }));
-  // Three huts stand down: two hands for the farms, one for the camp.
-  const huts = Object.values(state.buildings).filter((b) => b.type === "gatheringHut");
-  for (const hut of huts.slice(0, 3)) {
-    mustOk(applyCommand(state, { kind: "setBuildingActive", id: hut.id, active: false }));
-  }
-}
-
-const TECHS = ["cropRotation", "masonry", "tradeRoutes"] as const;
+const TECHS = ["cropRotation", "masonry"] as const;
 
 describe("session contract (docs/game/12-SESSION-CONTRACT.md)", () => {
   it("passive line: 120 ticks through winter, no colonist lost", () => {
@@ -122,20 +71,35 @@ describe("session contract (docs/game/12-SESSION-CONTRACT.md)", () => {
     expect(state.population).toBe(10);
   });
 
-  it("active line: the wood chain plus research opens the Age 2 gate within the first season", () => {
-    const state = boot();
-    openTheWood(state);
-    researchAll(state, TECHS);
+  it("active line: the player opens the Age-1 gate within the first season", () => {
+    // The gate is read at the tick it opens, before the player's advance: the
+    // end of a 120-tick run is an Age-2 colony with more research and a lower
+    // granary (measured: food 77 at t120), which is not what the door asks.
+    const gate: { state?: GameState } = {};
+    const { state, phases } = playGame({
+      stopEarly: false,
+      housingCap: 24,
+      growthCap: 24,
+      config: SHIPPED_WORLD_CONFIG,
+      tickBudget: SESSION_TICKS,
+      tuning: SHIPPED_TUNING,
+      onTick: (tickState) => {
+        if (!gate.state && canAdvanceAge(tickState)) gate.state = structuredClone(tickState);
+      },
+    });
 
-    expect(state.tick, "the gate did not open inside the first season").toBeLessThanOrEqual(
+    const ready = phases.find((phase) => phase.startsWith("ready@"));
+    expect(ready, `the gate did not open (phases: ${phases.join(", ")})`).toBeDefined();
+    expect(Number(ready?.split("@")[1]), "the gate did not open inside the first season").toBeLessThanOrEqual(
       FIRST_SEASON,
     );
-    expect(state.researchedTechs).toHaveLength(3);
-    expect(state.population).toBe(10);
-    expect(state.resources.food).toBeGreaterThanOrEqual(30);
-    expect(canAdvanceAge(state), "the gate is not open on the wood-and-research line").toBe(true);
-
-    mustOk(applyCommand(state, { kind: "advanceAge" }));
+    const opened = gate.state;
+    if (!opened) throw new Error("the gate state was never captured");
+    expect(opened.age).toBe(1);
+    expect(opened.population).toBeGreaterThanOrEqual(14);
+    expect(opened.resources.food).toBeGreaterThanOrEqual(100);
+    // The door really is the one the page names: the two Age-1 technologies.
+    expect([...opened.researchedTechs].sort()).toEqual([...TECHS].sort());
     expect(state.age).toBe(2);
   });
 

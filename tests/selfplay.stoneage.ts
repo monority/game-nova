@@ -5,9 +5,16 @@ import {
   buildingMaterialCost,
   type BuildingType,
 } from "@/content/buildings.js";
-import { foodPerFarm } from "@/domain/production/production.js";
+import {
+  FOOD_PER_COLONY_CENTER_PER_TICK,
+  foodPerFarm,
+} from "@/domain/production/production.js";
 import { groundInReach } from "@/domain/production/gathering.js";
 import { moneyExists } from "@/domain/economy/economy.js";
+import { foodCapacity } from "@/domain/storage/storage.js";
+import { foodEquilibriumStock } from "@/domain/storage/spoilage.js";
+import { FOOD_SPOILAGE_RATE_PER_TICK } from "@/content/conservation.js";
+import { AGE_MILESTONES } from "@/content/progression.js";
 
 /**
  * La politique du joueur de PIERRE (Step153, P3) — quatre règles, un fichier.
@@ -35,15 +42,63 @@ export function farmsNeeded(state: GameState, population: number): number {
  * **zéro** bois pour la carrière (8) et les trois technologies (32) — colonie
  * figée à pop 17, âge 1, jusqu'au tick 1 500.
  *
- * La réserve suit l'étape : la carrière, puis la technologie la moins chère,
- * ensuite une maison. Zéro dès que la monnaie existe (`MONEY_START_AGE`) : le
- * budget redevient celui du trésor, géré par le gouverneur.
+ * La réserve suit l'étape : la carrière, puis la technologie que l'âge demande,
+ * ensuite une maison. Le nombre de technologies venait d'un `3` écrit en dur —
+ * la porte des Steps 023-153 ; depuis Step154 l'âge de pierre en demande deux
+ * et la troisième (`tradeRoutes`) attend l'âge 2. Le lire sur les jalons, et
+ * non sur une constante, évite qu'une porte déplacée laisse le joueur épargner
+ * pour une dépense qui n'existe plus. Zéro dès que la monnaie existe
+ * (`MONEY_START_AGE`) : le budget redevient celui du trésor, géré par le
+ * gouverneur.
  */
 function stoneAgeReserve(state: GameState): number {
   if (moneyExists(state)) return 0;
   if (countOf(state, "quarry") < 1) return BUILDING_DEFINITIONS.quarry.woodCost;
-  if (state.researchedTechs.length < 3) return 10;
+  const techGoal =
+    AGE_MILESTONES[state.age]?.find((m) => m.dimension === "techs")?.threshold ?? 0;
+  if (state.researchedTechs.length < techGoal) return 10;
   return BUILDING_DEFINITIONS.residence.woodCost;
+}
+
+/**
+ * Fermes qu'un joueur de pierre pose pour atteindre le stock que SON ÂGE
+ * demande (Step154).
+ *
+ * La doctrine annuelle (`planFoodReserve`, cinq ticks) refuse de choisir un
+ * compte de fermes dont l'équilibre déborderait le grenier : à pop 14 et quatre
+ * nourritures par ferme (Crop Rotation), quatre fermes tiennent 83 et cinq en
+ * promettent 212 pour une capacité de 180 — la cinquième est donc rejetée.
+ * C'est la bonne règle pour dimensionner une année, et la mauvaise pour
+ * atteindre un stock ponctuel : la porte de l'âge demande 100 nourritures, et
+ * cinq fermes remplissent le grenier à 180. Le joueur qui vise le jalon paie
+ * donc la ferme que la doctrine écarterait, et le surplus au-delà du seuil est
+ * ce que le tick jette — un prix acceptable pour une porte, pas une seconde
+ * loi de réserve.
+ *
+ * Lit la loi du jeu (`foodEquilibriumStock`, `foodCapacity`, les rendements) et
+ * s'arrête au premier compte qui tient le but, grenier plafonné compris.
+ * Renvoie 0 quand l'âge ne demande pas de stock de nourriture.
+ */
+export function farmsForAgeFoodGoal(state: GameState): number {
+  const milestone = AGE_MILESTONES[state.age]?.find(
+    (m) => m.dimension === "stock" && m.resource === "food",
+  );
+  if (!milestone || state.population <= 0) return 0;
+  const goal = milestone.threshold;
+  if (state.resources.food >= goal) return 0;
+  const yieldPerFarm = foodPerFarm(state);
+  if (yieldPerFarm <= 0) return 0;
+  const roof = foodCapacity(state);
+  for (let farms = 0; farms <= 200; farms++) {
+    const production = FOOD_PER_COLONY_CENTER_PER_TICK + farms * yieldPerFarm;
+    const steady = foodEquilibriumStock(
+      state.population,
+      production,
+      FOOD_SPOILAGE_RATE_PER_TICK,
+    );
+    if (Math.min(steady, roof) >= goal) return farms;
+  }
+  return 0;
 }
 
 /**

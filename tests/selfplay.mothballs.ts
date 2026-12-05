@@ -27,6 +27,7 @@ import {
   WOOD_PER_LUMBER_CAMP_PER_TICK,
 } from "@/domain/production/extraction.js";
 import type { GovernorTuning, WoodWakeCap } from "./selfplay.governor.js";
+import { farmsForAgeFoodGoal } from "./selfplay.stoneage.js";
 
 export interface MothballReport {
   guardUrgent: boolean;
@@ -261,16 +262,23 @@ function workshopBand(
  * thresholds fighting each other would toggle farms every tick.
  */
 function farmsBand(state: GameState, reserve: FoodReservePlan): void {
+  // Step154 : la même cible que le groupe de croissance. La bande suivait la
+  // seule doctrine annuelle (`reserve.farms`) et reposait la ferme que le
+  // joueur venait de poser pour atteindre le stock de l'âge — mesuré : cinq
+  // fermes bâties, quatre actives, vingt nourritures de production, le grenier
+  // bloqué à 75 pour une porte qui en demandait 120. Une cible, un chiffre : la doctrine, ou
+  // le jalon quand il demande davantage.
+  const target = Math.max(reserve.farms, farmsForAgeFoodGoal(state));
   const activeFarms = Object.values(state.buildings)
     .filter((f) => f.type === "farm" && f.active)
     .sort(byPosition);
-  if (activeFarms.length > reserve.farms) {
-    for (const f of activeFarms.slice(reserve.farms)) rest(state, f);
-  } else if (activeFarms.length < reserve.farms) {
+  if (activeFarms.length > target) {
+    for (const f of activeFarms.slice(target)) rest(state, f);
+  } else if (activeFarms.length < target) {
     const resting = Object.values(state.buildings)
       .filter((f) => f.type === "farm" && !f.active)
       .sort(byPosition);
-    for (const f of resting.slice(0, reserve.farms - activeFarms.length)) wake(state, f);
+    for (const f of resting.slice(0, target - activeFarms.length)) wake(state, f);
   }
 }
 

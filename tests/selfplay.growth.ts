@@ -18,7 +18,7 @@ import { housingCapacity } from "@/domain/population/population.js";
 import { nominalWaterPerWell } from "@/domain/production/production.js";
 import { moneyExists } from "@/domain/economy/economy.js";
 import type { FoodReservePlan } from "@/domain/storage/reserve.js";
-import { canPay, farmsNeeded } from "./selfplay.stoneage.js";
+import { canPay, farmsForAgeFoodGoal, farmsNeeded } from "./selfplay.stoneage.js";
 import type { BuildingType } from "@/content/buildings.js";
 import type { BuildGroup, ParkPriority, ResidenceUpgradePolicy } from "./selfplay.governor.js";
 
@@ -136,7 +136,15 @@ const farmGroup = (ctx: GrowthContext): Step[] => {
   // tant qu'il en manque, chaque hutte garde une main qui pourrait tenir le
   // camp. Mesuré : cinq huttes + trois fermes pour treize colons laissaient
   // 0 bois au tick 1500.
-  const farmTarget = Math.max(reserve.farms, farmsNeeded(state, pop) + (thinGround ? 1 : 0));
+  // Step154 : la porte de l'âge peut demander un STOCK que la doctrine
+  // annuelle ne vise pas (120 nourritures à l'âge de pierre). Un joueur qui
+  // vise le jalon paie la ferme qui le remplit, même si le grenier débordera
+  // ensuite ; `farmsForAgeFoodGoal` lit ce compte sur la loi du jeu.
+  const farmTarget = Math.max(
+    reserve.farms,
+    farmsForAgeFoodGoal(state),
+    farmsNeeded(state, pop) + (thinGround ? 1 : 0),
+  );
   return [
     [
       !banking && ctx.deps.count("farm") < farmTarget && canPay(state, "farm", { reserve: false }),

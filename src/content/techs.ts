@@ -80,11 +80,18 @@ export const TECH_DEFINITIONS: Record<string, TechDefinition> = {
   tradeRoutes: {
     id: "tradeRoutes",
     displayName: "Trade Routes",
-    // The most expensive Age-1 lever, because it is the one that will pay in
-    // money once money exists (Age 2 commerce, +1 per connected workshop).
-    cost: 0,
-    woodCost: 12,
-    age: 1,
+    // Step154 lot 2 : cette technologie paye en ARGENT (+1 commerce par
+    // atelier connecté), et l'argent n'existe qu'à partir de l'âge 2. La
+    // garder à l'âge 1 en faisait le prix le plus cher de l'âge pour un effet
+    // mesuré nul (`commercePerTick` rend 0 sans monnaie). Elle passe donc à
+    // l'âge 2, où elle est une découverte parmi les autres — et elle y est
+    // payée comme elles, en pièces : garder son prix de 12 bois à l'âge 2 la
+    // rendait IMPOSSIBLE (mesuré : 7 technologies sur 8 au tick 1500, le banc
+    // avait 102 787 $ et 2 bois). 150 est le prix des trois autres levers de
+    // l'âge 2.
+    cost: 150,
+    woodCost: 0,
+    age: 2,
     effect: "workshopCommerce",
   },
   irrigation: {

@@ -135,12 +135,14 @@ describe("Step127 park before the second camp", () => {
   });
 
   it("has no window on the stone-age opening, and the guard says so", () => {
-    // Mesuré (2026-12-05) : le second camp part au tick 4, en bois, et le parc
-    // ne devient payable qu'à l'âge 2 (`money > 200`). Les deux priorités
-    // produisent donc la MÊME trace — la politique est inerte sur cette scène,
-    // pas cassée. C'est un fait de la ligne actuelle, et le pin le rend visible :
-    // si une ouverture future rouvre la fenêtre, cette garde tombe et le hissage
-    // se remesure sur une vraie différence.
+    // Mesuré (2026-12-05, porte de pierre) : le second camp part au tick 4, en
+    // bois, et la porte du parc exige soit la pollution (vingt-cinq), soit de
+    // l'argent (`money > 200`) — qui n'existe qu'à l'âge 2. Sur cette scène le
+    // parc arrive donc APRÈS les deux camps (t45, par la pollution), et le
+    // hissage n'a aucune fenêtre : les deux priorités produisent la MÊME trace.
+    // La politique est inerte ici, pas cassée ; c'est un fait de la ligne, et
+    // le pin le rend visible — si une ouverture future rouvre la fenêtre, cette
+    // garde tombe et le hissage se remesure sur une vraie différence.
     const reference = play("shipped");
     const candidate = play("park-before-camp");
     expect(candidate).toEqual(reference);
@@ -149,31 +151,29 @@ describe("Step127 park before the second camp", () => {
       [1, 13, 4, ["12,4"]],
       [4, 4, 3, ["3,3"]],
     ]);
-    expect(parks(reference).map((p) => p.tick)).toEqual([35, 74]);
+    expect(parks(reference).map((p) => p.tick)).toEqual([45]);
     expect(camps(reference)[1]!.tick).toBeLessThan(parks(reference)[0]!.tick);
   });
 
-  it("puts its parks next to wood deposits, asleep until they are finished", () => {
+  it("puts its park next to a wood deposit, asleep until it is finished", () => {
     // The trace reads the LAW at the build tick (`depositRegrows`), and a
     // building under construction is not active: nothing regrows yet, on either
     // park. What the cells do pin is that both parks border a live pile.
     const candidate = play("park-before-camp");
     const built = parks(candidate);
+    // Un seul parc sur cette fenêtre (2026-12-05, porte de pierre) : le second
+    // n'a plus de cellule libre qui borde un gisement, l'ouverture ayant posé
+    // ses deux camps et son premier parc sur les deux piles. Le pin garde ce
+    // que la scène produit, et le placement lui-même reste mesuré sur un état
+    // construit (`park-distinct.test.ts`).
     expect(built.map((p) => [p.tick, p.x, p.y, p.deposits])).toEqual([
-      [35, 12, 5, ["12,4"]],
-      [74, 2, 3, ["3,3"]],
+      [45, 12, 5, ["12,4"]],
     ]);
     for (const park of built) expect(park.regrows).toEqual([false]);
-    // Les deux piles sont déjà vidées quand les parcs arrivent (t35 et t74) :
-    // `nearestWood` n'a plus de stock à lire (`null`), et c'est justement pour
-    // ça que la colonie achète la repousse — un parc borde un emplacement, pas
-    // une réserve. La cellule, elle, est la bonne : elle touche `12,4` puis
-    // `3,3`, les deux gisements de la carte.
-    // Au t35 aucune pile n'a de stock (`null`). Au t74, le premier parc a
-    // déjà fait repousser `12,4` : `nearestWood` lit à nouveau un gisement
-    // vivant, à 11 cellules — la repousse a payé avant le second parc.
-    expect(built[0]!.nearestWood).toBeNull();
-    expect(built[1]!.nearestWood).toBe(11);
+    // Le parc borde bien `12,4`, et la pile a encore du bois au moment où il
+    // est décidé (`nearestWood` = 1) : c'est la repousse, pas une pile morte,
+    // que la colonie achète.
+    expect(built[0]!.nearestWood).toBe(1);
   });
 
   it("never builds a park before the first camp", () => {
@@ -197,16 +197,16 @@ describe("Step127 park before the second camp", () => {
 
   it("keeps the trace's own budget reading honest", () => {
     // `money` is the treasury read at the START of the tick the building
-    // appears in, i.e. before any command of that tick was paid. The camps of
-    // the stone age show 0 — there is no money before Age 2 — and each park
-    // shows a stock above the price it had to clear (25 money + 20 reserve).
+    // appears in, i.e. before any command of that tick was paid. On the stone
+    // age NOTHING is paid in money — the camps and the park all show 0, because
+    // the park is bought on its pollution door (25), in timber, before Age 2.
+    // The field still earns its place: it is what proves the trace is read on
+    // the decision tick and not after the treasury moved.
     const trace = play("park-before-camp");
     const [camp1, camp2] = camps(trace);
     expect(camp1!.money).toBe(0);
     expect(camp2!.money).toBe(0);
-    const [first, second] = parks(trace);
-    expect(first!.money).toBeGreaterThanOrEqual(45);
-    expect(second!.money).toBeGreaterThanOrEqual(45);
-    expect(second!.money).toBeGreaterThan(first!.money);
+    const [first] = parks(trace);
+    expect(first!.money).toBe(0);
   });
 });

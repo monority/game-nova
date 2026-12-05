@@ -187,20 +187,20 @@ describe("Step128 park placement", () => {
 
   it("falls back to the canonical cells when the served pile has no second neighbour", () => {
     // Step128 measured its difference on a board where `A` had a free
-    // orthogonal cell left after the camp. The stone-age opening (2026-12-05)
-    // fills that board differently: the camp takes `(13,4)` and the first park
-    // `(12,5)`, so `12,4` has no free neighbour when the second park is decided
-    // — the `distinct` tiers all fall through to the canonical order and the
-    // two placements produce the same two parks. The preference itself is
-    // pinned above, on boards it can still act on.
+    // orthogonal cell left after the camp. The stone-age opening (2026-12-05,
+    // porte de pierre) fills the board differently: the camps take `(13,4)` and
+    // `(4,3)`, the only park goes to `(12,5)` at t45, and no second park has a
+    // free edge on a pile in the 400-tick window — the `distinct` tiers all
+    // fall through to the canonical order and the two placements produce the
+    // same trace. The preference itself is pinned above, on boards it can
+    // still act on.
     const reference = play("park-before-camp", "first");
     const candidate = play("park-before-camp", "distinct");
     const referenceParks = parksOf(reference).slice(0, 2);
     const candidateParks = parksOf(candidate).slice(0, 2);
 
     expect(referenceParks.map((p) => [p.tick, p.x, p.y, p.deposits])).toEqual([
-      [35, 12, 5, ["12,4"]],
-      [74, 2, 3, ["3,3"]],
+      [45, 12, 5, ["12,4"]],
     ]);
     expect(candidateParks).toEqual(referenceParks);
     // The first camp is decided before any park and cannot move.

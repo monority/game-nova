@@ -1,6 +1,7 @@
 # NOVA — Session Contract (first playable)
 
-Status: **PROPOSED — retained for execution, not owner-validated.** Date: 2026-12-04.
+Status: **PROPOSED — retained for execution, not owner-validated.** Date: 2026-12-04;
+re-measured 2026-12-05 (Step154: two-technology door, reference line at tick 37).
 
 This page is the answer to one measured finding: the simulation is sound and the
 product has no goal. `docs/roadmap/Step145-playable-base-plan.md` §1.2 measured
@@ -25,16 +26,17 @@ The UI copy, in the retained language (see §6 Q2):
 > Jour 0 : 10 colons, 5 huttes de cueillette sur 5 coins, 5 puits, 1 parc,
 > aucune ferme, aucun atelier — l'âge 1 est l'âge de pierre, on y paie tout en
 > bois et on y mange ce que la terre donne. L'hiver arrive au tick 45 : ce qui
-> reste sur le sol pourrit et rien ne repousse. La porte de l'Âge 2 demande
-> trois technologies ; le reste de la colonie t'appartient.
+> reste sur le sol pourrit et rien ne repousse. La porte de l'Âge 2 demande un
+> vrai village : 14 colons, 24 bâtiments, un grenier de 100 et deux découvertes ;
+> le reste de la colonie t'appartient.
 
 One session is **50 to 120 ticks — 25 to 60 seconds of simulation at 1×**, and
 longer only because a player reads and thinks (wall-clock time is not measured;
 no human playtest has happened). The measured minimum is executable:
-`tests/session-contract.test.ts` opens the wood chain at tick 0 — two farms and
-one lumber camp, three gathering huts stood down to staff them — then buys the
-three technologies with the timber it cuts, and the gate is open at **tick 16**
-with all ten colonists and 54 food.
+`tests/session-contract.test.ts` plays the shipped board with the repository's
+player, and the gate is open at **tick 37** — in the first season — with **14
+colonists, 34 buildings, two technologies and 100 food**. The session is no
+longer a research race: it is the age's own economy (`Step154`, 2026-12-05).
 
 Since Step152 (2026-12-04) the door to the wood chain is **agriculture**: ten
 mouths fill ten posts exactly, so the hand that works the camp has to be freed by
@@ -66,7 +68,7 @@ the session degrades instead of ending.
 | Workplaces | 10 (5 gathering huts, 5 wells) | + 1 park, + the Colony Center |
 | Buildings | 22 | 10 houses + 5 huts + 5 wells + 1 park + center |
 | Foraging grounds | 5 cells × 250 food | `src/content/gathering.ts`, seeded in rings around the hearth |
-| Technology | none researched | Age 1 gate needs 3, paid in wood (10 / 10 / 12) |
+| Technology | none researched | Age 1 gate needs 2, paid in wood (10 each); `tradeRoutes` is Age 2, priced in money (150 $) |
 | Season | spring, tick 0 | a year is 4 × 15 ticks (`src/content/seasons.ts`) |
 
 **Money does not exist in Age 1** (`MONEY_START_AGE = 2`, `src/domain/economy/economy.ts`):
@@ -81,38 +83,32 @@ so the stock settles instead of emptying. That is why the session can promise
 
 ## 3. What the session actually asks
 
-Measured, the first session has exactly **two required actions: open the wood
-chain, then research three technologies (32 wood)**. The other arbitrations the
-plan advertised are available in the engine, but none of them binds before the
-gate opens. The table records both halves of that sentence, because a contract
+Measured, the first session asks for **the age's economy, not a research race**:
+open the wood chain, pay two technologies (20 wood), then grow to 14 colonists
+and hold 100 food. The table records what binds and when, because a contract
 that sells three decisions and requires one repeats the defect of a 15-minute
 session that lasts one minute.
 
 | Decision | In the first session | Measured evidence |
 | --- | --- | --- |
 | **Open the wood** (1 camp + 1 road + 1 freed hand) | **REQUIRED** — it is the only timber the gate can be paid with | the opening ships 12 wood and cuts none: research alone buys **one** technology and stalls for ever (executable, 120 ticks) |
-| **Research** (32 wood, 3 techs) | **REQUIRED** — it is the gate | the wood-then-research line opens it at **tick 14**: 3 techs, 10 colonists, food 148 |
-| **House or farm** | available, **not required** | `cropRotation` alone lifts the five starting farms above consumption: food 60 → 100 by tick 120 with **no building placed**, against 23 with no research |
+| **Research** (20 wood, 2 techs) | **REQUIRED** — it is half the gate | the reference player opens the door at **tick 37**: 2 techs, 14 colonists, 100 food |
+| **Houses and farms** | **REQUIRED** — the other half of the gate | 4 more houses and the farms that feed them; the gate asks 14 colonists and 100 food, so the colony must actually grow into it |
 | **Water and air** | available, **never binds** | over 120 ticks, on both the passive and the active line: coverage 100 % (10 produced / 10 consumed), pollution 0, hydric pressure 0 |
 
-Age 1's gate is the session's spine, and it is **not** met at boot: 3
-technologies are required (`src/content/progression.ts`, `AGE_MILESTONES[1]` —
-population 8, 8 operational buildings, food 30, 3 techs). Day 0 satisfies three
-of the four, so the session's required work is the wood chain and the 32 wood of
-research — nothing else.
+Age 1's gate is the session's spine, and it is **not** met at boot: 14 colonists,
+24 buildings, 100 food and 2 technologies are required
+(`src/content/progression.ts`, `AGE_MILESTONES[1]`). The opening satisfies **none**
+of the four (10 colonists, 22 buildings, 60 food, no technology), so the session
+is the age's whole economy: the wood chain, two discoveries, four more houses and
+the farms that fill the granary.
 
-Correction carried here from the audit that produced this page: `Step147` F2
-said one farm was required to meet `food 30`. The executable contract measured
-that it is not — the audited line built a farm and finished with 11 planks and
-food 100, but the same line without any building also finishes at food 100 and
-opens the gate. A dry opening stock is the reason: `cropRotation` is worth more
-than the single colonist's worth of mouths it feeds.
-
-Consequence for P2/P3, stated rather than hidden: as measured, the first session
-is a 14-tick wood-and-research purchase, not the colony game the promise
-implies. C4 of `Step147` is open on exactly this point — accept the short
-session and say so, or aim the gate at Age 3 after measuring that line. P2 must
-not paint a longer session than the engine delivers.
+Step154 replaced the audit's reading: `Step147` F2 said one farm was enough to
+meet `food 30`, and the old door could indeed be opened without a building. It
+cannot any more — the door asks 14 colonists and 100 food, so houses and farms
+are not optional. Consequence for P2/P3, stated rather than hidden: the session
+is now the colony game the promise implies (gate at tick 37 of the first
+season), and the reference line is measured, not hand-written.
 
 ## 4. What the player must be able to say after the session
 
@@ -144,7 +140,7 @@ new buildings, any engine rewrite, any balance change. The list is `Step145`
 
 | # | Question | Retained default | Status |
 | --- | --- | --- | --- |
-| Q1 | Session goal | open the Age 2 gate with the ten starting colonists; the wood chain and research (32 wood) are the only required spend, the winter is a guard | **RETAINED DEFAULT** — option A of `Step145` §5.1, re-scoped to the measured gate (C1, 2026-12-04; re-measured after Step151) |
+| Q1 | Session goal | open the Age 2 gate with the colony the age asks for (14 colonists, 24 buildings, 100 food, 2 technologies); the winter is a guard | **RETAINED DEFAULT** — option A of `Step145` §5.1, re-scoped to the measured gate (C1, 2026-12-04; re-measured after Steps 151 and 154) |
 | Q2 | UI language | French | **RETAINED DEFAULT** — reversible once copy lives in `src/app/ui/copy/` |
 | Q3 | Visual degree | readable maquette: colony framing, one ground slab, soft shadows, silhouettes, sky | **RETAINED DEFAULT** — option A, 2 sessions |
 | S1 | No player sentence outside `src/app/ui/copy/` | yes | **RETAINED DEFAULT** — enforced as a ratchet in `tests/structure.test.ts` |
@@ -159,9 +155,9 @@ names — that is the point of S1. None of them changes a game rule.
 
 | Line of this contract | Lot | Evidence of completion |
 | --- | --- | --- |
-| §1 promise on screen | P2 (`objectivePanel`) | capture: the promise, the three-tech gate and the winter countdown are visible at boot |
+| §1 promise on screen | P2 (`objectivePanel`) | capture: the promise, the four-row Age-1 gate and the winter countdown are visible at boot |
 | §2 start state readable | P1 (framing) + P2 (resource strip) | capture: 22 buildings legible, 6 types recognised without hover |
-| §3 required decision unmistakable | P2 + P3 | timed walkthrough: research is named as the gate, the other three are shown as available |
+| §3 required decision unmistakable | P2 + P3 | timed walkthrough: research and housing are named as the gate, water and air are shown as available |
 | §4 four sentences | P3 | 15-minute walkthrough by a reader who has not read the code |
 | §5 transition | P3 | capture: the Age 2 gate, milestone by milestone |
 | §6 S1/S3 | R1 | `tests/structure.test.ts` copy ratchet lowered; `src/app/ui/copy/` exists |

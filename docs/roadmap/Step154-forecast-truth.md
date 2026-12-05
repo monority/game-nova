@@ -1,6 +1,6 @@
 # Step154 — La prévision dit la vérité (2026-12-05)
 
-**Statut : LIVRÉ pour les lots 1 et 5 ; lots 2, 3, 4, 6, 7 et 8 NON COMMENCÉS.**
+**Statut : LIVRÉS — lots 1, 2, 3 (mesuré et REFUSÉ), 5, 7 et le banc. Lots 4, 6 et 8 non commencés.**
 
 Ce pas répond à l'audit du 2026-12-05 : la conservation d'hiver était appliquée à
 5 % par le tick et annoncée à 3 % par toutes les prévisions ; et le bouton
@@ -68,17 +68,80 @@ annonce le manque (cas mesuré pop 10 / stock 50 : **33** unités, plus 23).
 | `audit-vacuity` | 0 finding (384 déclarations) |
 | `check-scenarios` | **5/9**, inchangé (les journeys décrivent encore l'ancienne économie) |
 
-## 6. Ce qui n'est pas fait, et pourquoi
+## 6. Lot 2 — la porte de l'âge de pierre (2026-12-05)
 
-- **Lot 2 (contenu des âges 1 et 2)** : non commencé. Les propositions
-  (Agriculture payée en bois, `tradeRoutes` déplacée à l'âge 2, deux techs sur
-  trois pour la porte) demandent une campagne de re-mesure du banc self-play.
-- **Lot 3 (planches à l'âge 2)** : essayé puis **annulé**. Retirer le puits et la
-  hutte du balayage des planches déplaçait dix gardes self-play (pop 20 → 18,
-  eau 20 → 14) : le changement est réel mais doit être mesuré avec la passe de
-  l'âge 2, pas embarqué dans un correctif de prévision.
+La porte demandait huit habitants, huit bâtiments, trente nourritures et trois
+technologies : trois conditions déjà vraies à l'ouverture et une course au bois.
+Elle demande maintenant **14 habitants, 24 bâtiments, 100 nourritures et deux
+technologies**, et `tradeRoutes` passe à l'âge 2 (prix 150 $, le prix des trois
+autres levers de cet âge) : son effet est de l'argent (+1 commerce par atelier
+connecté), et l'argent n'existe pas avant l'âge 2 — mesuré, la garder à l'âge 1
+en faisait le prix le plus cher de l'âge pour un effet nul.
+
+**Pourquoi 100 et non 120.** À 14 bouches, cinq fermes (le compte que la porte
+demande) tiennent `(21 × 0,95 − 14) / 0,05 = 119` à l'équilibre d'HIVER : un
+seuil de 120 se referme à la première saison maigre. Mesuré sur le plateau `far`
+avec sept fermes : le grenier plafonne à **113** et la porte ne s'ouvre jamais
+en 400 ticks. À 100, la même ligne ouvre à **t91**.
+
+Mesures de la porte :
+
+| plateau | porte ouverte | état |
+| --- | --- | --- |
+| carte livrée (`SHIPPED_WORLD_CONFIG`, 120+120 bois) | **t37** | 14 colons, 34 bâtiments, 2 techs, 100 nourritures |
+| banc self-play (`SELFPLAY_CONFIG`, 120+120) | **t38** | pop 14, 5 fermes, 2 techs |
+| banc `far` | **t91** | pop 24, 7 fermes, 2 techs |
+
+## 7. Le banc apprend l'âge (aucune règle du jeu)
+
+La porte ne pouvait pas être atteinte par le joueur du banc pour une raison
+mesurée, et le banc a été réparé — pas la porte :
+
+- `stoneAgeReserve` réservait **dix bois pour la troisième technologie**, une
+  constante des Steps 023–153. Il lit maintenant le jalon de techs de l'âge :
+  après deux découvertes, la réserve redevient le prix d'une maison.
+- `farmsForAgeFoodGoal` (nouveau, `tests/selfplay.stoneage.ts`) dimensionne les
+  fermes sur le **stock que l'âge demande**, pas seulement sur la doctrine
+  annuelle : à 14 bouches, quatre fermes tiennent 83 et cinq remplissent le
+grenier. La bande de repos des fermes lit la MÊME cible — sans ça, elle
+  reposait la cinquième ferme une tick après sa construction (mesuré : quatre
+  fermes actives, vingt nourritures, grenier figé à 75).
+- Les cartes `mirror` et `far` jouent enfin le **plateau livré** (120 + 120
+  bois) : elles étaient restées aux 60 + 40 de 2026-10, et la porte plus longue
+  y rasait la forêt avant l'âge 2 (zéro planche de t100 à t400).
+
+## 8. Lot 3 — planches de l'âge 2 : mesuré et REFUSÉ
+
+Retirer le puits et la hutte du balayage des planches a été réappliqué sur
+l'économie actuelle, puis annulé sur mesure : la ligne de croissance vit à
+**0–1 bois** (les ateliers le mangent) pendant que les planches s'accumulent
+(873 au tick 1500). Un puits payé en bois devient donc inabordable là où un
+puits payé en planches ne l'était pas, et **huit gardes self-play tombent**. La
+règle est écrite dans `buildings.ts` avec sa mesure ; le balayage reste entier
+jusqu'à une passe sur la chaîne du bois.
+
+## 9. Gardes re-mesurées (jamais relâchées)
+
+| garde | mesure |
+| --- | --- |
+| Step107 (chaîne éveillée) | managed **0.648** (outils 19, eau 1.08) contre shipped **0.694** (outils 29, eau 3.21) |
+| Step108 (colonie d'abord) | shipped **0.694** contre foodFirst **0.629** |
+| Step113 (joueur enseigné) | **0.590** contre **0.582** pour le livré, âge 3 contre 2 |
+| Step114 (lecture par tick) | mirror **0.649 → 0.841**, far **0.698 → 0.783**, base **0.590 → 0.241** (moyenne 0.719 → 0.622) |
+| Step115 (hiérarchie) | base **0.241 → 0.590**, mirror **0.707 → 0.682**, far **0.783 → 0.682** (moyenne 0.577 → 0.651) |
+| Step085 (bandes) | réveil **1414** (dernier t1500), repos des puits **3** (dernier t147), pollution **178** (dernier t1492) |
+| Step087 (techs de fin) | **8** technologies achetées, `tradeRoutes` comprise |
+| Step127/128 (parcs) | deux camps t1/t4, un parc t45 en `(12,5)` ; la fenêtre du hissage reste fermée |
+| contrat de session | porte **t37** dans la première saison, 14 colons, 2 techs, 100 nourritures |
+
+## 10. Ce qui n'est pas fait, et pourquoi
+
 - **Lot 4 (entretien)** : règle écrite (insatisfaction puis départ), non
   implémentée — le niveau 3 des maisons exige l'âge 3, que le propriétaire a
   renvoyé à la passe « fin ».
-- **Lot 6 (scénarios)** : non commencé ; `check-scenarios` reste à 5/9.
+- **Lot 6 (scénarios)** : non commencé ; `check-scenarios` reste à **5/9**. Les
+  trois journeys (`balanced`, `age2`, `age3`) et `idle-hold` décrivent encore
+  l'économie d'argent de 2026-11 (recherche à 50 $, revenus d'un âge 1 sans
+  monnaie). Les réécrire est une campagne de mesure à part entière, pas un
+  ajustement de seuil.
 - **`STATE.md`** : toujours en retard (lot 8).

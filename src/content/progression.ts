@@ -59,10 +59,27 @@ export const AGE_NAMES: Record<number, string> = {
  */
 export const AGE_MILESTONES: Record<number, MilestoneDefinition[]> = {
   1: [
-    { id: "pop8", label: "Population 8", dimension: "population", threshold: 8 },
-    { id: "bld8", label: "8 operational buildings", dimension: "buildings", threshold: 8 },
-    { id: "food30", label: "Food 30", dimension: "stock", threshold: 30, resource: "food" },
-    { id: "tech3", label: "3 technologies researched", dimension: "techs", threshold: 3 },
+    // Step154 lot 2 : la porte de pierre demandait huit habitants, huit
+    // bâtiments, trente nourritures et trois technologies — trois conditions
+    // déjà vraies à l'ouverture (dix colons, vingt-deux bâtiments, soixante
+    // nourritures), donc l'âge ne tenait qu'à une course au bois. La porte
+    // demande maintenant ce que l'âge de pierre doit PRODUIRE : doubler le
+    // hameau (14 habitants), un vrai village (24 bâtiments), un grenier qui
+    // passe la saison maigre (100) et deux découvertes sur les trois du
+    // catalogue — la troisième, `tradeRoutes`, attend l'âge 2, où l'argent
+    // existe et où son effet (+1 commerce par atelier connecté) mord enfin.
+    //
+    // Le seuil du grenier est mesuré, pas rond : cent unités est ce que cinq
+    // fermes (le compte que la porte demande à 14 bouches) tiennent à
+    // l'équilibre d'HIVER — `(21 × 0,95 − 14) / 0,05 = 119` — là où 120
+    // frôlait ce plafond et se refermait dès la première saison maigre
+    // (mesuré : `far` plafonne à 113 avec sept fermes, porte jamais franchie
+    // en 400 ticks). Un seuil que la loi de conservation ne peut pas tenir en
+    // hiver n'est pas une porte, c'est un piège.
+    { id: "pop14", label: "Population 14", dimension: "population", threshold: 14 },
+    { id: "bld24", label: "24 operational buildings", dimension: "buildings", threshold: 24 },
+    { id: "food100", label: "Food 100", dimension: "stock", threshold: 100, resource: "food" },
+    { id: "tech2", label: "2 technologies researched", dimension: "techs", threshold: 2 },
   ],
   2: [
     { id: "pop15", label: "Population 15", dimension: "population", threshold: 15 },

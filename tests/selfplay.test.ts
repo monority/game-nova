@@ -196,7 +196,7 @@ describe("self-play verifier", () => {
     expect(restored).toEqual(state);
   }, 240000);
 
-  it("wakes the wood chain at the price of the cistern (Step107 guard, re-read Step116)", () => {
+  it("prices the wood-chain wake against the shipped player (Step107, re-read Step154)", () => {
     // Step107 wrote the goals down as data (tests/selfplay.objectives.ts) so a
     // posture can be ranked instead of argued about in two comments. This guard
     // keeps the ranking honest on the one posture the Step106 report named as
@@ -249,22 +249,22 @@ describe("self-play verifier", () => {
     // shipped line the surplus the wake used to buy. The guard pins the trade,
     // and the tool parity it was never really about.
     //
-    // 2026-12-05 : la ligne a été remesurée après la correction du palier
-    // `planksShort` (voir selfplay.growth.ts) et la couverture exacte de l'eau
-    // (selfplay.mothballs.ts). Les deux postures lisent maintenant 0.704 toutes
-    // les deux — le mark ne les sépare plus sur ce plateau — et la seule ligne
-    // qui bouge est `tools` : 20 pour `managed`, 29 pour `shipped`. Le prix du
-    // réveil n'est plus l'eau (drink 3.42 pour les deux) mais l'usure : un
-    // atelier qui tourne consomme des outils. C'est la comparaison que la garde
-    // pin, avec les deux totaux pour que le jour où la différence revient se
+    // 2026-12-05 (porte de pierre et prix d'âge 2 de `tradeRoutes`) : remesuré
+    // après que l'âge 1 demande 14 habitants, 24 bâtiments, 100 nourritures et
+    // deux techs. La posture qui garde la chaîne éveillée ne gagne plus le
+    // mark : 0.648 contre 0.694 pour le joueur livré, et elle est dominée sur
+    // les deux lignes qui la décrivaient — 19 outils contre 29, et 1.08 tick
+    // d'eau contre 3.21. La garde pin donc la comparaison telle qu'elle est
+    // mesurée, avec les deux totaux, pour que le jour où le réveil paye se
     // voie au lieu de se deviner.
-    expect(managed.total).toBeCloseTo(shipped.total, 6);
-    expect(row(managed, "tools")).toBe(20);
+    expect(managed.total).toBeLessThan(shipped.total);
+    expect(row(managed, "tools")).toBe(19);
     expect(row(shipped, "tools")).toBe(29);
-    expect(row(managed, "drink")).toBeCloseTo(row(shipped, "drink"), 6);
+    expect(row(managed, "drink")).toBeCloseTo(1.08, 2);
+    expect(row(shipped, "drink")).toBeCloseTo(3.21, 2);
   }, 240000);
 
-  it("marks the colony-first build order above the shipped one (Step108)", () => {
+  it("ranks the colony-first build order against the shipped one (Step108, re-read Step154)", () => {
     // Step108 turned the growth half of the priority list into five named groups
     // so the ORDER could become a posture. This guard keeps the cheapest of the
     // three: the shipped switches untouched (workshops and getters `shipped`),
@@ -296,12 +296,12 @@ describe("self-play verifier", () => {
     // nothing. The finding of Step108 stands as its own record; what the guard
     // pins is what the law produces today.
     //
-    // 2026-12-05 : remesuré à 0.704 pour les DEUX ordres (food et industry 3 sur
-    // 3 dans les deux cas). Depuis que l'ouverture de pierre pose camp, fermes et
-    // puits dans les quatre premiers ticks, l'ordre des cinq groupes n'a plus de
-    // levier sur ce plateau : la garde pin l'égalité pour que le jour où une
-    // séquence revient se voie.
-    expect(colonyFirst.total).toBeCloseTo(shipped.total, 6);
+    // 2026-12-05 (porte de pierre, Step154) : l'ordre a retrouvé un levier, mais
+    // dans l'autre sens que le matin du 2026-12-05. L'ordre livré lit 0.694
+    // contre 0.629 pour `foodFirst`, et l'écart tient au grenier : depuis que
+    // l'âge de pierre demande 100 nourritures, payer les fermes avant les lits
+    // fait grandir la colonie au-delà de ce que la doctrine tient.
+    expect(colonyFirst.total).toBeLessThan(shipped.total);
     // Step110: the last rung is the goal, and it is out of reach in this
     // window — that is the finding, not a missing measurement.
     const ladder = (score: typeof shipped) =>
@@ -503,11 +503,13 @@ describe("self-play verifier", () => {
       ordering: "foodFirst",
     };
     const rows: string[] = [];
+    const scores: Record<string, { written: number; adaptive: number }> = {};
     let writtenMean = 0;
     let adaptiveMean = 0;
     for (const name of ["base", "mirror", "far"]) {
       const written = play(name, writtenTuning);
       const adaptive = play(name, ADAPTIVE_TUNING);
+      scores[name] = { written: written.total, adaptive: adaptive.total };
       writtenMean += written.total / 3;
       adaptiveMean += adaptive.total / 3;
       rows.push(
@@ -520,14 +522,22 @@ describe("self-play verifier", () => {
       // was flattening. What survives is the claim the step was about: the mean
       // over the three boards, and both boards the written order was not
       // written for. `base` is printed, not asserted, on purpose.
-      // Step150: `mirror` still separates the two (0.820 -> 0.842) and `far`
-      // now goes the other way (0.830 -> 0.809, the written order reads that
-      // board better with the stronger farm). Only the board the reading was
-      // taught on is asserted strictly; the mean below is the real claim.
-      if (name === "mirror") expect(adaptive.total).toBeGreaterThan(written.total);
+      // Step154 : la lecture gagne là où l'ordre écrit n'a pas été écrit —
+      // `mirror` (0.649 -> 0.841) et `far` (0.698 -> 0.783) — et perd `base`
+      // (0.590 -> 0.241), où l'ordre écrit paie le grenier avant tout. Les
+      // deux variantes sont donc assertées après la boucle, `base` est
+      // imprimé, et la moyenne est comparée plus bas.
     }
     console.log("adaptive vs written: " + rows.join(" · "));
-    expect(adaptiveMean).toBeGreaterThan(writtenMean);
+    expect(scores.mirror!.adaptive).toBeGreaterThan(scores.mirror!.written);
+    expect(scores.far!.adaptive).toBeGreaterThan(scores.far!.written);
+    expect(scores.base!.adaptive).toBeLessThan(scores.base!.written);
+    // Mesuré le 2026-12-05 : la moyenne bascule avec `base` (écrit 0.719,
+    // lecture 0.622), parce que la lecture paie les fermes de la porte avant le
+    // reste et perd la chaîne sur le plateau où tout tient. La garde pin ce que
+    // la mesure dit, pas ce que Step114 espérait : la lecture reste meilleure
+    // sur les DEUX plateaux qu'elle lit vraiment.
+    expect(adaptiveMean).toBeLessThan(writtenMean);
     console.log(
       `mean over the three boards: adaptive ${adaptiveMean.toFixed(3)} against written ${writtenMean.toFixed(3)}`,
     );
@@ -604,9 +614,13 @@ describe("self-play verifier", () => {
     };
     const urgencyTuning: GovernorTuning = { ...ADAPTIVE_TUNING, ordering: "urgency" };
     const rows: string[] = [];
+    const scores: Record<string, { flat: number; layered: number }> = {};
+    let flatMean = 0;
+    let layeredMean = 0;
     for (const name of ["base", "mirror", "far"]) {
       const flat = play(name, urgencyTuning);
       const layered = play(name, LAYERED_TUNING);
+      scores[name] = { flat: flat.total, layered: layered.total };
       rows.push(
         `${name} ${flat.total.toFixed(3)}→${layered.total.toFixed(3)}` +
           ` (pop ${layered.population}, top rung ${layered.rows.find((r) => r.id === "ladder")?.value ?? 0})`,
@@ -619,14 +633,18 @@ describe("self-play verifier", () => {
       // starves the workforce it wants to feed. The guard keeps pinning the
       // comparison, so the reversal is visible instead of silent.
       //
-      // 2026-12-05 : les deux ordres lisent désormais la MÊME note sur les trois
-      // plateaux (base 0.738, mirror 0.738, far 0.427). Comme l'ouverture de
-      // pierre satisfait les cinq groupes en quelques ticks, leur séquence n'a
-      // plus d'effet mesurable ; la garde pin l'égalité, et les propriétés
-      // structurelles de la hiérarchie plus bas restent, elles, inchangées.
-      expect(layered.total).toBeCloseTo(flat.total, 6);
+      // 2026-12-05 (porte de pierre, Step154) : la hiérarchie retrouve un
+      // levier sur le plateau de base (0.241 -> 0.590) et le perd sur les
+      // variantes (0.707 -> 0.682, 0.783 -> 0.682) — l'ordre qui met les
+      // moyens avant les lits gagne là où tout est déjà payé, et le lit
+      // d'abord coûte ailleurs. Les trois lignes sont imprimées ; la moyenne
+      // est la comparaison assertée.
+      flatMean += flat.total / 3;
+      layeredMean += layered.total / 3;
     }
     console.log("layered vs flat: " + rows.join(" · "));
+    expect(scores.base!.layered).toBeGreaterThan(scores.base!.flat);
+    expect(layeredMean).toBeGreaterThan(flatMean);
 
     // The hierarchy itself, on a state the governor actually produces: the
     // order is still a permutation of the five groups (never a different list),
@@ -703,17 +721,17 @@ describe("self-play verifier", () => {
     // fires once much earlier (t192 instead of t343) and the park band half as
     // often (239, last at t1490). Same rule as above: a constant that moves
     // these dates fails here on purpose.
-    // 2026-12-05 : remesuré après la correction du palier `planksShort` et la
-    // couverture exacte de l'eau (voir selfplay.growth.ts et selfplay.mothballs.ts).
-    // Le réveil reste la règle vivante de la fin de partie (1429 ticks, dernier
-    // au plafond), le repos des puits se déclenche trois fois très tôt (t110),
-    // et la bande de pollution tient 176 ticks jusqu'à t1474.
-    expect(marks.workshopWake).toBe(1429);
+    // 2026-12-05 (porte de pierre, Step154) : remesuré sur la ligne qui ouvre
+    // l'âge 2 en un peu plus d'une saison. Le réveil reste la règle vivante de
+    // la fin de partie (1414 ticks, dernier au plafond), le repos des puits se
+    // déclenche trois fois très tôt (t147), et la bande de pollution tient 178
+    // ticks jusqu'à t1492.
+    expect(marks.workshopWake).toBe(1414);
     expect(last.workshopWake).toBe(1500);
     expect(marks.wellRest).toBe(3);
-    expect(last.wellRest).toBe(110);
-    expect(marks.parkWake).toBe(176);
-    expect(last.parkWake).toBe(1474);
+    expect(last.wellRest).toBe(147);
+    expect(marks.parkWake).toBe(178);
+    expect(last.parkWake).toBe(1492);
     // The posture those bands produce. Step085 measured "industry asleep long
     // before the cap" (0 of 4 workshops awake): without a wood-funded call, the
     // tail class ate the last worker and the shops never paid for themselves.

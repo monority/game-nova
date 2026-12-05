@@ -229,6 +229,15 @@ export const BUILDING_DEFINITIONS: Record<BuildingType, BuildingDefinition> = {
  * - the warehouse, already priced in planks + stone since Age 2.
  * The rate is 1 plank per wood of the Age-1 price: a workshop batch turns 2
  * wood into 2 planks, so the two currencies trade at par.
+ *
+ * Step154 lot 3 (2026-12-05) tried to exempt the well and the gathering hut
+ * from this sweep, so that the answer to thirst would not be gated behind the
+ * workshop. Measured on the new economy it is a loss: the growing line sits at
+ * WOOD 0-1 (the workshops eat it) while planks accumulate in the hundreds, so
+ * a well paid in timber becomes unaffordable where a well paid in planks was
+ * not — huit gardes self-play sont tombées. The deadlock it was meant
+ * to answer is real but it is a wood problem now, not a plank problem; the
+ * sweep stays whole until the wood chain is the subject of a pass.
  */
 const PLANKS_AT_AGE_2: readonly BuildingType[] = [
   "residence",
