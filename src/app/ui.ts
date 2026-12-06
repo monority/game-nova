@@ -8,6 +8,7 @@ import { initialViewMode, persistViewMode, type ViewMode } from "@/app/ui/viewMo
 import { createControlsPanel, type ScenarioId } from "@/app/ui/controlsPanel.js";
 import { createInspectionPanel, type InspectionInfo, type RemoveBuildingInfo, type RemoveRoadInfo } from "@/app/ui/inspectionPanel.js";
 import { createProgressionPanel, type ProgressionInfo } from "@/app/ui/progressionPanel.js";
+import { createObjectivePanel, type ObjectiveInfo } from "@/app/ui/objectivePanel.js";
 
 /**
  * DOM UI (presentation only): displays derived state, collects player
@@ -24,6 +25,7 @@ export type { InspectionInfo, RemoveBuildingInfo, RemoveRoadInfo, ScenarioId };
 export interface Ui {
   root: HTMLDivElement;
   updateStats(stats: ColonyStats): void;
+  updateObjective(info: ObjectiveInfo): void;
   updateProgression(info: ProgressionInfo): void;
   updateForecast(forecasts: ResourceForecast[]): void;
   setAlerts(alerts: Alert[]): void;
@@ -106,7 +108,9 @@ export function createUi(container: HTMLElement, callbacks: UiCallbacks): Ui {
     onResearchTech: callbacks.onResearchTech,
     onAdvanceAge: callbacks.onAdvanceAge,
   });
+  const objective = createObjectivePanel();
   root.append(
+    objective.element,
     stats.element,
     player.element,
     controls.element,
@@ -192,6 +196,7 @@ export function createUi(container: HTMLElement, callbacks: UiCallbacks): Ui {
             ? "Alerts cleared"
             : "";
     },
+    updateObjective: objective.update,
     updateProgression: progression.update,
     showInspection: inspection.showInspection,
     showDrillDown: inspection.showDrillDown,

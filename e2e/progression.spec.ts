@@ -60,6 +60,21 @@ test.describe("NOVA progression", () => {
     await waitForTick(page, 6);
     await pause(page);
 
+    // The warm-up at 8x runs past the 2-tick construction, and the colony eats
+    // through the granary set at boot (measured 2026-12-06: 45 food at tick 19
+    // where the door asks 100). Top the fixture up AFTER the pause instead of
+    // racing the clock, then run exactly one tick so the panels repaint; the
+    // gate is untouched — it still needs food >= 100.
+    const pausedAt = await page.evaluate(() => window.__nova!.getState().tick);
+    await page.evaluate(() => {
+      window.__nova!.getState().resources.food = 180;
+    });
+    await page.getByRole("button", { name: "1x", exact: true }).click();
+    await page.waitForFunction((tick) => window.__nova!.getState().tick > tick, pausedAt, {
+      timeout: 10_000,
+    });
+    await pause(page);
+
     // --- Age 1: panel shows the age's village gate; advance hidden until the
     // two technologies are researched ---
     await expect(page.locator("#progression")).toContainText("Age of Founding (Age 1)");
@@ -69,6 +84,12 @@ test.describe("NOVA progression", () => {
     await expect(page.locator("#progression")).toContainText("2 technologies researched");
     await expect(page.locator("button[data-action='advance-age']")).toHaveCount(0);
 
+    // Step155 lot A: the objective banner states the age's promise and the
+    // door's state on the player screen (the four rows live in #progression).
+    const objective = page.locator("#objective");
+    await expect(objective).toContainText("Tiens ta colonie jusqu'à l'Âge de l'Expansion.");
+    await expect(objective).toContainText("Porte de l'âge 2 · encore 1 jalon.");
+
     // research 2 age-1 technologies via the panel (UI)
     for (const tech of ["cropRotation", "masonry"]) {
       await page.locator(`button[data-action='research-${tech}']`).click();
@@ -76,6 +97,7 @@ test.describe("NOVA progression", () => {
     expect(await page.evaluate(() => window.__nova!.getState().researchedTechs.length)).toBe(2);
 
     // --- advance to Age 2 via the panel button (UI) ---
+    await expect(objective).toContainText("Porte ouverte — passe à l'âge 2.");
     const advance1 = page.locator("button[data-action='advance-age']");
     await expect(advance1).toBeVisible();
     await advance1.click();
@@ -109,7 +131,11 @@ test.describe("NOVA progression", () => {
         }
       }
     });
-    await page.getByRole("button", { name: "8x", exact: true }).click();
+    // Admission is one colonist per tick once the bed lands; at 8x the single
+    // injected granary is eaten before the assertions read it (measured
+    // 2026-12-06: 0 food, 12/15 colonists at the Age-2 gate). Grow at 1x so the
+    // wait cannot overshoot the stock it is measuring.
+    await page.getByRole("button", { name: "1x", exact: true }).click();
     await page.waitForFunction(() => window.__nova!.getState().population >= 15, undefined, {
       timeout: 30_000,
     });

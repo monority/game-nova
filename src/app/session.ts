@@ -116,12 +116,17 @@ export function refreshStats(session: GameSession): void {
   ui.setStartHint(session.scenario === "empty" && state.population === 0 ? EMPTY_HINT : null);
   ui.setEventsConfig(state.eventsEnabled, state.eventFrequency);
   const milestones = evaluateMilestones(state, state.age);
+  const canAdvance = canAdvanceAge(state);
+  const finalAge = state.age >= maxAge();
+  // Same reading for both surfaces: the promise a player sees and the ledger
+  // the cockpit keeps can never disagree about the door.
+  ui.updateObjective({ age: state.age, milestones, canAdvance, finalAge });
   ui.updateProgression({
     age: state.age,
     ageName: AGE_NAMES[state.age] ?? `Age ${state.age}`,
     milestones,
-    canAdvance: canAdvanceAge(state),
-    finalAge: state.age >= maxAge(),
+    canAdvance,
+    finalAge,
     availableTechs: Object.values(TECH_DEFINITIONS)
       // D1: a prototype outside the shipped catalogue is never offered.
       .filter((t) => t.shipped !== false && t.age <= state.age && !hasTech(state, t.id))

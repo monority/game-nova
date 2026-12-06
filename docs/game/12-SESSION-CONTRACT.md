@@ -155,7 +155,7 @@ names — that is the point of S1. None of them changes a game rule.
 
 | Line of this contract | Lot | Evidence of completion |
 | --- | --- | --- |
-| §1 promise on screen | P2 (`objectivePanel`) | capture: the promise, the four-row Age-1 gate and the winter countdown are visible at boot |
+| §1 promise on screen | P2 (`objectivePanel`) | **DELIVERED 2026-12-06 (Step155 lot A)**: `#objective` shows the promise, the measured first move and the door's state at boot in both views; the four-row Age-1 gate stays in the always-visible `#progression`; the winter countdown is the player panel's season/lean-season rows. Capture 1280×720 in `docs/roadmap/Step155-objective-panel.md`. |
 | §2 start state readable | P1 (framing) + P2 (resource strip) | capture: 22 buildings legible, 6 types recognised without hover |
 | §3 required decision unmistakable | P2 + P3 | timed walkthrough: research and housing are named as the gate, water and air are shown as available |
 | §4 four sentences | P3 | 15-minute walkthrough by a reader who has not read the code |
@@ -165,6 +165,11 @@ names — that is the point of S1. None of them changes a game rule.
 Captures and the ten measured numbers come from lot G ("one command renders
 the ten figures and the captures"). Until G exists, every claim above is checked
 by hand and dated in the lot's report.
+
+The timed walkthrough of §4 (P3) has **not** happened: the objective banner is
+on screen and the Age-1 → Age-2 → Age-3 path is now exercised by
+`e2e/progression.spec.ts` (green 2026-12-06), but no reader who has not seen the
+code has played the session, and the wall-clock minutes are still unmeasured.
 
 ## 8. What this page does not do
 
