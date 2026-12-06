@@ -89,6 +89,8 @@ export function woodLine(state: GameState, building: Building): string | undefin
 export function forestSummaryLine(state: GameState): string {
   const forest = getForestOverview(state);
   const horizon =
-    forest.ticksToEmpty === null ? "sustainable" : `${forest.netPerTick}/tick → ${forest.ticksToEmpty} ticks`;
+    forest.cuttingStopsInTicks === null
+      ? "sustainable"
+      : `${forest.netPerTick}/tick · ${forest.cuttingStopsInTicks} ticks of cutting left`;
   return `Wood: ${forest.remaining}/${forest.capacity} in the ground · ${forest.extractionPerTick}/tick out · ${forest.regrowthPerTick}/tick regrown · ${horizon}`;
 }

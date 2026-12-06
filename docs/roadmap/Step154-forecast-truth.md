@@ -166,6 +166,52 @@ exécuté** ici (pas de Chromium dans ce conteneur) — la recette
 - **`STATE.md`** : resynchronisé par une ligne datée (2026-12-05) qui porte la
   porte, les journées et l'e2e ; les cellules historiques du tableau n'ont pas
   été réécrites, elles racontent l'état de leur commit.
-- **Chaîne du bois à l'âge 2** : la ligne `age2` finit avec 28 unités sur le
-  gisement (18,6) — un parcours plus long doit reposer ce camp ou trouver du
-  bois. C'est la prochaine passe, mesurée par le lot 3 et laissée ouverte.
+- **Chaîne du bois à l'âge 2** : **traité par le lot 7 (§12)** — deux parcs
+  referment la boucle et les parcours couvrent la fenêtre où la ligne mourait.
+
+## 12. Lot 7 — la boucle du bois et le compte à rebours (2026-12-06)
+
+Le lot 3 avait refusé d'exempter le puits et la hutte du balayage des planches,
+et laissé la question ouverte : « the sweep stays whole until the wood chain is
+the subject of a pass ». Ce lot est cette passe, et il ne touche à aucune règle
+du jeu.
+
+**Ce qui était mesuré.** En prolongeant `age2.jsonl` au-delà de son propre arrêt,
+la colonie se fige à **t=133** : 1 bois en stock, un camp staffé dont le gisement
+est vide (CRITICAL), et **12 unités enterrées à (4,4)** — le camp qui les
+atteignait avait été mis au repos à t=57, comme le parcours l'enseignait.
+
+**Ce que la règle contenait déjà, sans être joué.** Un parc repousse **1/tick**
+dans un gisement adjacent, un camp coupe **2/tick**. Le point fixe est donc
+**deux parcs par camp**, et il est exact :
+
+| ligne | mesure |
+| --- | --- |
+| 1 parc | gisement figé à son dernier log ; chaîne à **1 planche/tick** (test déjà épinglé) |
+| 2 parcs | gisement figé à **10** ; bois **2/tick** entrant, **2 planches/tick** sortantes, argent **+18/tick**, HEALTHY sur **180 ticks** |
+| pas de parc | gisement vidé, camp affamé, CRITICAL |
+
+**Le défaut de prévision, trouvé en chemin.** `ticksToEmpty` marchait le
+gisement et traitait tout point fixe comme « durable ». Quand un camp s'assèche
+à côté d'un bois qu'il n'atteint pas, le total cesse de bouger : le compte à
+rebours valait **null** et l'alerte rouge arrivait sans préavis (mesuré : rien à
+t=108, CRITICAL à t=118). Le champ devient `cuttingStopsInTicks` et la marche
+s'arrête au tick où la **coupe** s'arrête, bois restant fût-il hors de portée :
+`Wood: -2/tick · 36 in the ground · 12 ticks of cutting left` à t=103, sept
+ticks avant l'alerte. Nouveau garde-fou : deux gisements, le camp sur celui de
+4 unités → **2 ticks**, jamais « durable ».
+
+**Les parcours.** `age2.jsonl` place deux parcs en (4,5)/(4,3), laisse le
+premier camp travailler, repose le second sur ses derniers logs et court
+**trente ticks au-delà de l'ancien gel** : t=143, âge 2, pop 15/15, 38
+bâtiments, 187 planches, 134 nourritures, 1 512 $. `age3.jsonl` repart de là :
+porte à **t=183** (75 nourritures = l'équilibre d'hiver exact de six fermes pour
+vingt bouches), âge 3 à **t=193** (pop 20/20, 92 nourritures, 251 planches,
+2 454 $). `check-scenarios` **9/9**, suite **356 passés / 11 ignorés**, `tsc` 0,
+`eslint .` 0. L'e2e reste non exécuté ici (pas de Chromium).
+
+**Ce que le lot ne fait pas.** Il ne rend pas le bois infini : le débit de la
+boucle est le nombre de parcs (1 planche/tick chacun), pas un stock. Il ne
+touche pas au balayage des planches (lot 3) ni au prix des bâtiments — la
+chaîne se referme avec les prix déjà livrés. Et il laisse la question de fond
+ouverte : l'âge 2 peut grandir sans fin, l'âge 3 n'a toujours pas de fin.

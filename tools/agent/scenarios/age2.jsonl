@@ -10,23 +10,36 @@
 #   1. A quarry at (8,18), beside the (7,18) stone pile. Stone is what the
 #      workshop is made of, and the quarry is deliberately still paid in wood:
 #      stone cannot buy its own producer.
-#   2. A workshop at (12,4): 6 wood + 2 stone once the quarry has delivered.
-#      It turns 2 wood into 2 planks, and planks are the Age-2 building
-#      currency (`PLANKS_AT_AGE_2`).
-#   3. A second camp at (18,7) on the (18,6) deposit, and the first camp is
-#      put to rest: the (4,4) deposit holds 120 units and a camp cuts 2/tick,
-#      so it is drained around t=65. Leaving it active raises "no deposit in
-#      reach", which is a CRITICAL reading — the measured cost of not moving
-#      the camp.
-#   4. A residence (3 planks) for the fifteenth colonist, and the three
+#   2. A workshop at (12,4): 6 wood + 2 stone. It turns 2 wood into 2 planks,
+#      and planks are the Age-2 building currency (`PLANKS_AT_AGE_2`).
+#   3. A second camp at (18,7) on the (18,6) deposit. That pile is a ONE-SHOT:
+#      120 units against 2/tick is sixty ticks of cutting, and nothing grows
+#      there — the camp is rested on its last logs before the pile reads empty,
+#      because a staffed camp with no deposit in reach is a CRITICAL reading
+#      (measured at t=133 when it was left running).
+#   4. TWO PARKS beside the (4,4) deposit, and the first camp stays at work.
+#      This is the wood chain closing (Step154 lot 7, measured): a camp cuts
+#      2/tick and a park grows 1/tick back into the adjacent pile, so two parks
+#      hold the ground and the camp cuts for ever. One park halves the drain and
+#      settles the pile at its last unit (1 plank/tick); two run the workshop at
+#      full rate (2 planks/tick) with the deposit frozen. The workshop and the
+#      camps are NOT paid twice: a park costs 4 planks and has no upkeep.
+#   5. A residence (3 planks) for the fifteenth colonist, and the three
 #      Age-2 technologies (150 $ each, paid from taxes: the treasury reads
-#      +14/tick at fourteen colonists).
+#      +18/tick at fifteen colonists).
 #
-# Measured 2026-12-05: HEALTHY at t=103 — pop 15/15, money 756, 36 buildings,
-# food 154, water 80, planks 115, stone 218, five technologies, every Age-2
-# milestone done, no refused command. The (18,6) deposit still holds about 28
-# units at that tick: a longer line has to retire that camp or find timber,
-# which is the wood-chain question `docs/STATE.md` leaves open.
+# Measured 2026-12-06: HEALTHY at t=143 — age 2, pop 15/15, money 1512, food
+# 134, water 80, wood 145, planks 187, stone 238, 38 buildings, five
+# technologies, every Age-2 milestone done, no refused command. The forest is a
+# steady state, so the wood line carries NO countdown: the (4,4) pile holds at
+# 10 units while the camp cuts 2/tick, and the (18,6) pile keeps the 4 units
+# left when its camp was rested.
+#
+# Before the parks this same line froze at t=133 — wood 1, a starved camp, 12
+# units stranded under (4,4) — and the wood countdown stayed silent until the
+# warning fired, because the projection read a still-total as "sustainable"
+# (`cuttingStopsInTicks`, same lot). The journey now runs thirty ticks past that
+# tick, so a regression of the loop cannot hide behind its own ending.
 #
 # Replayed by `check-scenarios.mjs` as `journey-age2`.
 {"cmd":"init"}
@@ -63,10 +76,14 @@
 # 2 stone delivered: the workshop can be paid (6 wood + 2 stone).
 {"cmd":"build","type":"workshop","x":12,"y":4,"road":true}
 {"cmd":"tick","n":12}
+# Second camp on the one-shot pile: 120 units, sixty ticks of cutting.
 {"cmd":"build","type":"lumberCamp","x":18,"y":7,"road":true}
 {"cmd":"tick","n":4}
-# The (4,4) deposit is nearly spent: rest the camp before it reads as empty.
-{"cmd":"do","command":{"kind":"setBuildingActive","id":"building-23","active":false}}
+# The (4,4) pile is down to its last logs after paying the Age-1 door. Two parks
+# put back what the first camp cuts: measured steady state, no countdown.
+{"cmd":"build","type":"park","x":4,"y":5,"road":false}
+{"cmd":"build","type":"park","x":4,"y":3,"road":false}
+{"cmd":"tick","n":4}
 {"cmd":"build","type":"residence","x":15,"y":1,"road":false}
 {"cmd":"tick","n":6}
 {"cmd":"do","command":{"kind":"researchTech","techId":"tradeRoutes"}}
@@ -75,5 +92,9 @@
 {"cmd":"tick","n":12}
 {"cmd":"do","command":{"kind":"researchTech","techId":"wheelbarrow"}}
 {"cmd":"tick","n":16}
+{"cmd":"tick","n":6}
+# The (18,6) pile is nearly spent: rest the camp before it reads as empty.
+{"cmd":"do","command":{"kind":"setBuildingActive","id":"building-34","active":false}}
+{"cmd":"tick","n":30}
 {"cmd":"assess"}
 {"cmd":"report"}

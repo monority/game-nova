@@ -1,27 +1,31 @@
 # Age 3 from the completed Age-2 line on the stone-age economy (Step154).
 #
 # Lines 1-x are exactly age2.jsonl: the Age-1 arc and its door at t=37, the
-# Age-2 chain (quarry, workshop, second camp, three technologies) and the
-# fifteenth colonist at t=63. This file adds the push to the Age of Prosperity.
+# Age-2 chain (quarry, workshop, a second camp on the one-shot (18,6) pile, two
+# parks holding the (4,4) pile, three technologies) and the fifteenth colonist —
+# HEALTHY at t=143. This file adds the push to the Age of Prosperity.
+#
+# The wood chain is CLOSED here, and that changes the Age-3 plan. The workshop
+# is not rested any more: two parks put back what the camp cuts, so it saws
+# 2 planks/tick for ever and pays for the houses this age needs (measured: 187
+# planks at t=143, 251 at t=193).
 #
 # The Age-3 door is read in Age 2 and asks pop 20, food 75, 30 operational
-# buildings and 20 housing slots. At t=103 the line holds 15 colonists, 154
-# food and 36 buildings, so the work is housing and mouths:
-#   1. The board's timber is spent (both deposits drained by ~t=120), but the
-#      workshop sawed 115 planks before that. The camp on (18,6) and the
-#      workshop are therefore put to rest BEFORE the deposit reads empty — a
-#      camp with no deposit in reach is a CRITICAL reading, measured at t=143
-#      when it was left running.
-#   2. Five residences (3 planks each) and two wells (5 planks each) take the
+# buildings and 20 housing slots. At t=143 the line holds 15 colonists and 187
+# planks, so the work is housing, water and mouths:
+#   1. Five residences (3 planks each) and two wells (5 planks each) take the
 #      colony to pop 20, and a sixth farm (3 planks) keeps twenty mouths fed:
 #      five farms produce 21 food for 20 mouths, which leaves no granary over
-#      the lean season; six produce 25.
-#   3. Plan 15 + 10 + 3 = 28 planks against the 115 sawed.
+#      the lean season; six produce 25, whose winter equilibrium is exactly
+#      (25 × 0,95 − 20) / 0,05 = 75 — the gate's own threshold, held, not
+#      grazed.
+#   2. Plan 15 + 10 + 3 = 28 planks against the 187 in stock.
 #
-# Measured 2026-12-05: HEALTHY at t=143 in Age 2 — pop 20/20, money 1466, 44
-# buildings, food 109, water 80, every Age-2 milestone done — and Age 3 opens
-# at t=143. At t=153 the colony reads HEALTHY in Age 3: pop 20/20, food 117,
-# water 80, money 1496 (net +3/tick, the Age-3 upkeep). No refused command.
+# Measured 2026-12-06: HEALTHY at t=183 in Age 2 — pop 20/20, money 2422, food
+# 75, 46 buildings, every Age-2 milestone done — and Age 3 opens there. At t=193
+# the colony reads HEALTHY in Age 3: pop 20/20, food 92, money 2454, planks 251
+# (net +3/tick, the Age-3 upkeep). No refused command, no wood countdown: the
+# forest is a steady state, not a countdown.
 #
 # Replayed by `check-scenarios.mjs` as `journey-age3`.
 {"cmd":"init"}
@@ -59,7 +63,10 @@
 {"cmd":"tick","n":12}
 {"cmd":"build","type":"lumberCamp","x":18,"y":7,"road":true}
 {"cmd":"tick","n":4}
-{"cmd":"do","command":{"kind":"setBuildingActive","id":"building-23","active":false}}
+# Two parks hold the (4,4) pile: the camp cuts for ever, the workshop saws.
+{"cmd":"build","type":"park","x":4,"y":5,"road":false}
+{"cmd":"build","type":"park","x":4,"y":3,"road":false}
+{"cmd":"tick","n":4}
 {"cmd":"build","type":"residence","x":15,"y":1,"road":false}
 {"cmd":"tick","n":6}
 {"cmd":"do","command":{"kind":"researchTech","techId":"tradeRoutes"}}
@@ -68,10 +75,12 @@
 {"cmd":"tick","n":12}
 {"cmd":"do","command":{"kind":"researchTech","techId":"wheelbarrow"}}
 {"cmd":"tick","n":16}
-{"cmd":"assess"}
-# --- The timber board is spent; the planks it sawed are the Age-3 housing ---
+{"cmd":"tick","n":6}
+# The one-shot (18,6) pile is spent: rest the camp on its last logs.
 {"cmd":"do","command":{"kind":"setBuildingActive","id":"building-34","active":false}}
-{"cmd":"do","command":{"kind":"setBuildingActive","id":"building-33","active":false}}
+{"cmd":"tick","n":30}
+{"cmd":"assess"}
+# --- Age 2 holds at t=143; planks from the closed loop pay the Age-3 housing ---
 {"cmd":"build","type":"farm","x":14,"y":2,"road":true}
 {"cmd":"build","type":"well","x":18,"y":2,"road":true}
 {"cmd":"build","type":"well","x":20,"y":2,"road":true}

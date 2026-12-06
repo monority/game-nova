@@ -74,11 +74,14 @@ export interface ForestProjection {
   /** regrowth − extraction: the ground's real per-tick change. */
   netPerTick: number;
   /**
-   * Ticks until the ground is empty under the tick's own order. Null when the
-   * forest never empties (regrowth covers extraction) — a steady state, not a
-   * guarantee: it lasts only while the parks and camps stay where they are.
+   * Ticks until the CAMPS stop cutting, under the tick's own order: the last
+   * reachable unit taken, whether or not timber remains out of reach elsewhere.
+   * Null when the cut never stops (regrowth covers extraction) — a steady
+   * state, not a guarantee: it lasts only while the parks and camps stay where
+   * they are. It is also null when nothing is being cut at all; a staffed camp
+   * with an empty deposit is `starvedCamps`, not a countdown.
    */
-  ticksToEmpty: number | null;
+  cuttingStopsInTicks: number | null;
   sites: WoodSite[];
   parks: ParkSite[];
   /** Staffed camps with nothing in reach: a worker held for no output. */
@@ -251,27 +254,34 @@ export function forestProjection(state: GameState): ForestProjection {
   let capacity = 0;
   for (const deposit of Object.values(state.woodDeposits)) capacity += deposit.capacity;
 
-  let ticksToEmpty: number | null = null;
+  let cuttingStopsInTicks: number | null = null;
   if (netPerTick < 0) {
     const walk = cloneDeposits(state.woodDeposits);
     let ticks = 0;
     let previous = remainingOf(walk);
-    // A ground can settle above zero: one park against one camp leaves exactly
-    // the last unit in place every tick (extract 1, regrow 1). That fixed point
-    // is a sustainable forest, not a countdown, so the walk stops when the stock
-    // stops moving instead of running to the iteration cap.
     while (previous > 0 && ticks < 10000) {
-      extractInto(walk);
+      const taken = extractInto(walk);
       regrowInto(walk);
-      ticks += 1;
-      const now = remainingOf(walk);
-      if (now >= previous) {
-        previous = now;
+      // The player's horizon is when the CAMPS stop, never when the total stock
+      // reads zero: a camp runs dry beside a pile it cannot reach, and the
+      // ground then settles with timber still in it (measured: 12 units left at
+      // (4,4) while the (18,6) camp starved). Treating that fixed point as
+      // "sustainable" silenced the countdown and let the warning arrive with no
+      // notice at all.
+      if (taken === 0) {
+        cuttingStopsInTicks = ticks;
         break;
       }
+      ticks += 1;
+      const now = remainingOf(walk);
+      // A ground can settle above zero: one park against one camp leaves exactly
+      // the last unit in place every tick (extract 1, regrow 1). That fixed point
+      // is a sustainable forest, not a countdown, so the walk stops when the stock
+      // stops moving instead of running to the iteration cap.
+      if (now >= previous) break;
       previous = now;
     }
-    ticksToEmpty = previous > 0 ? null : ticks;
+    if (cuttingStopsInTicks === null && previous === 0) cuttingStopsInTicks = ticks;
   }
 
   const sites = woodSites(state);
@@ -282,7 +292,7 @@ export function forestProjection(state: GameState): ForestProjection {
     extractionPerTick,
     regrowthPerTick,
     netPerTick,
-    ticksToEmpty,
+    cuttingStopsInTicks,
     sites,
     parks: parkList,
     starvedCamps: sites.filter(

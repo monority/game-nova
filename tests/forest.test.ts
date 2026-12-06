@@ -63,7 +63,7 @@ describe("wood projection", () => {
     expect(forest.regrowthPerTick).toBe(0);
     expect(forest.netPerTick).toBe(-2);
     // 10 wood at 2/tick, nothing put back.
-    expect(forest.ticksToEmpty).toBe(5);
+    expect(forest.cuttingStopsInTicks).toBe(5);
     expect(forest.starvedCamps).toBe(0);
   });
 
@@ -73,8 +73,31 @@ describe("wood projection", () => {
 
     const woodAlerts = getAlerts(state).filter((a) => a.message.startsWith("Wood:"));
     expect(woodAlerts).toEqual([
-      { severity: "info", message: "Wood: -2/tick · 10 in the ground → 5 ticks" },
+      { severity: "info", message: "Wood: -2/tick · 10 in the ground · 5 ticks of cutting left" },
     ]);
+  });
+
+  it("counts down to the end of the CUT, not the end of the ground", () => {
+    const state = baseState({
+      seed: "forest-two-piles",
+      width: 20,
+      height: 20,
+      woodDeposits: [
+        { x: 3, y: 3, amount: 4 },
+        { x: 15, y: 15, amount: 10 },
+      ],
+      stoneDeposits: [],
+    });
+    staff(state, place(state, "lumberCamp", 4, 3));
+
+    const forest = forestProjection(state);
+    expect(forest.remaining).toBe(14);
+    expect(forest.extractionPerTick).toBe(2);
+    // The camp empties its own pile in two ticks while ten units stay out of
+    // reach: that is when the colony stops cutting. The walk used to stop on the
+    // untouched pile (the total stopped moving) and read it as sustainable, so
+    // the player got the warning without ever seeing a countdown.
+    expect(forest.cuttingStopsInTicks).toBe(2);
   });
 
   it("a park with no deposit in reach grows nothing, and the line says so", () => {
@@ -101,7 +124,7 @@ describe("wood projection", () => {
     expect(forest.netPerTick).toBe(-1);
     // The ground falls to exactly one unit and stays there: extract 1, regrow 1.
     // A countdown of stock/|net| would have promised 10 ticks and been wrong.
-    expect(forest.ticksToEmpty).toBeNull();
+    expect(forest.cuttingStopsInTicks).toBeNull();
   });
 
   it("two parks make the ground hold: no countdown, no alert", () => {
@@ -113,7 +136,7 @@ describe("wood projection", () => {
     const forest = forestProjection(state);
     expect(forest.regrowthPerTick).toBe(2);
     expect(forest.netPerTick).toBe(0);
-    expect(forest.ticksToEmpty).toBeNull();
+    expect(forest.cuttingStopsInTicks).toBeNull();
 
     const woodAlerts = getAlerts(state).filter((a) => a.message.startsWith("Wood:"));
     expect(woodAlerts).toEqual([]);
@@ -143,7 +166,7 @@ describe("wood projection", () => {
 
     const forest = forestProjection(state);
     expect(forest.starvedCamps).toBe(1);
-    expect(forest.ticksToEmpty).toBeNull();
+    expect(forest.cuttingStopsInTicks).toBeNull();
     expect(woodLine(state, state.buildings[campId]!)).toBe(
       "Wood in reach: none · 0/tick (holds a worker, produces nothing)",
     );
@@ -180,7 +203,7 @@ describe("the anchor's trickle", () => {
     const forest = forestProjection(state);
     expect(forest.centerBlocked).toBe(false);
     expect(forest.extractionPerTick).toBe(1);
-    expect(forest.ticksToEmpty).toBe(4);
+    expect(forest.cuttingStopsInTicks).toBe(4);
     expect(woodLine(state, center)).toBe("Wood trickle: 4 in reach · +1/tick");
   });
 });
