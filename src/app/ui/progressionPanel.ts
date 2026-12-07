@@ -1,6 +1,14 @@
 import type { MilestoneStatus } from "@/domain/progression/progression.js";
 import { TECH_DEFINITIONS } from "@/content/techs.js";
 import { panel, sectionHeader, liveStatRow, textButton, type LiveStatRow } from "./kit.js";
+import {
+  PROGRESSION_SECTION,
+  advanceAgeLabel,
+  ageTitle,
+  milestoneValue,
+  researchedTechsLine,
+  techButtonLabel,
+} from "./copy/progression.js";
 
 /**
  * Progression panel: age header, milestone rows, research list and the
@@ -44,18 +52,18 @@ function buildShell(
   const milestoneRows = new Map<string, LiveStatRow>();
 
   const header = document.createElement("div");
-  header.textContent = `${info.ageName} (Age ${info.age})`;
+  header.textContent = ageTitle(info.ageName, info.age);
   header.className = "nova-title";
   element.appendChild(header);
 
-  element.appendChild(sectionHeader("Milestones"));
+  element.appendChild(sectionHeader(PROGRESSION_SECTION.milestones));
   for (const milestone of info.milestones) {
     const row = liveStatRow(milestone.label);
     milestoneRows.set(milestone.id, row);
     element.appendChild(row.element);
   }
 
-  element.appendChild(sectionHeader("Research", true));
+  element.appendChild(sectionHeader(PROGRESSION_SECTION.research, true));
   const researchedLine = document.createElement("div");
   researchedLine.className = "nova-sub";
   element.appendChild(researchedLine);
@@ -63,14 +71,14 @@ function buildShell(
     // Age 1 buys knowledge with timber, not money (2026-12-04) — showing
     // "0$" would read as a free technology instead of a wood-priced one.
     const price = tech.woodCost > 0 ? `${tech.woodCost} wood` : `${tech.cost}$`;
-    const button = textButton(`${tech.displayName} (${price})`, `research-${tech.id}`, () => {
+    const button = textButton(techButtonLabel(tech.displayName, price), `research-${tech.id}`, () => {
       callbacks.onResearchTech(tech.id);
     });
     element.appendChild(button);
   }
 
   if (info.canAdvance && !info.finalAge) {
-    const advance = textButton(`Advance to Age ${info.age + 1}`, "advance-age", () => {
+    const advance = textButton(advanceAgeLabel(info.age + 1), "advance-age", () => {
       callbacks.onAdvanceAge();
     });
     advance.classList.add("nova-btn--accent");
@@ -78,7 +86,7 @@ function buildShell(
   } else if (info.finalAge) {
     const last = document.createElement("div");
     last.className = "nova-sub";
-    last.textContent = "Final age";
+    last.textContent = PROGRESSION_SECTION.finalAge;
     element.appendChild(last);
   }
 
@@ -114,17 +122,13 @@ export function createProgressionPanel(callbacks: {
       row.set(
         milestone.done
           ? "✓"
-          : `${Math.min(milestone.value, milestone.threshold)}/${milestone.threshold}`,
+          : milestoneValue(Math.min(milestone.value, milestone.threshold), milestone.threshold),
         milestone.done ? "nova-value--ok" : undefined,
       );
     }
-    const text =
-      info.researchedTechs.length > 0
-        ? "Researched: " +
-          info.researchedTechs
-            .map((id) => TECH_DEFINITIONS[id]?.displayName ?? id)
-            .join(", ")
-        : "Researched: none";
+    const text = researchedTechsLine(
+      info.researchedTechs.map((id) => TECH_DEFINITIONS[id]?.displayName ?? id),
+    );
     if (shell.researchedLine.textContent !== text) shell.researchedLine.textContent = text;
   }
 

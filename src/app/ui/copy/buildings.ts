@@ -24,6 +24,20 @@ export const BUILDING_DETAIL: Record<BuildingType, string> = {
   colonyCenter: "+1 Wood/tick · always active · cannot be removed or mothballed",
 };
 
+/** The palette button: display name and the price parts the age actually charges. */
+export function paletteButtonLabel(displayName: string, costs: string[]): string {
+  return `${displayName} (${costs.join(" + ")})`;
+}
+
+/** A palette entry kept visible but locked behind a later age. */
+export function ageLockedLabel(baseLabel: string, requiredAge: number): string {
+  return `${baseLabel} — requires Age ${requiredAge}`;
+}
+
+export function ageLockedTitle(requiredAge: number): string {
+  return `Unlocks in Age ${requiredAge}`;
+}
+
 export function residenceUpgradeText(level: number, housing: number, price: string): string {
   return `Level ${level}: sleeps ${housing} (${price})`;
 }

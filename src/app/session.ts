@@ -8,6 +8,7 @@ import { getStaffingOverview } from "@/application/queries/staffing.js";
 import { getResourceSummaries, getAlerts } from "@/application/queries/analysis.js";
 import { evaluateMilestones, canAdvanceAge, hasTech } from "@/domain/progression/progression.js";
 import { maxAge } from "@/content/progression.js";
+import { emptyOpeningHint } from "./ui/copy/session.js";
 import { TECH_DEFINITIONS } from "@/content/techs.js";
 import { BUILDING_DEFINITIONS } from "@/content/buildings.js";
 import { AGE_NAMES } from "@/content/progression.js";
@@ -61,8 +62,7 @@ export function createSession(
 
 /** The empty board has no colony to read, so its first move is named: the kit
  * that was measured to hold (2 colonists, food plateau, water covered). */
-export const EMPTY_HINT =
-  "Empty colony — start: 2 residences, 1 farm, 1 well (each workplace needs a road cell and a worker).";
+export const EMPTY_HINT = emptyOpeningHint();
 
 /** Pixels of chrome the control bar takes at the bottom of the canvas: the
  * camera frames the board into what is left, so the near edge of the map is

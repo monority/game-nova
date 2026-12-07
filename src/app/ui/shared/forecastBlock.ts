@@ -1,5 +1,6 @@
 import type { ResourceForecast, SurvivalResource } from "@/application/queries/analysis.js";
 import type { LiveStatRow } from "./../kit.js";
+import { forecastRowLine, forecastRowTitle, forecastStockLine } from "../copy/forecast.js";
 
 /**
  * The cockpit's forecast list (Step153 P6, split out of `statsPanel.ts`): one
@@ -30,11 +31,11 @@ export function createForecastBlock(deps: {
       seen.add(f.resource);
       const name = f.resource.charAt(0).toUpperCase() + f.resource.slice(1);
       const remaining = f.ticksRemaining !== null ? ` → ${f.ticksRemaining} ticks` : "";
-      const labelText = `${name} +${f.productionPerTick}/-${f.consumptionPerTick} per tick`;
+      const labelText = forecastRowLine(name, f.productionPerTick, f.consumptionPerTick);
       // Step067: the real per-tick change (spoilage included), so a positive
       // balance next to a falling stock is never left unexplained.
       const netText = f.netPerTick >= 0 ? `+${f.netPerTick}` : String(f.netPerTick);
-      const valueText = `stock ${Math.floor(f.stock)} · net ${netText}${remaining}`;
+      const valueText = forecastStockLine(Math.floor(f.stock), netText, remaining);
       // Step102: the cap countdown is the forecast's own number, so it is
       // written here, on the resource's sub-row in the rows above. Only the
       // resources that can actually reach a cap carry one.
@@ -58,7 +59,7 @@ export function createForecastBlock(deps: {
         const rowEl = document.createElement("button");
         rowEl.type = "button";
         rowEl.className = "nova-row nova-row--between nova-forecast-row";
-        rowEl.title = "Click: show contributing buildings";
+        rowEl.title = forecastRowTitle();
         rowEl.dataset.resource = f.resource;
         const label = document.createElement("span");
         const value = document.createElement("span");

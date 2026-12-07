@@ -2,6 +2,7 @@ import { validatePlacement } from "@/domain/building/placement.js";
 import { cellKey } from "@/domain/shared/cells.js";
 import { describeCell } from "../inspection.js";
 import { refusalLine } from "../refusals.js";
+import { cannotPlaceHereLine } from "../ui/copy/commands.js";
 import { inspectAt } from "./inspect.js";
 import { commitRoads, placeBuilding } from "./placement.js";
 import type { InputContext, PointerState } from "./types.js";
@@ -48,7 +49,7 @@ function onHover(ctx: InputContext, state: PointerState, event: PointerEvent): v
   renderer.setHover(cell, validation.ok);
   // hover messages are transient pointer context — never announced
   ui.setStatus(
-    validation.ok ? "" : `Cannot place here — ${refusalLine(validation.reason)}.`,
+    validation.ok ? "" : cannotPlaceHereLine(refusalLine(validation.reason)),
     false,
   );
 }

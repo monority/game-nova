@@ -52,7 +52,10 @@ export function factRow(label: string): FactRow {
       const detailKey = detail === null ? null : `${detailClass}\u0000${detail}`;
       if (detailKey !== lastDetailKey) {
         detailElement.textContent = detail ?? "";
-        detailElement.className = `nova-player-detail ${detail === null ? "nova-muted" : detailClass}`;
+        detailElement.className = [
+          "nova-player-detail",
+          detail === null ? "nova-muted" : detailClass,
+        ].join(" ");
         detailElement.hidden = detail === null;
         lastDetailKey = detailKey;
       }

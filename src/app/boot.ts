@@ -3,6 +3,7 @@ import { applyCommand } from "@/domain/simulation/commands.js";
 import { getColonyStats } from "@/application/queries/stats.js";
 import { evaluateMilestones, canAdvanceAge } from "@/domain/progression/progression.js";
 import { createUi } from "./ui.js";
+import { haltedLine } from "./ui/copy/session.js";
 import type { InitialStateOptions } from "@/domain/simulation/state.js";
 import { loadPreferences } from "@/application/persistence/preferences.js";
 import { attachInput } from "./input.js";
@@ -62,7 +63,7 @@ export function boot(root: HTMLElement, options: InitialStateOptions = {}): { st
     (error) => {
       session.paused = true;
       session.ui?.setStatus(
-        `Simulation halted: ${error instanceof Error ? error.message : String(error)}`,
+        haltedLine(error instanceof Error ? error.message : String(error)),
       );
     },
   );

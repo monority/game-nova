@@ -125,7 +125,7 @@ export function inspectionFor(state: GameState, x: number, y: number): Inspectio
     // state (staffed / idle / mothballed / no road / building)
     const staffing = getStaffingOverview(state).entries.find((e) => e.id === building.id);
     const levelLine =
-      building.type === "residence" ? ` · ${residenceLevelLine(state, building.id)}` : "";
+      building.type === "residence" ? residenceLevelLine(state, building.id) : "";
     const info: RemoveBuildingInfo = {
       kind: "building",
       id: building.id,

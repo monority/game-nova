@@ -8,6 +8,7 @@ import {
 import { nextEventFrequency } from "@/domain/events/events.js";
 import type { OverlayMode } from "@/renderer/overlay.js";
 import { refreshStats } from "../session.js";
+import { eventsDisabledLine, eventsEnabledLine, overlayLine } from "../ui/copy/commands.js";
 import { withUi, type HandlerContext } from "./context.js";
 
 export function changeOverlay(ctx: HandlerContext, mode: OverlayMode): void {
@@ -15,7 +16,7 @@ export function changeOverlay(ctx: HandlerContext, mode: OverlayMode): void {
     const { session } = ctx;
     session.overlayMode = mode;
     session.renderer.setOverlay(mode);
-    ui.setStatus(mode === "none" ? "" : `Overlay: ${mode}`);
+    ui.setStatus(mode === "none" ? "" : overlayLine(mode));
     savePreferences(localStorage, {
       speedId: coerceSpeedId(session.lastSpeedId),
       overlay: coerceOverlayMode(mode),
@@ -37,7 +38,7 @@ export function toggleEvents(ctx: HandlerContext): void {
       frequency: session.state.eventFrequency,
     });
     if (result.ok) {
-      ui.setStatus(enabled ? "Events enabled — first event next tick." : "Events disabled.");
+      ui.setStatus(enabled ? eventsEnabledLine() : eventsDisabledLine());
     }
     refreshStats(session);
   });

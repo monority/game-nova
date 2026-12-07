@@ -12,6 +12,17 @@ import {
   savePreferences,
 } from "@/application/persistence/preferences.js";
 import { EMPTY_HINT, refreshStats, swapState } from "../session.js";
+import {
+  colonyLoadedLine,
+  colonySavedLine,
+  loadFailedLine,
+  loadRejectedLine,
+  newGameLine,
+  noSavedColonyLine,
+  resetFailedLine,
+  saveFailedLine,
+  saveSlotClearedLine,
+} from "../ui/copy/commands.js";
 import type { ScenarioId } from "../ui.js";
 import { withUi, type HandlerContext } from "./context.js";
 
@@ -43,9 +54,9 @@ export function saveColony(ctx: HandlerContext): void {
   withUi(ctx, (ui) => {
     try {
       localStorage.setItem(SAVE_STORAGE_KEY, saveToString(ctx.session.state));
-      ui.setStatus("Colony saved.");
+      ui.setStatus(colonySavedLine());
     } catch (error) {
-      ui.setStatus(`Save failed: ${String(error)}`);
+      ui.setStatus(saveFailedLine(String(error)));
     }
   });
 }
@@ -54,19 +65,19 @@ export function loadColony(ctx: HandlerContext): void {
   withUi(ctx, (ui) => {
     const text = localStorage.getItem(SAVE_STORAGE_KEY);
     if (!text) {
-      ui.setStatus("No saved colony found.");
+      ui.setStatus(noSavedColonyLine());
       return;
     }
     try {
       swapState(ctx.root, ctx.session, parseSaveString(text));
       ui.showInspection(null);
       refreshStats(ctx.session);
-      ui.setStatus("Colony loaded.");
+      ui.setStatus(colonyLoadedLine());
     } catch (error) {
       ui.setStatus(
         error instanceof SaveValidationError
-          ? `Load rejected: ${error.message}`
-          : `Load failed: ${String(error)}`,
+          ? loadRejectedLine(error.message)
+          : loadFailedLine(String(error)),
       );
     }
   });
@@ -77,10 +88,10 @@ export function resetSave(ctx: HandlerContext): void {
     const result = clearSaveSlot(localStorage, SAVE_STORAGE_KEY);
     ui.setStatus(
       result === "cleared"
-        ? "Save slot cleared."
+        ? saveSlotClearedLine()
         : result === "empty"
-          ? "No saved colony found."
-          : "Reset failed: storage unavailable.",
+          ? noSavedColonyLine()
+          : resetFailedLine(),
     );
   });
 }
@@ -96,6 +107,6 @@ export function selectScenario(ctx: HandlerContext, id: ScenarioId): void {
     ui.showInspection(null);
     ui.clearBuildSelection();
     refreshStats(session);
-    ui.setStatus(id === "empty" ? EMPTY_HINT : "New game — the shipped day-0 colony.");
+    ui.setStatus(id === "empty" ? EMPTY_HINT : newGameLine());
   });
 }

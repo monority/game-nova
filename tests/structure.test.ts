@@ -225,10 +225,11 @@ describe("structure", () => {
     // every conditional sentence — moved to `ui/copy/player.ts`, then 85 → 54
     // when the cockpit rows, the inspection hover and the per-type building
     // prose followed into `ui/copy/`, then 54 → 44 with the controls bar, then
-    // 44 → 36 with the inspection panel and the status/announcement copy.
-    // R1 moves the sentences into `ui/copy/`; the constant only ever follows
-    // them down.
-    const COPY_BASELINE = 36;
+    // 44 → 36 with the inspection panel and the status/announcement copy, and
+    // 36 → 0 when the handlers, the input layer, the forecast, the progression
+    // panel and the session messages followed. The ratchet is now a plain rule:
+    // a player sentence outside `ui/copy/` fails the suite.
+    const COPY_BASELINE = 0;
     const literal = /"((?:[^"\\]|\\.)*)"|'((?:[^'\\]|\\.)*)'|`((?:[^`\\]|\\.)*)`/g;
     const counts: Record<string, number> = {};
     let total = 0;

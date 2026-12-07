@@ -5,7 +5,12 @@ import {
   roadMoneyCostPerCell,
 } from "@/content/buildings.js";
 import { PALETTE_TYPES, row } from "../kit.js";
-import { BUILDING_DETAIL } from "../copy/buildings.js";
+import {
+  BUILDING_DETAIL,
+  ageLockedLabel,
+  ageLockedTitle,
+  paletteButtonLabel,
+} from "../copy/buildings.js";
 import { CONTROLS_COPY } from "../copy/controls.js";
 
 /**
@@ -36,7 +41,7 @@ function paletteLabel(type: BuildingType, age: number): string {
     material.planks > 0 ? `${material.planks}pl` : "",
     definition.stoneCost > 0 ? `${definition.stoneCost}st` : "",
   ].filter((part) => part.length > 0);
-  return `${definition.displayName} (${cost.join(" + ")})`;
+  return paletteButtonLabel(definition.displayName, cost);
 }
 
 /** Tier2: refreshStats runs every tick — skip reconciliation when the palette
@@ -72,8 +77,8 @@ function reconcilePalette(
     if (state.locked.includes(type)) {
       const requiredAge = BUILDING_DEFINITIONS[type].requiredAge ?? 1;
       // Tier2: only touch the DOM when the visible state changed
-      const label = `${paletteLabel(type, state.age)} — requires Age ${requiredAge}`;
-      const lockedTitle = `Unlocks in Age ${requiredAge}`;
+      const label = ageLockedLabel(paletteLabel(type, state.age), requiredAge);
+      const lockedTitle = ageLockedTitle(requiredAge);
       if (button.textContent !== label) button.textContent = label;
       if (button.title !== lockedTitle) button.title = lockedTitle;
       button.dataset.locked = "true";

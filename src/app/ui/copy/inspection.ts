@@ -80,7 +80,9 @@ export function buildingLabel(input: {
   active: boolean;
   levelLine: string;
 }): string {
-  return `${input.id} — ${input.type} · ${input.status}${input.active ? "" : " · mothballed"}${input.levelLine}`;
+  return `${input.id} — ${input.type} · ${input.status}${input.active ? "" : " · mothballed"}${
+    input.levelLine === "" ? "" : ` · ${input.levelLine}`
+  }`;
 }
 
 export function buildingStatusLine(id: string, type: string, status: string): string {

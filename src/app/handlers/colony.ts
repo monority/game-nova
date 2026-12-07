@@ -1,6 +1,18 @@
 import { applyCommand } from "@/domain/simulation/commands.js";
 import { BUILDING_DEFINITIONS, type BuildingType } from "@/content/buildings.js";
 import { refusalLine } from "../refusals.js";
+import {
+  cannotChangeStateLine,
+  cannotRemoveLine,
+  cannotRemoveRoadLine,
+  cannotUpgradeLine,
+  houseUpgradedLine,
+  mothballedLine,
+  placingLine,
+  reactivatedLine,
+  removedLine,
+  roadCellRemovedLine,
+} from "../ui/copy/commands.js";
 import { refreshStats } from "../session.js";
 import { withUi, type HandlerContext } from "./context.js";
 
@@ -9,7 +21,7 @@ import { withUi, type HandlerContext } from "./context.js";
 export function selectBuildType(ctx: HandlerContext, type: BuildingType | null): void {
   withUi(ctx, (ui) => {
     ui.setStatus(
-      type ? `Placing ${BUILDING_DEFINITIONS[type].displayName} — click a free cell` : "",
+      type ? placingLine(BUILDING_DEFINITIONS[type].displayName) : "",
       false,
     );
   });
@@ -18,7 +30,7 @@ export function selectBuildType(ctx: HandlerContext, type: BuildingType | null):
 export function removeBuilding(ctx: HandlerContext, id: string): void {
   withUi(ctx, (ui) => {
     const result = applyCommand(ctx.session.state, { kind: "removeBuilding", id });
-    ui.setStatus(result.ok ? "Removed." : `Cannot remove — ${refusalLine(result.reason)}.`);
+    ui.setStatus(result.ok ? removedLine() : cannotRemoveLine(refusalLine(result.reason)));
     ctx.session.renderer.update(ctx.session.state);
     refreshStats(ctx.session);
   });
@@ -28,7 +40,7 @@ export function removeRoadCell(ctx: HandlerContext, cell: string): void {
   withUi(ctx, (ui) => {
     const result = applyCommand(ctx.session.state, { kind: "removeRoads", cells: [cell] });
     ui.setStatus(
-      result.ok ? "Road cell removed." : `Cannot remove road — ${refusalLine(result.reason)}.`,
+      result.ok ? roadCellRemovedLine() : cannotRemoveRoadLine(refusalLine(result.reason)),
     );
     ctx.session.renderer.update(ctx.session.state);
     refreshStats(ctx.session);
@@ -42,9 +54,9 @@ export function setBuildingActive(ctx: HandlerContext, id: string, active: boole
     ui.setStatus(
       result.ok
         ? active
-          ? "Reactivated — takes effect next tick."
-          : "Mothballed — maintenance relief next tick."
-        : `Cannot change state — ${refusalLine(result.reason)}.`,
+          ? reactivatedLine()
+          : mothballedLine()
+        : cannotChangeStateLine(refusalLine(result.reason)),
     );
     session.renderer.update(session.state);
     refreshStats(session);
@@ -62,8 +74,8 @@ export function upgradeResidence(ctx: HandlerContext, id: string): void {
     const level = session.state.buildings[id]?.level;
     ui.setStatus(
       result.ok
-        ? `House upgraded to level ${String(level)} — the new slot admits at the next tick.`
-        : `Cannot upgrade — ${refusalLine(result.reason)}.`,
+        ? houseUpgradedLine(Number(level))
+        : cannotUpgradeLine(refusalLine(result.reason)),
     );
     session.renderer.update(session.state);
     refreshStats(session);

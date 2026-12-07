@@ -1,6 +1,7 @@
 import { applyCommand } from "@/domain/simulation/commands.js";
 import { BUILDING_DEFINITIONS, type BuildingType } from "@/content/buildings.js";
 import { refusalLine } from "../refusals.js";
+import { cannotPlaceLine, placedLine, roadRejectedLine } from "../ui/copy/commands.js";
 import type { InputContext, PointerState } from "./types.js";
 
 /** Place the selected building on a cell, and say what happened. */
@@ -18,11 +19,11 @@ export function placeBuilding(
     // the "Placing …" guidance through the deselect branch, so the
     // confirmation is the message the player is left with.
     ui.clearBuildSelection();
-    ui.setStatus(`${BUILDING_DEFINITIONS[type].displayName} placed.`);
+    ui.setStatus(placedLine(BUILDING_DEFINITIONS[type].displayName));
     state.placed = true; // the matching click event must not inspect
   } else {
     state.placed = false;
-    ui.setStatus(`Cannot place — ${refusalLine(result.reason)}.`);
+    ui.setStatus(cannotPlaceLine(refusalLine(result.reason)));
   }
   ctx.getRenderer().update(ctx.getState());
   ctx.refreshStats();
@@ -32,7 +33,7 @@ export function placeBuilding(
 export function commitRoads(ctx: InputContext, state: PointerState): void {
   if (state.roadPath.length > 0) {
     const result = applyCommand(ctx.getState(), { kind: "placeRoads", cells: state.roadPath });
-    ctx.getUi().setStatus(result.ok ? "" : `Road rejected — ${refusalLine(result.reason)}.`);
+    ctx.getUi().setStatus(result.ok ? "" : roadRejectedLine(refusalLine(result.reason)));
   }
   state.roadPath = [];
   ctx.getRenderer().update(ctx.getState());
