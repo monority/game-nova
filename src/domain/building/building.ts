@@ -4,6 +4,9 @@ import {
   type BuildingType,
 } from "@/content/buildings.js";
 
+/** The anchor every colony is born around; never player-placed or removed. */
+export const COLONY_CENTER_ID = "colony-center";
+
 export type BuildingStatus = "underConstruction" | "operational";
 
 export interface Building {

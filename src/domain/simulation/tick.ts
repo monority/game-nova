@@ -115,21 +115,30 @@ function totalWoodRemaining(state: GameState): number {
  *       production/commerce phases, same timing contract as staffing)
  */
 
-export function stepSimulation(
-  state: GameState,
-  flows?: TickFlows,
-  policy: IndustryAllocationPolicy = "conditional-wood",
-): GameState {
-  state.tick += 1;
+/** What the production/survival half of the tick measured, for the second half. */
+interface Harvest {
+  foodProduced: number;
+  foodConsumed: number;
+  foodSpoiled: number;
+  woodProduced: number;
+  woodConsumed: number;
+  planksProduced: number;
+  toolsProduced: number;
+  fedColonists: number;
+  waterServed: number;
+  waterNeed: number;
+  waterUnserved: number;
+  foodWasted: number;
+  waterWasted: number;
+}
 
-  advanceConstruction(state);
-  // Wear bill (D7): settled before any production, so a workplace that cannot
-  // pay for its tool is already resting when the phases read it.
-  maintainWorkplaces(state);
-  // Material upkeep of the top rung (Step112): the same clock, charged AFTER the
-  // workplaces — work before comfort. Zero new state, like the bill above.
-  payResidenceUpkeep(state);
-
+/**
+ * Phases 1–6 (Step163, out of `stepSimulation`): produce, spoil, feed, drink,
+ * clamp. Every number it reports is a stock delta the phases really moved, so
+ * the second half and the flow record read measurements, never a re-derivation.
+ * `flows` is only READ here, to know whether the wood deltas are worth taking.
+ */
+function runHarvest(state: GameState, flows?: TickFlows): Harvest {
   const foodBeforeHarvest = state.resources.food;
   produceFood(state);
   // Step152: the gathered half, on its own phase so it pays its ground. Placed
@@ -167,8 +176,46 @@ export function stepSimulation(
 
   const clamp = clampStorage(state);
 
-  updatePopulation(state, fedColonists, waterServed);
-  state.waterPressure = updateWaterPressure(state.waterPressure, waterServed, waterNeed);
+  return {
+    foodProduced,
+    foodConsumed,
+    foodSpoiled,
+    woodProduced,
+    woodConsumed,
+    planksProduced,
+    toolsProduced,
+    fedColonists,
+    waterServed,
+    waterNeed,
+    waterUnserved,
+    foodWasted: clamp.foodWasted,
+    waterWasted: clamp.waterWasted,
+  };
+}
+
+export function stepSimulation(
+  state: GameState,
+  flows?: TickFlows,
+  policy: IndustryAllocationPolicy = "conditional-wood",
+): GameState {
+  state.tick += 1;
+
+  advanceConstruction(state);
+  // Wear bill (D7): settled before any production, so a workplace that cannot
+  // pay for its tool is already resting when the phases read it.
+  maintainWorkplaces(state);
+  // Material upkeep of the top rung (Step112): the same clock, charged AFTER the
+  // workplaces — work before comfort. Zero new state, like the bill above.
+  payResidenceUpkeep(state);
+
+  const harvest = runHarvest(state, flows);
+
+  updatePopulation(state, harvest.fedColonists, harvest.waterServed);
+  state.waterPressure = updateWaterPressure(
+    state.waterPressure,
+    harvest.waterServed,
+    harvest.waterNeed,
+  );
   // Rule C, Step081: ONE call advances the consecutive-critical counter and
   // applies at most one departure. It reads the gauge the tick just wrote — the
   // tick that reaches 100 is the first critical tick — and the staffing that
@@ -184,24 +231,24 @@ export function stepSimulation(
 
   assignJobs(state, policy);
 
-  collectRevenue(state, planksProduced);
+  collectRevenue(state, harvest.planksProduced);
   payMaintenance(state);
-  payWaterEmergency(state, waterUnserved); // Step079 rule B
+  payWaterEmergency(state, harvest.waterUnserved); // Step079 rule B
   payCrowding(state); // Step072: the people cost more than the buildings
   resolveEvents(state);
 
   if (flows) {
     // Measured as stock deltas: the reported numbers are the quantities the
     // phases really moved, never a re-derivation that could drift from them.
-    flows.foodProduced = foodProduced;
-    flows.foodConsumed = foodConsumed;
-    flows.foodSpoiled = foodSpoiled;
-    flows.foodWasted = clamp.foodWasted;
-    flows.waterWasted = clamp.waterWasted;
-    flows.woodProduced = woodProduced;
-    flows.woodConsumed = woodConsumed;
-    flows.planksProduced = planksProduced;
-    flows.toolsProduced = toolsProduced;
+    flows.foodProduced = harvest.foodProduced;
+    flows.foodConsumed = harvest.foodConsumed;
+    flows.foodSpoiled = harvest.foodSpoiled;
+    flows.foodWasted = harvest.foodWasted;
+    flows.waterWasted = harvest.waterWasted;
+    flows.woodProduced = harvest.woodProduced;
+    flows.woodConsumed = harvest.woodConsumed;
+    flows.planksProduced = harvest.planksProduced;
+    flows.toolsProduced = harvest.toolsProduced;
   }
 
   return state;
