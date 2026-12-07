@@ -23,11 +23,11 @@ ligne de `src/` n'est modifiée par ce document.
 | Élément | Réalité | Contrainte pour la cible |
 | --- | --- | --- |
 | `GameState` | objet plat, `ResourceStock` à 7 clés | étendre sans casser la forme |
-| `BuildingDefinition` | record de 9 types, `requiredAge?` jamais écrit | ajouter des champs optionnels |
-| `TechDefinition` | 8 entrées, 5 effets additifs, `shipped?` | ajouter prérequis et déblocages |
+| `BuildingDefinition` | record de 10 types, `requiredAge?` écrit (atelier, âge 2) | ajouter des champs optionnels |
+| `TechDefinition` | 9 définitions dont 8 livrées, 5 effets additifs, `shipped?` | ajouter prérequis et déblocages |
 | `AGE_MILESTONES` | record d'âges 1–3, dimensions fermées | remplacer par des conditions typées |
 | Tick | 11 phases documentées dans `tick.ts` | ajouter des phases sans réordonner |
-| Sauvegarde | `SAVE_VERSION = 24`, migration depuis 13 | v25 avec défauts |
+| Sauvegarde | `SAVE_VERSION = 26`, migration depuis 13 | tout nouveau champ arrive optionnel, lu avec un défaut |
 | Staffing | glouton, `jobCapacity = 1`, ordre ferme/puits/reste | ajouter demande et hystérésis |
 | Commerce | plancher de présence, pas de marché | nouveau module, pas une réparation |
 
@@ -263,8 +263,9 @@ sont désactivés.
 
 ### 7.1 Version cible
 
-`SAVE_VERSION = 25`, migration depuis 24 (et, si possible, depuis 13–24 via la
-chaîne existante).
+`SAVE_VERSION = 26`, migration depuis 13 via la chaîne existante. Toute
+version suivante suit la même règle : un champ ajouté est optionnel, lu avec un
+défaut qui préserve la valeur que la colonie avait, et n'ajoute pas d'étape.
 
 ### 7.2 Champs ajoutés
 

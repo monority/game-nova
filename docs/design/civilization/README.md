@@ -83,12 +83,12 @@ documentée n'est jamais écrite comme implémentée.
 | Technologies | 8 livrées, 1 prototype hors catalogue (`wellShafts`) | `src/content/techs.ts` |
 | Effets technologiques | 5 familles additives, lues par `techLevel()` | `src/domain/progression/progression.ts` |
 | Ressources | 7 : food, water, money, wood, stone, planks, tools | `src/domain/resource/resource.ts` |
-| Bâtiments | 9 types, `requiredAge` jamais renseigné | `src/content/buildings.ts` |
+| Bâtiments | 10 types, `requiredAge` renseigné (atelier, âge 2) | `src/content/buildings.ts` |
 | Chaîne de transformation | une seule : 2 bois → 1 planche (2/tick) | `src/domain/production/transformation.ts` |
 | Population | agrégée, admission sur `food > 0` + eau servie + qualité d'air | `src/domain/population/population.ts` |
 | Main-d'œuvre | 1 colon = 1 poste, ordre ferme → puits → reste | `src/domain/jobs/jobs.ts` |
 | Commerce | plancher de présence par atelier connecté, sans marché | `src/domain/economy/economy.ts` |
-| Sauvegarde | `SAVE_VERSION = 24`, migrable depuis 13 | `src/application/persistence/save-format.ts` |
+| Sauvegarde | `SAVE_VERSION = 26`, migrable depuis 13 | `src/application/persistence/save-format.ts` |
 | Tick | fixe, déterministe, phases ordonnées | `src/domain/simulation/tick.ts`, ADR-002 |
 
 Les mesures du début de partie (saturation, première maison, food30, âge 2 en
