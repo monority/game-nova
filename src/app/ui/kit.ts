@@ -104,6 +104,15 @@ export function liveStatRow(label: string): LiveStatRow {
 }
 
 /** Row-shaped div with layout classes (gap/margin variants). */
+/** Mark one button active in its row; clears the siblings' data-active. */
+export function setActive(container: HTMLElement, active: HTMLElement | null): void {
+  for (const child of container.children) {
+    if (child === active) continue;
+    delete (child as HTMLElement).dataset.active;
+  }
+  if (active) active.dataset.active = "true";
+}
+
 export function row(extraClasses: string): HTMLDivElement {
   const div = document.createElement("div");
   div.className = `nova-row ${extraClasses}`.trim();

@@ -77,13 +77,17 @@ interface CockpitRowView {
 }
 
 export function buildCockpitView(stats: ColonyStats): Record<CockpitWrittenKey, CockpitRowView> {
-  const billTicksAway = stats.toolBillTicksAway;
-  const billShort = stats.toolBillShort;
-  const billUnpaid = billTicksAway !== null && billShort > 0;
-  const bothBills = stats.toolBill + stats.residenceToolBill;
-  const idleText = idleLine(stats);
-  const reserveThin = stats.foodReserveStatus === "deficit" || stats.foodReserveStatus === "thin";
+  return {
+    ...scheduleRows(stats),
+    ...peopleRows(stats),
+    ...stockRows(stats),
+    ...billRows(stats),
+    ...airRows(stats),
+    ...moneyRows(stats),
+  };
+}
 
+function scheduleRows(stats: ColonyStats) {
   return {
     tick: { text: String(stats.tick) },
     // Short enough to stay on the row (Step075, seen in the browser):
@@ -97,6 +101,12 @@ export function buildCockpitView(stats: ColonyStats): Record<CockpitWrittenKey, 
       text: leanSeasonCopy(stats),
       modifier: stats.leanSeasonCovered ? "nova-value--ok" : "nova-value--danger",
     },
+  };
+}
+
+function peopleRows(stats: ColonyStats) {
+  const idleText = idleLine(stats);
+  return {
     population: { text: ratioLine(stats.population, stats.housingCapacity) },
     workforce: { text: workforceLine(stats) },
     workforceIdle: {
@@ -104,6 +114,12 @@ export function buildCockpitView(stats: ColonyStats): Record<CockpitWrittenKey, 
       modifier: idleText === "" ? "nova-value--ok" : "nova-value--warn",
       title: idleDetail(stats),
     },
+  };
+}
+
+function stockRows(stats: ColonyStats) {
+  const reserveThin = stats.foodReserveStatus === "deficit" || stats.foodReserveStatus === "thin";
+  return {
     money: { text: String(Math.floor(stats.resources.money)) },
     food: { text: ratioLine(Math.floor(stats.resources.food), stats.foodCapacity) },
     // Losses read as "-N", and a plain 0 when nothing was lost (never "-0").
@@ -138,6 +154,14 @@ export function buildCockpitView(stats: ColonyStats): Record<CockpitWrittenKey, 
     stone: { text: String(Math.floor(stats.resources.stone)) },
     planks: { text: String(Math.floor(stats.resources.planks)) },
     tools: { text: String(Math.floor(stats.resources.tools)) },
+  };
+}
+
+function billRows(stats: ColonyStats) {
+  const billTicksAway = stats.toolBillTicksAway;
+  const billShort = stats.toolBillShort;
+  const bothBills = stats.toolBill + stats.residenceToolBill;
+  return {
     // The rest lasts one tick, so the row states what stays readable between
     // bills: the size, the deadline, and the tools the stock cannot cover.
     nextBill: {
@@ -153,16 +177,20 @@ export function buildCockpitView(stats: ColonyStats): Record<CockpitWrittenKey, 
     nextBillUnpaid: {
       text: restingPostsLine(billShort),
       modifier: "nova-value--danger",
-      display: billUnpaid,
+      display: billTicksAway !== null && billShort > 0,
     },
     // The houses' own bill, same clock, paid after the workplaces. Danger only
     // when the ONE stock cannot pay both.
     houseBill: {
       text: houseBillLine(stats.residenceToolBill),
-      modifier:
-        Math.floor(stats.resources.tools) < bothBills ? "nova-value--danger" : "nova-value--ok",
+      modifier: Math.floor(stats.resources.tools) < bothBills ? "nova-value--danger" : "nova-value--ok",
       display: stats.residenceToolBill > 0,
     },
+  };
+}
+
+function airRows(stats: ColonyStats) {
+  return {
     pollution: {
       text: pollutionLine(Math.round(stats.pollution), stats.pollutionNetPerTick),
       modifier: stats.pollutionNetPerTick > 0 ? "nova-value--danger" : "nova-value--ok",
@@ -178,6 +206,11 @@ export function buildCockpitView(stats: ColonyStats): Record<CockpitWrittenKey, 
       modifier:
         stats.envQuality < ENV_QUALITY_ALERT_THRESHOLD ? "nova-value--danger" : "nova-value--ok",
     },
+  };
+}
+
+function moneyRows(stats: ColonyStats) {
+  return {
     revenue: { text: String(stats.revenuePerTick) },
     taxes: { text: String(stats.taxesPerTick) },
     commerce: { text: String(stats.commercePerTick) },

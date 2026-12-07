@@ -6,6 +6,7 @@ import {
 } from "@/content/buildings.js";
 import { PALETTE_TYPES, row } from "../kit.js";
 import { BUILDING_DETAIL } from "../copy/buildings.js";
+import { CONTROLS_COPY } from "../copy/controls.js";
 
 /**
  * The build palette (Step153 split out of `controlsPanel.ts`): one button per
@@ -14,6 +15,8 @@ import { BUILDING_DETAIL } from "../copy/buildings.js";
  * Split because it is the one part of the bar with STATE the rest of the app
  * reads: `input.ts` asks "what is selected, is road mode on?", while save, load,
  * speed and overlays are pure buttons. Two reasons to change, two files.
+ * Step163 moved the row reconciliation out of `createPalette`, so the state
+ * machine and the DOM painting no longer share one 130-line function.
  * State is expressed as data-attributes (selected, locked) + native
  * hidden/disabled; nova.css paints them.
  */
@@ -39,6 +42,55 @@ function paletteLabel(type: BuildingType, age: number): string {
  * inputs did not change (same list, same order). */
 function sameTypes(a: BuildingType[], b: BuildingType[]): boolean {
   return a.length === b.length && a.every((type, i) => type === b[i]);
+}
+
+interface PaletteVisibility {
+  available: BuildingType[];
+  locked: BuildingType[];
+  age: number;
+}
+
+/**
+ * One place that reconciles palette state: native hidden/disabled attributes
+ * plus data-locked; CSS paints the three states. The road price follows the
+ * age like every other label (Step153): Age 1 and Age 2 pave for nothing, Age 3
+ * charges per cell.
+ */
+function reconcilePalette(
+  element: HTMLElement,
+  roadButton: HTMLButtonElement,
+  state: PaletteVisibility,
+): void {
+  const roadCost = roadMoneyCostPerCell({ age: state.age });
+  const roadLabel =
+    roadCost > 0 ? CONTROLS_COPY.roadPrice(roadCost) : CONTROLS_COPY.roadFree;
+  if (roadButton.textContent !== roadLabel) roadButton.textContent = roadLabel;
+
+  for (const child of element.children) {
+    const button = child as HTMLButtonElement;
+    const type = button.dataset.buildType as BuildingType;
+    if (state.locked.includes(type)) {
+      const requiredAge = BUILDING_DEFINITIONS[type].requiredAge ?? 1;
+      // Tier2: only touch the DOM when the visible state changed
+      const label = `${paletteLabel(type, state.age)} — requires Age ${requiredAge}`;
+      const lockedTitle = `Unlocks in Age ${requiredAge}`;
+      if (button.textContent !== label) button.textContent = label;
+      if (button.title !== lockedTitle) button.title = lockedTitle;
+      button.dataset.locked = "true";
+      button.disabled = true;
+      button.hidden = false;
+    } else if (state.available.includes(type)) {
+      const label = paletteLabel(type, state.age);
+      if (button.textContent !== label) button.textContent = label;
+      if (button.title !== BUILDING_DETAIL[type]) button.title = BUILDING_DETAIL[type];
+      delete button.dataset.locked;
+      button.disabled = false;
+      button.hidden = false;
+    } else {
+      button.hidden = true;
+      button.disabled = true;
+    }
+  }
 }
 
 interface Palette {
@@ -86,49 +138,19 @@ export function createPalette(callbacks: {
 
   const roadButton = document.createElement("button");
   roadButton.dataset.road = "true";
-  roadButton.textContent = "Road (5$/cell)";
+  roadButton.textContent = CONTROLS_COPY.roadPrice(roadMoneyCostPerCell({ age: currentAge }));
   roadButton.className = "nova-btn";
   roadButton.addEventListener("click", () => {
     setRoads(!roadsEnabled);
     refresh();
   });
 
-  /**
-   * One place that reconciles palette state: native hidden/disabled attributes
-   * plus data-locked; CSS paints the three states.
-   */
   function applyVisibility(): void {
-    // The road price follows the age like every other label (Step153): Age 1
-    // and Age 2 pave for nothing, Age 3 charges per cell. The hard-coded
-    // "5$/cell" told a stone-age player the road cost money it cannot have.
-    const roadCost = roadMoneyCostPerCell({ age: currentAge });
-    const roadLabel = roadCost > 0 ? `Road (${roadCost}$/cell)` : "Road (free)";
-    if (roadButton.textContent !== roadLabel) roadButton.textContent = roadLabel;
-    for (const child of element.children) {
-      const button = child as HTMLButtonElement;
-      const type = button.dataset.buildType as BuildingType;
-      if (ageLockedTypes.includes(type)) {
-        const requiredAge = BUILDING_DEFINITIONS[type].requiredAge ?? 1;
-        // Tier2: only touch the DOM when the visible state changed
-        const label = `${paletteLabel(type, currentAge)} — requires Age ${requiredAge}`;
-        const lockedTitle = `Unlocks in Age ${requiredAge}`;
-        if (button.textContent !== label) button.textContent = label;
-        if (button.title !== lockedTitle) button.title = lockedTitle;
-        button.dataset.locked = "true";
-        button.disabled = true;
-        button.hidden = false;
-      } else if (availableTypes.includes(type)) {
-        const label = paletteLabel(type, currentAge);
-        if (button.textContent !== label) button.textContent = label;
-        if (button.title !== BUILDING_DETAIL[type]) button.title = BUILDING_DETAIL[type];
-        delete button.dataset.locked;
-        button.disabled = false;
-        button.hidden = false;
-      } else {
-        button.hidden = true;
-        button.disabled = true;
-      }
-    }
+    reconcilePalette(element, roadButton, {
+      available: availableTypes,
+      locked: ageLockedTypes,
+      age: currentAge,
+    });
   }
 
   function refresh(): void {
