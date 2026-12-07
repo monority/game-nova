@@ -5,7 +5,7 @@ import {
   roadMoneyCostPerCell,
 } from "@/content/buildings.js";
 import { PALETTE_TYPES, row } from "../kit.js";
-import { BUILDING_DETAIL } from "../../details.js";
+import { BUILDING_DETAIL } from "../copy/buildings.js";
 
 /**
  * The build palette (Step153 split out of `controlsPanel.ts`): one button per

@@ -1,27 +1,13 @@
-import { residenceLevelDefinition, type BuildingType } from "@/content/buildings.js";
+import { residenceLevelDefinition } from "@/content/buildings.js";
 import { validateResidenceUpgrade } from "@/domain/building/residence.js";
 import type { GameState } from "@/domain/simulation/state.js";
+import { residenceLevelText, residenceUpgradeText } from "./ui/copy/buildings.js";
 
-/** Per-type inspection detail (presentation copy, no simulation rules). */
-
-export const BUILDING_DETAIL: Record<BuildingType, string> = {
-  residence:
-    "Houses 1 colonist as built, up to 3 with stone and tools · each needs 1 food and 1 water/tick",
-  // Kept under the copy ratchet's sentence length (30 chars) on purpose: the
-  // house for player prose is ui/copy/ (R1), and this line waits for it there.
-  // The full story — staffed, 2/tick, a finite ground — is on the board: red
-  // berries whose patch thins, and the "insufficient input" activity reason
-  // once the ground is empty.
-  gatheringHut: "2 food/tick from a ground",
-  farm: "+3 food/tick when staffed (tech adds more) · never runs out",
-  well: "+3 water/tick when staffed",
-  workshop: "+2 commerce/tick when connected (works without workers) · +2/tick while producing planks · 2 Wood → 2 Planks · emits 1 pollution/tick",
-  lumberCamp: "+2 Wood/tick from adjacent deposits (staffed)",
-  quarry: "+2 Stone/tick from adjacent deposits (staffed; tech adds more) · emits pollution",
-  park: "Absorbs 2 pollution/tick, regrows 1 adjacent wood/tick",
-  warehouse: "+60 food / +40 water storage (base 180/80) · unstaffed",
-  colonyCenter: "+1 Wood/tick · always active · cannot be removed or mothballed",
-};
+/**
+ * Per-type inspection detail (presentation copy, no simulation rules). The
+ * prose lives in `ui/copy/buildings.ts` (Step163); what remains here is the
+ * price the panel reads from the command's own validation.
+ */
 
 /**
  * The upgrade line for the inspection panel (Step104), or undefined when the
@@ -40,12 +26,12 @@ export function residenceUpgradeLine(state: GameState, buildingId: string): stri
   ]
     .filter((part) => part !== "")
     .join(" + ");
-  return `Level ${next.level}: sleeps ${next.housing} (${price})`;
+  return residenceUpgradeText(next.level, next.housing, price);
 }
 
 /** What a house holds today, for the inspection label. */
 export function residenceLevelLine(state: GameState, buildingId: string): string {
   const level = state.buildings[buildingId]?.level ?? 1;
   const housing = residenceLevelDefinition(level)?.housing ?? 1;
-  return `level ${level} · ${housing} housing`;
+  return residenceLevelText(level, housing);
 }

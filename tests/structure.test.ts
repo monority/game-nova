@@ -222,10 +222,11 @@ describe("structure", () => {
     // `input.ts`), then 120 → 117 after P6 (the workforce copy and the cockpit
     // rows left `statsPanel.ts`, and three literals moved into `ui/copy/`).
     // 2026-12-07: 117 → 85 once the whole player screen — labels, titles and
-    // every conditional sentence — moved to `ui/copy/player.ts`.
-    // R1 moves the sentences into `ui/copy/`; the constant only ever follows
-    // them down.
-    const COPY_BASELINE = 85;
+    // every conditional sentence — moved to `ui/copy/player.ts`, then 85 → 54
+    // when the cockpit rows, the inspection hover and the per-type building
+    // prose followed into `ui/copy/`. R1 moves the sentences into `ui/copy/`;
+    // the constant only ever follows them down.
+    const COPY_BASELINE = 54;
     const literal = /"((?:[^"\\]|\\.)*)"|'((?:[^'\\]|\\.)*)'|`((?:[^`\\]|\\.)*)`/g;
     const counts: Record<string, number> = {};
     let total = 0;

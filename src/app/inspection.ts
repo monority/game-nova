@@ -25,11 +25,23 @@ import {
 } from "@/domain/environment/environment.js";
 import { getStaffingOverview } from "@/application/queries/staffing.js";
 import { depositLine, woodLine } from "@/application/queries/forest.js";
+import { residenceLevelLine, residenceUpgradeLine } from "./details.js";
+import { BUILDING_DETAIL } from "./ui/copy/buildings.js";
 import {
-  BUILDING_DETAIL,
-  residenceLevelLine,
-  residenceUpgradeLine,
-} from "./details.js";
+  buildingLabel,
+  buildingStatusLine,
+  hoverBuildingLine,
+  loadBearingClause,
+  logisticsLineLine,
+  pollutionAbsorbedLine,
+  pollutionBuildingLine,
+  pollutionEmittedLine,
+  pollutionMothballedLine,
+  roadHoverLine,
+  roadLabelLine,
+  roadStatusLine,
+  stoneDepositLine,
+} from "./ui/copy/inspection.js";
 import type { InspectionInfo, RemoveBuildingInfo } from "@/app/ui/inspectionPanel.js";
 
 /** Ce que le panneau doit montrer, et la phrase de statut qui l'accompagne. */
@@ -49,7 +61,7 @@ function logisticsLine(state: GameState, building: Building): string | undefined
   const d = logisticsDistance(state, building, map);
   const eff = logisticsEfficiencyPercent(state, building, map);
   const where = d === Infinity ? "no path" : `${d} hops`;
-  return `logistics · ${eff}% · ${where} to warehouse`;
+  return logisticsLineLine(eff, where);
 }
 
 /**
@@ -66,18 +78,18 @@ function logisticsLine(state: GameState, building: Building): string | undefined
 function pollutionLine(state: GameState, building: Building): string | undefined {
   const rate = pollutionContributionPerTick(building.type);
   if (rate === 0) return undefined;
-  if (!building.active) return "pollution · none (mothballed)";
-  if (building.status !== "operational") return "pollution · none while under construction";
+  if (!building.active) return pollutionMothballedLine();
+  if (building.status !== "operational") return pollutionBuildingLine();
   // The shared contribution decides, so the line cannot claim an emission the
   // tick does not charge.
   const contribution = pollutionContributionForBuilding(building);
-  if (contribution > 0) return `pollution · +${contribution}/tick emitted`;
+  if (contribution > 0) return pollutionEmittedLine(contribution);
   const without = pollutionIfMothballed(state, building.id);
   const loadBearing =
     without !== null && without.net > 0 && without.blocksInTicks !== null
-      ? ` · load-bearing: mothballing it closes admission in ${without.blocksInTicks} ticks`
+      ? loadBearingClause(without.blocksInTicks)
       : "";
-  return `pollution · -${-contribution}/tick absorbed${loadBearing}`;
+  return pollutionAbsorbedLine(-contribution, loadBearing);
 }
 
 /** Hover tooltip text for a cell (states, not instructions). */
@@ -88,16 +100,16 @@ export function describeCell(state: GameState, x: number, y: number): string | n
       building.status,
       building.staffed ? "staffed" : null,
       building.active ? null : "mothballed",
-    ].filter(Boolean);
-    return `${building.type} · ${flags.join(" · ")}`;
+    ].filter((flag): flag is string => Boolean(flag));
+    return hoverBuildingLine(building.type, flags);
   }
   const key = cellKey(x, y);
   // One home for the deposit reading: stock, ceiling and who tends it.
   const wood = depositLine(state, x, y);
   if (wood) return wood;
   const stone = state.stoneDeposits[key];
-  if (stone && stone.remaining > 0) return `Stone deposit · ${stone.remaining}`;
-  if (allRoadCells(state.roads).has(key)) return "Road";
+  if (stone && stone.remaining > 0) return stoneDepositLine(stone.remaining);
+  if (allRoadCells(state.roads).has(key)) return roadHoverLine();
   return null;
 }
 
@@ -117,7 +129,13 @@ export function inspectionFor(state: GameState, x: number, y: number): Inspectio
     const info: RemoveBuildingInfo = {
       kind: "building",
       id: building.id,
-      label: `${building.id} — ${building.type} · ${building.status}${building.active ? "" : " · mothballed"}${levelLine}`,
+      label: buildingLabel({
+        id: building.id,
+        type: building.type,
+        status: building.status,
+        active: building.active,
+        levelLine,
+      }),
       detail: BUILDING_DETAIL[building.type],
       upgrade:
         building.type === "residence" ? residenceUpgradeLine(state, building.id) : undefined,
@@ -130,12 +148,15 @@ export function inspectionFor(state: GameState, x: number, y: number): Inspectio
     };
     return {
       info,
-      status: `${building.id}: ${building.type} · ${building.status}`,
+      status: buildingStatusLine(building.id, building.type, building.status),
     };
   }
   const key = cellKey(x, y);
   if (allRoadCells(state.roads).has(key)) {
-    return { info: { kind: "road", cell: key, label: `Road @ ${key}` }, status: `Road at ${key}` };
+    return {
+      info: { kind: "road", cell: key, label: roadLabelLine(key) },
+      status: roadStatusLine(key),
+    };
   }
   return null;
 }
