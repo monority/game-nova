@@ -54,3 +54,15 @@ export function waterBillLine(cost: number, unserved: number): string {
 export function nothingIdleLine(): string {
   return "none";
 }
+
+/** Step119: where the tools go, on the row that holds the stock. */
+export const TOOLS_TITLE =
+  "1 tool per staffed workplace every 20 ticks. Nothing is set aside: " +
+  "buildings and house upgrades spend the same stock. One workshop batch makes 4 tools.";
+
+/** The cockpit's way back to the player screen (Step144). */
+export const VIEW_MODE_COPY = {
+  playerLabel: "Player view",
+  playerTitle:
+    "Only the numbers a player reads: time, people, food, water, air, materials, money.",
+} as const;

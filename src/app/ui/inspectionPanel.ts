@@ -1,10 +1,17 @@
 import type { ResourceContributors } from "@/application/queries/analysis.js";
-import { panel, row, staticNote, textButton } from "./kit.js";
+import { panel } from "./kit.js";
+import { createInspectionActions } from "./shared/inspection/actions.js";
+import { renderBuilding } from "./shared/inspection/building.js";
+import { renderDrillDown } from "./shared/inspection/drilldown.js";
 
 /**
  * Inspection panel: the right column — building inspection (with
  * mothball/remove actions) and analysis drill-down share this panel;
  * the latest selection wins. Visibility = native hidden attribute.
+ *
+ * Step163: the buttons, the building half and the drill-down moved to
+ * `inspection/`, so this file owns the panel's one piece of state — what is
+ * currently shown — and the clearing rule that must hold whenever it changes.
  */
 
 export interface RemoveBuildingInfo {
@@ -65,66 +72,6 @@ export function createInspectionPanel(callbacks: {
   const inspectionLabel = document.createElement("div");
   inspectionLabel.className = "nova-label";
 
-  const deactivateButton = textButton("Mothball", "deactivate-building", () => {
-    const info = currentInspection;
-    if (info && info.kind === "building") callbacks.onSetBuildingActive(info.id, false);
-  });
-  const reactivateButton = textButton("Reactivate", "reactivate-building", () => {
-    const info = currentInspection;
-    if (info && info.kind === "building") callbacks.onSetBuildingActive(info.id, true);
-  });
-  const upgradeButton = textButton("Upgrade", "upgrade-residence", () => {
-    const info = currentInspection;
-    if (info && info.kind === "building") callbacks.onUpgradeResidence(info.id);
-  });
-  const removeBuildingButton = textButton("Remove", "remove-building", () => {
-    const info = currentInspection;
-    if (info && info.kind === "building") callbacks.onRemoveBuilding(info.id);
-    showInspection(null);
-  });
-  const removeRoadButton = textButton("Remove road cell", "remove-road", () => {
-    const info = currentInspection;
-    if (info && info.kind === "road") callbacks.onRemoveRoadCell(info.cell);
-    showInspection(null);
-  });
-
-  function showDrillDown(info: ResourceContributors | null): void {
-    // the right panel is shared between building inspection and analysis
-    // drill-down — the latest selection wins
-    element.innerHTML = "";
-    if (!info) {
-      element.hidden = true;
-      return;
-    }
-    element.hidden = false;
-    element.dataset.drilldown = info.resource;
-    const header = document.createElement("div");
-    header.textContent = `${info.resource.charAt(0).toUpperCase() + info.resource.slice(1)} — contributors`;
-    header.className = "nova-title";
-    element.appendChild(header);
-    element.appendChild(
-      staticNote(`Consumption: ${info.consumptionPerTick}/tick (population)`, "nova-note--mb"),
-    );
-    if (info.producers.length === 0) {
-      element.appendChild(staticNote("No producing buildings."));
-      return;
-    }
-    for (const p of info.producers) {
-      const rowEl = row("nova-row--between");
-      const name = document.createElement("span");
-      name.textContent = `${p.type} · ${p.id} @ ${p.x},${p.y}`;
-      const stateSpan = document.createElement("span");
-      stateSpan.textContent = !p.active ? "mothballed" : p.staffed ? "staffed" : "idle";
-      stateSpan.className = !p.active
-        ? "nova-muted"
-        : p.staffed
-          ? "nova-value--ok"
-          : "nova-value--warn";
-      rowEl.append(name, stateSpan);
-      element.appendChild(rowEl);
-    }
-  }
-
   function showInspection(info: InspectionInfo): void {
     currentInspection = info;
     element.innerHTML = "";
@@ -135,54 +82,32 @@ export function createInspectionPanel(callbacks: {
     element.hidden = false;
     element.dataset.inspection = info.kind === "building" ? info.id : "road";
     delete element.dataset.drilldown;
+    if (info.kind === "building") {
+      renderBuilding(element, info, inspectionLabel, actions);
+      return;
+    }
     inspectionLabel.textContent = info.label;
     element.appendChild(inspectionLabel);
-    if (info.kind === "building") {
-      if (info.detail) {
-        element.appendChild(staticNote(info.detail, "nova-note--mb"));
-      }
-      if (info.staffing) {
-        const staffing = staticNote(info.staffing, "nova-note--mb");
-        staffing.dataset.staffing = info.id;
-        element.appendChild(staffing);
-      }
-      if (info.activity) {
-        const activity = staticNote(info.activity, "nova-note--mb");
-        activity.dataset.activity = info.id;
-        element.appendChild(activity);
-      }
-      if (info.logistics) {
-        element.appendChild(staticNote(info.logistics, "nova-note--mb"));
-      }
-      if (info.pollution) {
-        const pollution = staticNote(info.pollution, "nova-note--mb");
-        pollution.dataset.pollution = info.id;
-        element.appendChild(pollution);
-      }
-      if (info.wood) {
-        const wood = staticNote(info.wood, "nova-note--mb");
-        wood.dataset.wood = info.id;
-        element.appendChild(wood);
-      }
-      if (info.upgrade) {
-        element.appendChild(staticNote(info.upgrade, "nova-note--mb"));
-        element.appendChild(upgradeButton);
-      }
-      if (info.id === "colony-center") {
-        element.appendChild(
-          staticNote("The Colony Center anchor cannot be removed or mothballed."),
-        );
-      } else if (info.active) {
-        element.appendChild(deactivateButton);
-        element.appendChild(removeBuildingButton);
-      } else {
-        element.appendChild(reactivateButton);
-        element.appendChild(removeBuildingButton);
-      }
-    } else {
-      element.appendChild(removeRoadButton);
-    }
+    element.appendChild(actions.removeRoad);
   }
+
+  function showDrillDown(info: ResourceContributors | null): void {
+    element.innerHTML = "";
+    if (!info) {
+      element.hidden = true;
+      return;
+    }
+    renderDrillDown(element, info);
+  }
+
+  const actions = createInspectionActions({
+    current: () => currentInspection,
+    clear: () => showInspection(null),
+    onRemoveBuilding: callbacks.onRemoveBuilding,
+    onRemoveRoadCell: callbacks.onRemoveRoadCell,
+    onSetBuildingActive: callbacks.onSetBuildingActive,
+    onUpgradeResidence: callbacks.onUpgradeResidence,
+  });
 
   return { element, showInspection, showDrillDown };
 }

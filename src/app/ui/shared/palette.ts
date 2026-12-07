@@ -15,8 +15,9 @@ import { CONTROLS_COPY } from "../copy/controls.js";
  * Split because it is the one part of the bar with STATE the rest of the app
  * reads: `input.ts` asks "what is selected, is road mode on?", while save, load,
  * speed and overlays are pure buttons. Two reasons to change, two files.
- * Step163 moved the row reconciliation out of `createPalette`, so the state
- * machine and the DOM painting no longer share one 130-line function.
+ * Step163 moved the row reconciliation and the two button factories out of
+ * `createPalette`, so the state machine, the painting and the widgets no longer
+ * share one 130-line function.
  * State is expressed as data-attributes (selected, locked) + native
  * hidden/disabled; nova.css paints them.
  */
@@ -62,8 +63,7 @@ function reconcilePalette(
   state: PaletteVisibility,
 ): void {
   const roadCost = roadMoneyCostPerCell({ age: state.age });
-  const roadLabel =
-    roadCost > 0 ? CONTROLS_COPY.roadPrice(roadCost) : CONTROLS_COPY.roadFree;
+  const roadLabel = roadCost > 0 ? CONTROLS_COPY.roadPrice(roadCost) : CONTROLS_COPY.roadFree;
   if (roadButton.textContent !== roadLabel) roadButton.textContent = roadLabel;
 
   for (const child of element.children) {
@@ -91,6 +91,45 @@ function reconcilePalette(
       button.disabled = true;
     }
   }
+}
+
+/** Paint the selection: one data-selected on the chosen build, one active road. */
+function paintSelection(
+  element: HTMLElement,
+  roadButton: HTMLButtonElement,
+  selected: BuildingType | null,
+  roads: boolean,
+): void {
+  for (const child of element.children) {
+    const button = child as HTMLElement;
+    if (button.dataset.buildType === selected) button.dataset.selected = "true";
+    else delete button.dataset.selected;
+  }
+  if (roads) roadButton.dataset.active = "true";
+  else delete roadButton.dataset.active;
+}
+
+function createBuildButton(
+  type: BuildingType,
+  age: number,
+  onToggle: (type: BuildingType) => void,
+): HTMLButtonElement {
+  const button = document.createElement("button");
+  button.dataset.buildType = type;
+  button.textContent = paletteLabel(type, age);
+  button.className = "nova-btn";
+  button.title = BUILDING_DETAIL[type];
+  button.addEventListener("click", () => onToggle(type));
+  return button;
+}
+
+function createRoadButton(age: number, onToggle: () => void): HTMLButtonElement {
+  const button = document.createElement("button");
+  button.dataset.road = "true";
+  button.textContent = CONTROLS_COPY.roadPrice(roadMoneyCostPerCell({ age }));
+  button.className = "nova-btn";
+  button.addEventListener("click", onToggle);
+  return button;
 }
 
 interface Palette {
@@ -123,27 +162,18 @@ export function createPalette(callbacks: {
 
   const element = row("nova-row--gap");
   for (const type of PALETTE_TYPES) {
-    const button = document.createElement("button");
-    button.dataset.buildType = type;
-    button.textContent = paletteLabel(type, currentAge);
-    button.className = "nova-btn";
-    button.title = BUILDING_DETAIL[type];
-    button.addEventListener("click", () => {
-      selectedType = selectedType === type ? null : type;
-      if (selectedType) setRoads(false);
-      refresh();
-    });
-    element.appendChild(button);
+    element.appendChild(createBuildButton(type, currentAge, toggleBuild));
   }
-
-  const roadButton = document.createElement("button");
-  roadButton.dataset.road = "true";
-  roadButton.textContent = CONTROLS_COPY.roadPrice(roadMoneyCostPerCell({ age: currentAge }));
-  roadButton.className = "nova-btn";
-  roadButton.addEventListener("click", () => {
+  const roadButton = createRoadButton(currentAge, () => {
     setRoads(!roadsEnabled);
     refresh();
   });
+
+  function toggleBuild(type: BuildingType): void {
+    selectedType = selectedType === type ? null : type;
+    if (selectedType) setRoads(false);
+    refresh();
+  }
 
   function applyVisibility(): void {
     reconcilePalette(element, roadButton, {
@@ -154,13 +184,7 @@ export function createPalette(callbacks: {
   }
 
   function refresh(): void {
-    for (const child of element.children) {
-      const button = child as HTMLElement;
-      if (button.dataset.buildType === selectedType) button.dataset.selected = "true";
-      else delete button.dataset.selected;
-    }
-    if (roadsEnabled) roadButton.dataset.active = "true";
-    else delete roadButton.dataset.active;
+    paintSelection(element, roadButton, selectedType, roadsEnabled);
     // Announce only on effective change (Step053): refresh runs on every tick
     // via setAvailable — per-tick callbacks would wipe unrelated status.
     const effective = selectedType ?? (roadsEnabled ? undefined : null);

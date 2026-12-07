@@ -3,6 +3,8 @@ import type { Alert, ResourceForecast, SurvivalResource } from "@/application/qu
 import { panel, sectionHeader } from "./kit.js";
 import { capRowFor, cockpitRows, writeCockpitStats } from "./shared/cockpitRows.js";
 import { createForecastBlock } from "./shared/forecastBlock.js";
+import { createAlertsBlock, createHintBlock } from "./shared/alerts.js";
+import { TOOLS_TITLE, VIEW_MODE_COPY } from "./copy/cockpit.js";
 
 /**
  * Stats + forecast + alerts panel: the single left column, and only its
@@ -39,9 +41,8 @@ export function createStatsPanel(callbacks: {
   playerButton.type = "button";
   playerButton.className = "nova-btn nova-mode-btn";
   playerButton.dataset.action = "view-player";
-  playerButton.textContent = "Player view";
-  playerButton.title =
-    "Only the numbers a player reads: time, people, food, water, air, materials, money.";
+  playerButton.textContent = VIEW_MODE_COPY.playerLabel;
+  playerButton.title = VIEW_MODE_COPY.playerTitle;
   playerButton.addEventListener("click", () => callbacks.onShowPlayerView());
   element.appendChild(playerButton);
 
@@ -49,19 +50,8 @@ export function createStatsPanel(callbacks: {
   // sat after every row, so the tool-bill warning was in the DOM and below the
   // fold — measured in the browser, it was reachable only by scrolling. A
   // warning that needs a scroll is not a warning; the rows read under it.
-  const alertsSection = document.createElement("div");
-  alertsSection.dataset.section = "alerts";
-  alertsSection.className = "nova-alerts";
-  alertsSection.hidden = true;
-  element.appendChild(alertsSection);
-
-  // The empty opening has no colony to read, so its first move is named here,
-  // not only on the transient status line: the line is replaced by the first
-  // placement, and the note must survive until a colonist exists.
-  const startHint = document.createElement("div");
-  startHint.className = "nova-note";
-  startHint.hidden = true;
-  element.appendChild(startHint);
+  const alerts = createAlertsBlock(element);
+  const hint = createHintBlock(element);
 
   const statRows = cockpitRows();
 
@@ -70,9 +60,7 @@ export function createStatsPanel(callbacks: {
   // 719 px for 404-500 px at 1024x640), so the law is stated where a player
   // already looks — and it says the one thing the numbers do not: nothing is
   // set aside, so a build can eat the bill.
-  statRows.tools.element.title =
-    "1 tool per staffed workplace every 20 ticks. Nothing is set aside: " +
-    "buildings and house upgrades spend the same stock. One workshop batch makes 4 tools.";
+  statRows.tools.element.title = TOOLS_TITLE;
 
   for (const row of Object.values(statRows)) {
     element.appendChild(row.element);
@@ -90,42 +78,15 @@ export function createStatsPanel(callbacks: {
       resource === "food" || resource === "water" ? capRowFor(statRows, resource) : null,
   });
 
-  let lastAlertSignature = "";
-
   function updateStats(stats: ColonyStats): void {
     writeCockpitStats(statRows, stats);
-  }
-
-  function setAlerts(alerts: Alert[]): void {
-    // full-message signature: visual lines must track changing numbers;
-    // identical content skips the rewrite entirely (common healthy case)
-    const signature = alerts.map((a) => `${a.severity}:${a.message}`).join("\n");
-    if (signature === lastAlertSignature) return;
-    lastAlertSignature = signature;
-    alertsSection.replaceChildren();
-    for (const alert of alerts) {
-      const line = document.createElement("div");
-      line.textContent = alert.message;
-      line.className =
-        alert.severity === "warning" ? "nova-alert--warning" : "nova-alert--info";
-      alertsSection.appendChild(line);
-    }
-    alertsSection.hidden = alerts.length === 0;
-  }
-
-  let lastStartHint: string | null = null;
-  function setStartHint(text: string | null): void {
-    if (text === lastStartHint) return;
-    lastStartHint = text;
-    startHint.textContent = text ?? "";
-    startHint.hidden = text === null;
   }
 
   return {
     element,
     updateStats,
     updateForecast: forecast.update,
-    setAlerts,
-    setStartHint,
+    setAlerts: alerts.setAlerts,
+    setStartHint: hint.setStartHint,
   };
 }

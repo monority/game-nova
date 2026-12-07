@@ -21,8 +21,6 @@ type Cell = ReturnType<typeof materialCell>;
 
 interface Header {
   clock: HTMLDivElement;
-  alertsSection: HTMLDivElement;
-  startHint: HTMLDivElement;
 }
 
 export interface People {
@@ -48,26 +46,17 @@ export interface Money {
   money: Fact;
 }
 
-/** Season, alerts, first-run hint — everything above the first section. */
+/**
+ * The clock above the first section. The alert list and the first-move note
+ * that follow it are the shared blocks in `../alerts.ts` (Step163): both
+ * screens show them, so neither panel owns their behaviour.
+ */
 export function buildHeader(element: HTMLElement): Header {
   const clock = document.createElement("div");
   clock.className = "nova-player-clock";
   clock.title = PLAYER_TITLE.clock;
   element.appendChild(clock);
-
-  // Alerts first: a warning below the fold is not a warning (D7, Step075).
-  const alertsSection = document.createElement("div");
-  alertsSection.dataset.section = "alerts";
-  alertsSection.className = "nova-alerts";
-  alertsSection.hidden = true;
-  element.appendChild(alertsSection);
-
-  const startHint = document.createElement("div");
-  startHint.className = "nova-note";
-  startHint.hidden = true;
-  element.appendChild(startHint);
-
-  return { clock, alertsSection, startHint };
+  return { clock };
 }
 
 export function buildPeople(element: HTMLElement): People {

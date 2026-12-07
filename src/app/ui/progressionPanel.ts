@@ -1,4 +1,5 @@
 import type { MilestoneStatus } from "@/domain/progression/progression.js";
+import { TECH_DEFINITIONS } from "@/content/techs.js";
 import { panel, sectionHeader, liveStatRow, textButton, type LiveStatRow } from "./kit.js";
 
 /**
@@ -6,6 +7,11 @@ import { panel, sectionHeader, liveStatRow, textButton, type LiveStatRow } from 
  * advance action. Tier2: the DOM shell rebuilds only when the structure
  * changes (age, milestone set, available techs, advance availability);
  * milestone values and the researched line update in place every tick.
+ *
+ * Step163: the shell rebuild moved out of `createProgressionPanel`, and the
+ * researched line reads `TECH_DEFINITIONS[id].displayName` — the local map it
+ * used to read knew five of the nine technologies, so the three Age-2 ones
+ * were printed as raw ids.
  */
 
 export interface ProgressionInfo {
@@ -24,13 +30,60 @@ interface ProgressionPanel {
   update(info: ProgressionInfo): void;
 }
 
-const TECH_NAMES: Record<string, string> = {
-  cropRotation: "Crop Rotation",
-  masonry: "Masonry",
-  tradeRoutes: "Trade Routes",
-  irrigation: "Irrigation",
-  deepMining: "Deep Mining",
-};
+interface Shell {
+  milestoneRows: Map<string, LiveStatRow>;
+  researchedLine: HTMLDivElement;
+}
+
+function buildShell(
+  element: HTMLElement,
+  info: ProgressionInfo,
+  callbacks: { onResearchTech(techId: string): void; onAdvanceAge(): void },
+): Shell {
+  element.replaceChildren();
+  const milestoneRows = new Map<string, LiveStatRow>();
+
+  const header = document.createElement("div");
+  header.textContent = `${info.ageName} (Age ${info.age})`;
+  header.className = "nova-title";
+  element.appendChild(header);
+
+  element.appendChild(sectionHeader("Milestones"));
+  for (const milestone of info.milestones) {
+    const row = liveStatRow(milestone.label);
+    milestoneRows.set(milestone.id, row);
+    element.appendChild(row.element);
+  }
+
+  element.appendChild(sectionHeader("Research", true));
+  const researchedLine = document.createElement("div");
+  researchedLine.className = "nova-sub";
+  element.appendChild(researchedLine);
+  for (const tech of info.availableTechs) {
+    // Age 1 buys knowledge with timber, not money (2026-12-04) — showing
+    // "0$" would read as a free technology instead of a wood-priced one.
+    const price = tech.woodCost > 0 ? `${tech.woodCost} wood` : `${tech.cost}$`;
+    const button = textButton(`${tech.displayName} (${price})`, `research-${tech.id}`, () => {
+      callbacks.onResearchTech(tech.id);
+    });
+    element.appendChild(button);
+  }
+
+  if (info.canAdvance && !info.finalAge) {
+    const advance = textButton(`Advance to Age ${info.age + 1}`, "advance-age", () => {
+      callbacks.onAdvanceAge();
+    });
+    advance.classList.add("nova-btn--accent");
+    element.appendChild(advance);
+  } else if (info.finalAge) {
+    const last = document.createElement("div");
+    last.className = "nova-sub";
+    last.textContent = "Final age";
+    element.appendChild(last);
+  }
+
+  return { milestoneRows, researchedLine };
+}
 
 export function createProgressionPanel(callbacks: {
   onResearchTech(techId: string): void;
@@ -39,54 +92,7 @@ export function createProgressionPanel(callbacks: {
   const { element } = panel("progression");
 
   let lastStructure = "";
-  let milestoneRows = new Map<string, LiveStatRow>();
-  let researchedLine: HTMLDivElement | null = null;
-
-  /** Rebuild the panel shape: header, milestone rows, tech buttons. */
-  function rebuildShell(info: ProgressionInfo): void {
-    element.replaceChildren();
-    milestoneRows = new Map();
-    researchedLine = null;
-
-    const header = document.createElement("div");
-    header.textContent = `${info.ageName} (Age ${info.age})`;
-    header.className = "nova-title";
-    element.appendChild(header);
-
-    element.appendChild(sectionHeader("Milestones"));
-    for (const milestone of info.milestones) {
-      const row = liveStatRow(milestone.label);
-      milestoneRows.set(milestone.id, row);
-      element.appendChild(row.element);
-    }
-
-    element.appendChild(sectionHeader("Research", true));
-    researchedLine = document.createElement("div");
-    researchedLine.className = "nova-sub";
-    element.appendChild(researchedLine);
-    for (const tech of info.availableTechs) {
-      // Age 1 buys knowledge with timber, not money (2026-12-04) — showing
-      // "0$" would read as a free technology instead of a wood-priced one.
-      const price = tech.woodCost > 0 ? `${tech.woodCost} wood` : `${tech.cost}$`;
-      const button = textButton(`${tech.displayName} (${price})`, `research-${tech.id}`, () => {
-        callbacks.onResearchTech(tech.id);
-      });
-      element.appendChild(button);
-    }
-
-    if (info.canAdvance && !info.finalAge) {
-      const advance = textButton(`Advance to Age ${info.age + 1}`, "advance-age", () => {
-        callbacks.onAdvanceAge();
-      });
-      advance.classList.add("nova-btn--accent");
-      element.appendChild(advance);
-    } else if (info.finalAge) {
-      const last = document.createElement("div");
-      last.className = "nova-sub";
-      last.textContent = "Final age";
-      element.appendChild(last);
-    }
-  }
+  let shell: Shell | null = null;
 
   function update(info: ProgressionInfo): void {
     // structure = what the DOM shape depends on; values below update in place
@@ -98,12 +104,12 @@ export function createProgressionPanel(callbacks: {
       canAdvance: info.canAdvance,
       finalAge: info.finalAge,
     });
-    if (structure !== lastStructure) {
+    if (structure !== lastStructure || shell === null) {
       lastStructure = structure;
-      rebuildShell(info);
+      shell = buildShell(element, info, callbacks);
     }
     for (const milestone of info.milestones) {
-      const row = milestoneRows.get(milestone.id);
+      const row = shell.milestoneRows.get(milestone.id);
       if (!row) continue;
       row.set(
         milestone.done
@@ -112,14 +118,14 @@ export function createProgressionPanel(callbacks: {
         milestone.done ? "nova-value--ok" : undefined,
       );
     }
-    if (researchedLine) {
-      const text =
-        info.researchedTechs.length > 0
-          ? "Researched: " +
-            info.researchedTechs.map((id) => TECH_NAMES[id] ?? id).join(", ")
-          : "Researched: none";
-      if (researchedLine.textContent !== text) researchedLine.textContent = text;
-    }
+    const text =
+      info.researchedTechs.length > 0
+        ? "Researched: " +
+          info.researchedTechs
+            .map((id) => TECH_DEFINITIONS[id]?.displayName ?? id)
+            .join(", ")
+        : "Researched: none";
+    if (shell.researchedLine.textContent !== text) shell.researchedLine.textContent = text;
   }
 
   return { element, update };

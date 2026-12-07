@@ -2,13 +2,16 @@ import type { BuildingType } from "@/content/buildings.js";
 import type { ColonyStats } from "@/application/queries/stats.js";
 import type { ResourceContributors, ResourceForecast, Alert, SurvivalResource } from "@/application/queries/analysis.js";
 import type { OverlayMode } from "@/renderer/overlay.js";
-import { createStatsPanel } from "@/app/ui/statsPanel.js";
-import { createPlayerPanel } from "@/app/ui/playerPanel.js";
-import { initialViewMode, persistViewMode, type ViewMode } from "@/app/ui/viewMode.js";
-import { createControlsPanel, type ScenarioId } from "@/app/ui/controlsPanel.js";
-import { createInspectionPanel, type InspectionInfo, type RemoveBuildingInfo, type RemoveRoadInfo } from "@/app/ui/inspectionPanel.js";
-import { createProgressionPanel, type ProgressionInfo } from "@/app/ui/progressionPanel.js";
-import { createObjectivePanel, type ObjectiveInfo } from "@/app/ui/objectivePanel.js";
+import type { ViewMode } from "@/app/ui/viewMode.js";
+import { createViewSwitch } from "@/app/ui/viewSwitch.js";
+import { createPanels } from "@/app/ui/shared/panels.js";
+import type { ScenarioId } from "@/app/ui/controlsPanel.js";
+import type { InspectionInfo, RemoveBuildingInfo, RemoveRoadInfo } from "@/app/ui/inspectionPanel.js";
+import type { ProgressionInfo } from "@/app/ui/progressionPanel.js";
+import type { ObjectiveInfo } from "@/app/ui/objectivePanel.js";
+import { createStatusLine } from "@/app/ui/status.js";
+import { createAlertAnnouncer } from "@/app/ui/alertsAnnouncer.js";
+import { createTooltip } from "@/app/ui/tooltip.js";
 
 /**
  * DOM UI (presentation only): displays derived state, collects player
@@ -16,8 +19,9 @@ import { createObjectivePanel, type ObjectiveInfo } from "@/app/ui/objectivePane
  *
  * Step029 split: panels live in ./ui/ (stats, controls, inspection,
  * progression); this module is the thin orchestrator that assembles
- * them, owns the status line and the hover tooltip, and exposes the
- * stable Ui facade used by the app entry (main.ts).
+ * them and exposes the stable Ui facade used by the app entry (main.ts).
+ * Step163 moved the status line, the announcements and the tooltip out too,
+ * so nothing here paints beyond assembling the panels.
  */
 
 export type { InspectionInfo, RemoveBuildingInfo, RemoveRoadInfo, ScenarioId };
@@ -82,90 +86,30 @@ export function createUi(container: HTMLElement, callbacks: UiCallbacks): Ui {
 
   /** Set below, once both panels exist (they call it from their own button). */
   let applyView: ((mode: ViewMode) => void) | null = null;
-  const stats = createStatsPanel({
-    onForecastRowClick: callbacks.onForecastRowClick,
-    onShowPlayerView: () => applyView?.("player"),
-  });
-  const player = createPlayerPanel({ onShowCockpit: () => applyView?.("full") });
-  const controls = createControlsPanel({
-    onBuildTypeSelected: callbacks.onBuildTypeSelected,
-    onSpeedChanged: callbacks.onSpeedChanged,
-    onSave: callbacks.onSave,
-    onLoad: callbacks.onLoad,
-    onResetSave: callbacks.onResetSave,
-    onScenarioSelected: callbacks.onScenarioSelected,
-    onOverlayChanged: callbacks.onOverlayChanged,
-    onEventsToggled: callbacks.onEventsToggled,
-    onEventsFrequencyCycled: callbacks.onEventsFrequencyCycled,
-  });
-  const inspection = createInspectionPanel({
-    onRemoveBuilding: callbacks.onRemoveBuilding,
-    onRemoveRoadCell: callbacks.onRemoveRoadCell,
-    onSetBuildingActive: callbacks.onSetBuildingActive,
-    onUpgradeResidence: callbacks.onUpgradeResidence,
-  });
-  const progression = createProgressionPanel({
-    onResearchTech: callbacks.onResearchTech,
-    onAdvanceAge: callbacks.onAdvanceAge,
-  });
-  const objective = createObjectivePanel();
-  root.append(
-    objective.element,
-    stats.element,
-    player.element,
-    controls.element,
-    inspection.element,
-    progression.element,
+  const { stats, player, controls, inspection, progression, objective } = createPanels(
+    root,
+    callbacks,
+    (mode) => applyView?.(mode),
   );
 
   // --- view switch -------------------------------------------------------------
   // The player screen is the game's interface; the cockpit is the diagnostic
-  // surface behind one button. Both panels stay live, so switching costs no
-  // rebuild and no state is lost (Step144).
-  let currentView: ViewMode = initialViewMode();
-  applyView = (mode: ViewMode): void => {
-    currentView = mode;
-    stats.element.hidden = mode !== "full";
-    player.element.hidden = mode !== "player";
-    controls.setViewMode(mode);
-    persistViewMode(mode);
-  };
-  applyView(currentView);
+  // surface behind one button (Step163: the switch lives in viewSwitch.ts).
+  const viewSwitch = createViewSwitch({
+    stats: stats.element,
+    player: player.element,
+    controls,
+  });
+  applyView = viewSwitch.apply;
+  applyView(viewSwitch.current());
 
-  // --- status line -------------------------------------------------------------
-  const status = document.createElement("div");
-  status.className = "nova-status";
-  root.appendChild(status);
-
+  // --- status, announcements, tooltip -----------------------------------------
   // Tier2 accessibility: visually hidden polite live regions. The visual
   // status/alerts stay as-is; announcements fire on outcome changes only
-  // (never per tick).
-  function liveRegion(dataKey: string): HTMLDivElement {
-    const region = document.createElement("div");
-    region.className = "nova-sr-only";
-    region.dataset.announcer = dataKey;
-    region.setAttribute("role", "status");
-    region.setAttribute("aria-live", "polite");
-    root.appendChild(region);
-    return region;
-  }
-  const statusAnnouncer = liveRegion("status");
-  const alertAnnouncer = liveRegion("alerts");
-  let lastAlertKinds = "";
-
-  /** Stable alert identity for announcements: severity + message prefix up
-   * to the first digit — numbers (stocks, ratios) change every tick and
-   * must not re-trigger the live region. */
-  function alertKind(message: string): string {
-    const prefix = message.match(/^[^0-9]*/)?.[0] ?? message;
-    return prefix.replace(/[\s:(·]+$/, "").toLowerCase();
-  }
-
-  // --- hover tooltip -----------------------------------------------------------
-  const tooltip = document.createElement("div");
-  tooltip.className = "nova-tooltip";
-  tooltip.hidden = true;
-  root.appendChild(tooltip);
+  // (never per tick). Step163 moved each channel to its own module.
+  const statusLine = createStatusLine(root);
+  const announceAlerts = createAlertAnnouncer(root);
+  const showTooltip = createTooltip(root);
 
   return {
     root,
@@ -184,17 +128,7 @@ export function createUi(container: HTMLElement, callbacks: UiCallbacks): Ui {
     setAlerts(alerts: Alert[]) {
       stats.setAlerts(alerts);
       player.setAlerts(alerts);
-      // announce only when the alert *kinds* change (not every tick)
-      const kinds = alerts.map((a) => `${a.severity}:${alertKind(a.message)}`).join("|");
-      if (kinds === lastAlertKinds) return;
-      const hadAlerts = lastAlertKinds !== "";
-      lastAlertKinds = kinds;
-      alertAnnouncer.textContent =
-        alerts.length > 0
-          ? `Alerts: ${alerts.map((a) => a.message).join(" · ")}`
-          : hadAlerts
-            ? "Alerts cleared"
-            : "";
+      announceAlerts(alerts);
     },
     updateObjective: objective.update,
     updateProgression: progression.update,
@@ -208,21 +142,9 @@ export function createUi(container: HTMLElement, callbacks: UiCallbacks): Ui {
     setEventsConfig: controls.setEventsConfig,
     clearBuildSelection: controls.clearBuildSelection,
     setScenario: controls.setScenario,
-    setViewMode: applyView,
-    viewMode: () => currentView,
-    setStatus(message: string, announce = true) {
-      status.textContent = message;
-      if (announce) statusAnnouncer.textContent = message;
-    },
-    showTooltip(text, clientX, clientY) {
-      if (!text || clientX === undefined || clientY === undefined) {
-        tooltip.hidden = true;
-        return;
-      }
-      tooltip.textContent = text;
-      tooltip.style.left = `${clientX + 14}px`;
-      tooltip.style.top = `${clientY + 14}px`;
-      tooltip.hidden = false;
-    },
+    setViewMode: viewSwitch.apply,
+    viewMode: viewSwitch.current,
+    setStatus: statusLine.setStatus,
+    showTooltip,
   };
 }

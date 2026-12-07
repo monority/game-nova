@@ -16,6 +16,38 @@ export function roadHoverLine(): string {
   return "Road";
 }
 
+export const INSPECTION_ACTION = {
+  mothball: "Mothball",
+  reactivate: "Reactivate",
+  upgrade: "Upgrade",
+  remove: "Remove",
+  removeRoad: "Remove road cell",
+} as const;
+
+export function drillDownHeader(resource: string): string {
+  return `${resource.charAt(0).toUpperCase() + resource.slice(1)} — contributors`;
+}
+
+export function consumptionLine(perTick: number): string {
+  return `Consumption: ${perTick}/tick (population)`;
+}
+
+export function noProducersLine(): string {
+  return "No producing buildings.";
+}
+
+export function colonyCenterNote(): string {
+  return "The Colony Center anchor cannot be removed or mothballed.";
+}
+
+export function producerLine(input: { type: string; id: string; x: number; y: number }): string {
+  return `${input.type} · ${input.id} @ ${input.x},${input.y}`;
+}
+
+export function producerStateLine(active: boolean, staffed: boolean): string {
+  return !active ? "mothballed" : staffed ? "staffed" : "idle";
+}
+
 export function logisticsLineLine(percent: number, where: string): string {
   return `logistics · ${percent}% · ${where} to warehouse`;
 }

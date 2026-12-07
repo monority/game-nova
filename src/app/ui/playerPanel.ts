@@ -16,6 +16,7 @@ import {
   renderSurvival,
 } from "./shared/player/render.js";
 import { buildPlayerView } from "./shared/player/view.js";
+import { createAlertsBlock, createHintBlock } from "./shared/alerts.js";
 
 /**
  * Player screen: the only numbers a colonist-settler needs, grouped by the
@@ -45,6 +46,8 @@ interface PlayerPanel {
 export function createPlayerPanel(callbacks: { onShowCockpit(): void }): PlayerPanel {
   const { element } = panel("player");
   const header = buildHeader(element);
+  const alerts = createAlertsBlock(element);
+  const hint = createHintBlock(element);
   const people = buildPeople(element);
   const survival = buildSurvival(element);
   const materials = buildMaterials(element);
@@ -52,8 +55,6 @@ export function createPlayerPanel(callbacks: { onShowCockpit(): void }): PlayerP
 
   let lastStats: ColonyStats | null = null;
   let forecasts = new Map<SurvivalResource, ResourceForecast>();
-  let lastAlertSignature = "";
-  let lastStartHint: string | null = null;
 
   function render(): void {
     const stats = lastStats;
@@ -77,26 +78,11 @@ export function createPlayerPanel(callbacks: { onShowCockpit(): void }): PlayerP
     render();
   }
 
-  function setAlerts(alerts: Alert[]): void {
-    const signature = alerts.map((alert) => `${alert.severity}:${alert.message}`).join("\n");
-    if (signature === lastAlertSignature) return;
-    lastAlertSignature = signature;
-    header.alertsSection.replaceChildren();
-    for (const alert of alerts) {
-      const line = document.createElement("div");
-      line.textContent = alert.message;
-      line.className = alert.severity === "warning" ? "nova-alert--warning" : "nova-alert--info";
-      header.alertsSection.appendChild(line);
-    }
-    header.alertsSection.hidden = alerts.length === 0;
-  }
-
-  function setStartHint(text: string | null): void {
-    if (text === lastStartHint) return;
-    lastStartHint = text;
-    header.startHint.textContent = text ?? "";
-    header.startHint.hidden = text === null;
-  }
-
-  return { element, updateStats, updateForecast, setAlerts, setStartHint };
+  return {
+    element,
+    updateStats,
+    updateForecast,
+    setAlerts: alerts.setAlerts,
+    setStartHint: hint.setStartHint,
+  };
 }

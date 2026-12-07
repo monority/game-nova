@@ -224,10 +224,11 @@ describe("structure", () => {
     // 2026-12-07: 117 → 85 once the whole player screen — labels, titles and
     // every conditional sentence — moved to `ui/copy/player.ts`, then 85 → 54
     // when the cockpit rows, the inspection hover and the per-type building
-    // prose followed into `ui/copy/`, then 54 → 44 with the controls bar.
+    // prose followed into `ui/copy/`, then 54 → 44 with the controls bar, then
+    // 44 → 36 with the inspection panel and the status/announcement copy.
     // R1 moves the sentences into `ui/copy/`; the constant only ever follows
     // them down.
-    const COPY_BASELINE = 44;
+    const COPY_BASELINE = 36;
     const literal = /"((?:[^"\\]|\\.)*)"|'((?:[^'\\]|\\.)*)'|`((?:[^`\\]|\\.)*)`/g;
     const counts: Record<string, number> = {};
     let total = 0;
