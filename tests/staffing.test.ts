@@ -172,8 +172,8 @@ describe("getStaffingOverview (Step025)", () => {
 
 });
 
-describe("workforce alerts (Step025, reworked Step057 F5)", () => {
-  it("never alerts on a structural shortage, but warns about road access when it is the cause", () => {
+describe("workforce alerts (Step025, reworked Step057 F5, reopened Step156)", () => {
+  it("names the posts left without a worker, the hands short and the two levers", () => {
     const shortage = bare();
     workplaceRow(shortage, ["farm", "well", "workshop"]);
     shortage.population = 1; // 1/3: the D2-style permanent shortage
@@ -182,10 +182,39 @@ describe("workforce alerts (Step025, reworked Step057 F5)", () => {
       staffedWorkplaces: 1,
       eligibleWorkplaces: 3,
     });
-    // ...and the alert stream stays quiet about it
+    // ...and Step156 makes the stream say WHICH posts and what frees a hand.
+    // The old `Workforce:` ratio prefix stays retired (Step057 F5): this line
+    // is about posts, not about a number the panel already carries.
+    expect(getAlerts(shortage).find((a) => a.message.startsWith("Workplaces:"))).toEqual({
+      severity: "info",
+      message:
+        "Workplaces: 1 Well · 1 Workshop without a worker — 2 hands short (a house adds one; a mothballed staffed post frees one)",
+    });
     expect(getAlerts(shortage).some((a) => a.message.startsWith("Workforce:"))).toBe(false);
-    expect(getAlerts(shortage).some((a) => a.message.startsWith("Workplaces:"))).toBe(false);
 
+    // A post skipped for missing INPUT is not short of hands and must not join
+    // the line (the same verdict split Step143 pinned on the idle row).
+    const starved = bare();
+    workplaceRow(starved, ["farm", "well", "workshop"]);
+    starved.population = 3;
+    starved.resources.wood = 0;
+    expect(getAlerts(starved).some((a) => a.message.startsWith("Workplaces:"))).toBe(false);
+
+    // Every post staffed: nothing to say.
+    const connected = bare();
+    workplaceRow(connected, ["farm", "well"]);
+    connected.population = 5;
+    expect(getStaffingOverview(connected).unconnected).toBe(0);
+    expect(getAlerts(connected).some((a) => a.message.startsWith("Workplaces:"))).toBe(false);
+
+    // A colony with no inhabitants has no workforce to report at all.
+    const empty = bare();
+    workplaceRow(empty, ["farm", "well"]);
+    empty.population = 0;
+    expect(getAlerts(empty).some((a) => a.message.startsWith("Workplaces:"))).toBe(false);
+  });
+
+  it("reports road access as its own line, unchanged", () => {
     const stranded = bare();
     stranded.resources.money = 500;
     mustOk(applyCommand(stranded, { kind: "placeBuilding", type: "farm", x: 3, y: 3 }));
@@ -195,17 +224,6 @@ describe("workforce alerts (Step025, reworked Step057 F5)", () => {
       severity: "info",
       message: "Workplaces: 1 without road access",
     });
-
-    const connected = bare();
-    workplaceRow(connected, ["farm", "well"]);
-    connected.population = 5;
-    expect(getStaffingOverview(connected).unconnected).toBe(0);
-    expect(getAlerts(connected).some((a) => a.message.startsWith("Workplaces:"))).toBe(false);
-
-    const empty = bare();
-    workplaceRow(empty, ["farm", "well"]);
-    empty.population = 0;
-    expect(getAlerts(empty).some((a) => a.message.startsWith("Workplaces:"))).toBe(false);
   });
 });
 

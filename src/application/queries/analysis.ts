@@ -25,7 +25,7 @@ import { toolBillAlert } from "./alerts/tools.js";
 import { isAlert, type Alert } from "./alerts/types.js";
 import { waterPressureAlert, waterServedAlert, waterStorageAlert } from "./alerts/water.js";
 import { woodAlerts } from "./alerts/wood.js";
-import { workforceAlert } from "./alerts/workforce.js";
+import { workforceAlerts } from "./alerts/workforce.js";
 
 /**
  * Derived analysis views (docs/DATA-CONTRACTS.md §5, docs/game/09-UI-UX.md).
@@ -203,8 +203,9 @@ export type { Alert, AlertSeverity } from "./alerts/types.js";
  * `alerts/workforce.ts`, `alerts/events.ts` — and this function is the ORDER.
  * The sequence is the behaviour, so it stays visible in one place: what is
  * happening now (events), then survival, then the storage ceilings and the wood
- * line, the bill, the money, the air, and access. Moving a rule means moving it
- * here, where a reader can see it.
+ * line, the bill, the money, the air, and the workforce (vacancies for want of
+ * hands, then access). Moving a rule means moving it here, where a reader can
+ * see it.
  *
  * `summaries` is optional: refreshStats (boot) already computes
  * getResourceSummaries once per tick and passes it in — avoiding a duplicate
@@ -230,6 +231,6 @@ export function getAlerts(
     waterStorageAlert(state, summaries),
     moneyAlert(state),
     ...environmentAlerts(state),
-    workforceAlert(state, staffing),
+    ...workforceAlerts(state, staffing),
   ].filter(isAlert);
 }

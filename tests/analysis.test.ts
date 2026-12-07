@@ -72,8 +72,9 @@ function strainedColony(): GameState {
   mustOk(applyCommand(state, { kind: "placeBuilding", type: "farm", x: 1, y: 0 }));
   mustOk(applyCommand(state, { kind: "placeBuilding", type: "lumberCamp", x: 3, y: 0 }));
   mustOk(applyCommand(state, { kind: "placeBuilding", type: "lumberCamp", x: 5, y: 0 }));
-  // A second farm no road reaches: the one defect the stream reports as the
-  // workforce line, and the only rule that speaks after the air rules.
+  // A second farm no road reaches and one camp short of a hand: the two
+  // workforce defects the stream reports, and the only rule that speaks after
+  // the air rules.
   mustOk(applyCommand(state, { kind: "placeBuilding", type: "farm", x: 8, y: 8 }));
   stepTicks(state, 4);
   state.age = 3;
@@ -274,11 +275,13 @@ describe("alerts (states, not instructions)", () => {
       "money",
       "environment",
       "workforce",
+      "workforce",
     ]);
 
     // Mothballing the farm turns the full granary into a draining one: the
     // countdown takes the storage line's slot, and the money line falls away
-    // with the upkeep. No other line changes position.
+    // with the upkeep. The freed hand fills the last camp, so the workforce
+    // rule keeps a single line (access) and every other line keeps its place.
     const draining = strainedColony();
     const farm = Object.values(draining.buildings).find((building) => building.type === "farm");
     if (!farm) throw new Error("farm missing");

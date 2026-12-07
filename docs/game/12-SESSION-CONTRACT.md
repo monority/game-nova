@@ -162,6 +162,13 @@ names — that is the point of S1. None of them changes a game rule.
 | §5 transition | P3 | capture: the Age 2 gate, milestone by milestone |
 | §6 S1/S3 | R1 | `tests/structure.test.ts` copy ratchet lowered; `src/app/ui/copy/` exists |
 
+Step156 (2026-12-07, lot B) adds the labour-ceiling evidence §3 was missing: the
+alert stream now names a workplace the assignment left without a worker and
+states the two levers that free a hand (a house adds one; a mothballed staffed
+post frees one). The line is `info`, so a colony built ahead stays healthy; the
+amber `idle` row beneath it still carries the alarm. Report:
+`docs/roadmap/Step156-workforce-alert.md`.
+
 Captures and the ten measured numbers come from lot G ("one command renders
 the ten figures and the captures"). Until G exists, every claim above is checked
 by hand and dated in the lot's report.

@@ -1,9 +1,9 @@
 # Step155 — L'objectif à l'écran (2026-12-06)
 
 **Statut : LOT A LIVRÉ — le bandeau d'objectif, la promesse et le premier pas
-sont affichés au boot ; aucune règle de jeu n'a bougé.** Les lots B (alerte de
-personnel), C (bilan de fin d'âge) et D (décision owner : large/tall ou hiver
-qui mord) restent ouverts.
+sont affichés au boot ; aucune règle de jeu n'a bougé.** Le lot B (alerte de
+personnel) est livré dans `Step156-workforce-alert.md` ; les lots C (bilan de
+fin d'âge) et D (décision owner : large/tall ou hiver qui mord) restent ouverts.
 
 Ce pas répond au constat du plan de l'âge 1 : le moteur est jouable — la porte
 s'ouvre au tick 37 sur le plateau livré — mais l'écran de départ ne dit pas au
@@ -80,9 +80,11 @@ le stock qu'elle mesure).
 
 ## 5. Suites proposées
 
-1. **Lot B** — alerte nommée quand un poste opérationnel n'a pas d'ouvrier,
-   avec le remède (« une ferme libère une main »). C'est le piège que le
-   parcours de référence contourne à la main (deux huttes reposées à t=2).
+1. ~~**Lot B** — alerte nommée quand un poste opérationnel n'a pas d'ouvrier,
+   avec le remède (« une ferme libère une main »).~~ **LIVRÉ 2026-12-07
+   (Step156)** : la ligne nomme le poste et les deux leviers (une maison ajoute
+   une main, un poste pourvu mis au repos en libère une), en `info` pour ne pas
+   changer le verdict de la colonie.
 2. **Lot C** — bilan de fin d'âge : colons gardés (le contrat promet « tous ses
    colons de départ » mais rien ne le lit), technos, nourriture, tick.
 3. **Lot D** — décision owner : une deuxième voie réelle (maison niveau 2 utile

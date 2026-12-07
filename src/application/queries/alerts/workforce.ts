@@ -1,24 +1,61 @@
 import type { GameState } from "@/domain/simulation/state.js";
+import { BUILDING_DEFINITIONS, type BuildingType } from "@/content/buildings.js";
 import { getStaffingOverview, type StaffingOverview } from "../staffing.js";
 import type { Alert } from "./types.js";
 
 /**
- * Workforce access (Step025, reworked Step057 F5): the staffed/eligible ratio
- * is a permanent stat row now — information without a permanent alert on every
- * tick of a structural shortage (more workplaces than colonists is normal in
- * the D2 opening). The alert stream only carries a fixable defect: an
- * operational workplace that no road reaches. Idle by workforce alone has no
- * state-only remedy and stays out of the alerts (per-building staffing rank
- * remains inspectable).
+ * Workforce (Step025, reworked Step057 F5, reopened Step156): two fixable
+ * defects, one line each.
+ *
+ * - An operational post that the assignment left without a hand. Step057 F5
+ *   kept this out of the stream as permanent noise on a colony with more posts
+ *   than colonists; Step156 reopens it because the stream now states the CAUSE
+ *   and the two measured levers, which is what the age-1 camp trap lacked. The
+ *   line is `info`: the vacancy is a fact about output, not an emergency, so
+ *   the cockpit verdict and the healthy-colony reading stay untouched.
+ * - A workplace no road reaches (Step025, `info` as well).
+ *
+ * Idle for missing input or because the player mothballed the post stays out:
+ * the first is the wood budget's verdict, the second the player's own act, and
+ * both are named per building in the inspection. A colony with no inhabitants
+ * has no workforce to report at all.
  */
-export function workforceAlert(
+export function workforceAlerts(
   state: GameState,
   staffing?: StaffingOverview,
-): Alert | null {
-  const unconnected = (staffing ?? getStaffingOverview(state)).unconnected;
-  if (unconnected === 0) return null;
-  return {
-    severity: "info",
-    message: `Workplaces: ${unconnected} without road access`,
-  };
+): Alert[] {
+  const overview = staffing ?? getStaffingOverview(state);
+  const alerts: Alert[] = [];
+
+  // The posts the assignment rejected for want of HANDS, grouped by kind so a
+  // row of five huts reads once. The catalog's own `displayName` is the name.
+  const vacant = new Map<BuildingType, number>();
+  for (const entry of overview.entries) {
+    if (entry.state !== "idle" || entry.reason !== "no-workers") continue;
+    vacant.set(entry.type, (vacant.get(entry.type) ?? 0) + 1);
+  }
+  if (state.population > 0 && vacant.size > 0) {
+    const names = [...vacant]
+      .map(([type, count]) => ({ name: BUILDING_DEFINITIONS[type].displayName, count }))
+      .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name))
+      .map(({ name, count }) => `${count} ${name}`)
+      .join(" · ");
+    // The hands short are exactly the posts rejected for want of hands — an
+    // idle post waiting for wood is another line's business and must not
+    // inflate this count.
+    const short = [...vacant.values()].reduce((sum, count) => sum + count, 0);
+    const hands = short === 1 ? "1 hand" : `${short} hands`;
+    alerts.push({
+      severity: "info",
+      message: `Workplaces: ${names} without a worker — ${hands} short (a house adds one; a mothballed staffed post frees one)`,
+    });
+  }
+
+  if (overview.unconnected > 0) {
+    alerts.push({
+      severity: "info",
+      message: `Workplaces: ${overview.unconnected} without road access`,
+    });
+  }
+  return alerts;
 }
