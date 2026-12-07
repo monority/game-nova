@@ -1,8 +1,9 @@
 # Step156 — L'alerte de personnel (2026-12-07)
 
 **Statut : LOT B LIVRÉ — un poste opérationnel sans ouvrier est nommé, avec les
-deux remèdes mesurés ; aucune règle de jeu n'a bougé.** Les lots C (bilan de fin
-d'âge) et D (décision owner) restent ouverts.
+deux remèdes mesurés ; aucune règle de jeu n'a bougé.** Les correctifs de la
+vérification (pluriel, e2e) sont dans `Step157-verification-fixes.md`. Les lots C
+(bilan de fin d'âge) et D (décision owner) restent ouverts.
 
 ## 1. Ce qui change
 
@@ -45,11 +46,16 @@ pas de personnel à décrire).
   11 postes) passe toujours ; les trois parcours livrés finissent toutes leurs
   postes pourvus et restent `HEALTHY` — mesuré : **11/11** à t37, **13/13** à
   t143, **16/16** à t193.
-- **e2e complet : 18/20 en 1,9 min**. Les deux rouges sont les mêmes qu'à HEAD,
-  aux mêmes assertions, et ne mentionnent pas la nouvelle ligne :
-  `accessibility.spec.ts:36` (l'annonceur reçoit `Water storage full (80/80)` en
-  plus de la ligne du grenier) et `simulation.spec.ts:106` (fixture de parcs qui
-  paie des fermes d'âge 2 en bois au lieu de planches).
+- **e2e complet : 18/20 en 1,9 min**. Les deux rouges sont antérieurs au lot et
+  ne mentionnent pas la nouvelle ligne. Mesure de la vérification :
+  `simulation.spec.ts:106` échouait **systématiquement** (la fixture ouvre
+  l'âge 2 sans planches alors que `PLANKS_AT_AGE_2` facture ferme, puits et
+  parc en planches, et `D2_PLANKS = 0`), tandis que
+  `accessibility.spec.ts:36` était **intermittent** — 23/30 en
+  `--repeat-each=10`, 7 échecs identiques : l'annonceur recevait
+  `Granary: 1/tick ... · Water storage full`, un changement de kind légitime,
+  parce que la capture précédait l'apparition de la ligne d'eau. Les deux sont
+  corrigés et mesurés dans `Step157-verification-fixes.md` (e2e 20/20).
 - Sonde DOM réelle (vue cockpit, 1280×720, pop 10, un puits ajouté au bord d'une
   route, deux ticks à 1×) : la ligne s'affiche
   `Workplaces: 1 Well without a worker — 1 hand short (a house adds one; a
@@ -76,4 +82,6 @@ pas de personnel à décrire).
    tick, au moment où la porte s'ouvre.
 2. **Lot D** — décision owner : une deuxième voie réelle (maison niveau 2 utile
    ou hiver plus coûteux), mesurée avant/après.
-3. Réparer les deux e2e rouges pré-existants, si le propriétaire le veut.
+3. ~~Réparer les deux e2e rouges pré-existants.~~ **LIVRÉ 2026-12-07
+   (Step157)** : fixture planches, attente de l'ensemble des kinds, et un
+   troisième flake d'onboarding découvert pendant la vérification.
