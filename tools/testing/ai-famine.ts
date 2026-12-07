@@ -15,7 +15,11 @@
  *
  * Usage: node tools/testing/ai-famine.mjs [--ticks N] [--from A] [--to B]
  *        [--variant base|no-wear|small-growth|both] [--pass best|layered|all]
- *        [--json]
+ *        [--getters managed|stock] [--json]
+ *
+ * `--getters` (Step161) swaps the PLAYER's rule, not the game's: `stock` keeps
+ * the wood chain awake while there is food in the granary, instead of resting
+ * it on a per-tick production gap. It is the one measurement Step160 left open.
  */
 import { ticksUntilToolBill, toolReserveTarget, wearActive } from "@/domain/building/tools.js";
 import { foodPerFarm, foodProductionForTick, workingFarms } from "@/domain/production/production.js";
@@ -121,6 +125,8 @@ interface AgeMark {
 interface Pass {
   label: string;
   variant: Variant;
+  /** The player rule actually played (`managed` unless `--getters stock`). */
+  getters: GovernorTuning["getters"];
   rows: Row[];
   drops: Drop[];
   ages: AgeMark[];
@@ -262,6 +268,7 @@ function playPass(
   return {
     label,
     variant,
+    getters: tuning.getters,
     rows,
     drops,
     ages,
@@ -280,9 +287,16 @@ export interface FamineReport {
   passes: Pass[];
 }
 
-function passesFor(which: string): { label: string; tuning: GovernorTuning }[] {
-  const best = { label: "Meilleur joueur mesuré (BEST_MEASURED)", tuning: BEST_MEASURED_TUNING };
-  const layered = { label: "Joueur par couches (LAYERED)", tuning: LAYERED_TUNING };
+function passesFor(
+  which: string,
+  getters: GovernorTuning["getters"],
+): { label: string; tuning: GovernorTuning }[] {
+  const withGetters = (tuning: GovernorTuning) => ({ ...tuning, getters });
+  const best = {
+    label: "Meilleur joueur mesuré (BEST_MEASURED)",
+    tuning: withGetters(BEST_MEASURED_TUNING),
+  };
+  const layered = { label: "Joueur par couches (LAYERED)", tuning: withGetters(LAYERED_TUNING) };
   if (which === "best") return [best];
   if (which === "layered") return [layered];
   return [best, layered];
@@ -294,9 +308,10 @@ export function measureFamine(
   to = DEFAULT_TO,
   variant: Variant = "base",
   which = "best",
+  getters: GovernorTuning["getters"] = "managed",
 ): FamineReport {
   return {
-    passes: passesFor(which).map((pass) =>
+    passes: passesFor(which, getters).map((pass) =>
       playPass(pass.label, pass.tuning, variant, tickBudget, from, to),
     ),
   };
@@ -317,7 +332,9 @@ function dropText(drop: Drop): string {
 
 export function printReport(report: FamineReport): void {
   for (const pass of report.passes) {
-    console.log(`${pass.label} — variante ${pass.variant} — ${pass.finalTick} ticks`);
+    console.log(
+      `${pass.label} — variante ${pass.variant} — getters ${pass.getters} — ${pass.finalTick} ticks`,
+    );
     const ages = pass.ages.length
       ? pass.ages.map((mark) => `âge ${mark.age} à t${mark.tick}`).join(" · ")
       : "aucun changement d'âge";
@@ -378,7 +395,12 @@ export function run(argv: string[]): number {
   if (which !== "best" && which !== "layered" && which !== "all") {
     throw new Error("--pass needs best, layered or all");
   }
-  const report = measureFamine(ticks, from, to, variant, which);
+  const gettersAt = argv.indexOf("--getters");
+  const getters = (gettersAt >= 0 ? argv[gettersAt + 1] : "managed") as GovernorTuning["getters"];
+  if (getters !== "shipped" && getters !== "managed" && getters !== "stock") {
+    throw new Error("--getters needs shipped, managed or stock");
+  }
+  const report = measureFamine(ticks, from, to, variant, which, getters);
   if (argv.includes("--json")) console.log(JSON.stringify(report, null, 2));
   else printReport(report);
   return 0;

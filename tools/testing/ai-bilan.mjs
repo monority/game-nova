@@ -3,7 +3,7 @@
  * AI bilan loader (read-only): loads `ai-bilan.ts` through Vite's SSR module
  * loader so the bench reads the project's own TypeScript and `@/` alias.
  *
- * Usage: node tools/testing/ai-bilan.mjs [--json]
+ * Usage: node tools/testing/ai-bilan.mjs [--ticks N] [--getters managed|stock] [--json]
  */
 import { createServer } from "vite";
 

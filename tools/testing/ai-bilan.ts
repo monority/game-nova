@@ -8,7 +8,10 @@
  * so a long game can be read without replaying it. Nothing is reimplemented,
  * and no file under `src/` moves.
  *
- * Usage: node tools/testing/ai-bilan.mjs [--ticks N] [--json]
+ * Usage: node tools/testing/ai-bilan.mjs [--ticks N] [--getters managed|stock] [--json]
+ *
+ * `--getters` (Step161) swaps the player's wood-chain rule, not the game's:
+ * `stock` keeps the chain awake while the granary holds food.
  */
 import { bilanCopy } from "@/app/ui/copy/objective.js";
 import { maxAge } from "@/content/progression.js";
@@ -64,6 +67,8 @@ interface Drop {
 
 interface Pass {
   label: string;
+  /** The player rule actually played (`managed` unless `--getters stock`). */
+  getters: GovernorTuning["getters"];
   doors: Door[];
   samples: Sample[];
   drops: Drop[];
@@ -172,6 +177,7 @@ function playPass(
   // `onTick`, so no second run is needed to describe the long one.
   return {
     label,
+    getters: tuning.getters,
     doors: [...doors.values()].sort((a, b) => a.age - b.age),
     samples,
     drops,
@@ -194,28 +200,42 @@ export interface AiBilanReport {
   passes: Pass[];
 }
 
-export function measureAiBilan(tickBudget = DEFAULT_TICKS): AiBilanReport {
+export function measureAiBilan(
+  tickBudget = DEFAULT_TICKS,
+  getters: GovernorTuning["getters"] = "managed",
+): AiBilanReport {
   // About 40 readings per pass, whatever the budget: a long run must stay
   // readable without replaying it to describe it.
   const sampleEvery = Math.max(SAMPLE_EVERY, Math.ceil(tickBudget / 40));
+  const withGetters = (tuning: GovernorTuning) => ({ ...tuning, getters });
   return {
     passes: [
+      // The shipped posture stays the shipped posture: `--getters` varies the
+      // competent player, it does not rewrite the one the game ships.
       playPass("AI livrée (SHIPPED_TUNING)", SHIPPED_TUNING, "never", tickBudget, sampleEvery),
       playPass(
         "Meilleur joueur mesuré (BEST_MEASURED)",
-        BEST_MEASURED_TUNING,
+        withGetters(BEST_MEASURED_TUNING),
         "prefer",
         tickBudget,
         sampleEvery,
       ),
-      playPass("Joueur par couches (LAYERED)", LAYERED_TUNING, "prefer", tickBudget, sampleEvery),
+      playPass(
+        "Joueur par couches (LAYERED)",
+        withGetters(LAYERED_TUNING),
+        "prefer",
+        tickBudget,
+        sampleEvery,
+      ),
     ],
   };
 }
 
 export function printReport(report: AiBilanReport): void {
   for (const pass of report.passes) {
-    console.log(`${pass.label} — ${pass.finalTick} ticks on the shipped board`);
+    console.log(
+      `${pass.label} — getters ${pass.getters} — ${pass.finalTick} ticks on the shipped board`,
+    );
     if (pass.doors.length === 0) {
       console.log("  aucune porte ouverte");
     }
@@ -260,7 +280,12 @@ export function run(argv: string[]): number {
   const flag = argv.indexOf("--ticks");
   const ticks = flag >= 0 && argv[flag + 1] ? Number(argv[flag + 1]) : DEFAULT_TICKS;
   if (!Number.isInteger(ticks) || ticks <= 0) throw new Error("--ticks needs a positive integer");
-  const report = measureAiBilan(ticks);
+  const gettersAt = argv.indexOf("--getters");
+  const getters = (gettersAt >= 0 ? argv[gettersAt + 1] : "managed") as GovernorTuning["getters"];
+  if (getters !== "shipped" && getters !== "managed" && getters !== "stock") {
+    throw new Error("--getters needs shipped, managed or stock");
+  }
+  const report = measureAiBilan(ticks, getters);
   if (argv.includes("--json")) console.log(JSON.stringify(report, null, 2));
   else printReport(report);
   return 0;

@@ -5,7 +5,7 @@
  *
  * Usage: node tools/testing/ai-famine.mjs [--ticks N] [--from A] [--to B]
  *        [--variant base|no-wear|small-growth|both] [--pass best|layered|all]
- *        [--json]
+ *        [--getters managed|stock] [--json]
  */
 import { createServer } from "vite";
 
