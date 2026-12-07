@@ -248,6 +248,20 @@ body {
   line-height: 1.35;
 }
 
+/* End-of-age bilan (Step158 lot C): the age's four readings, while the door is
+   open. Readable text (not muted) because it is a result, not advice. */
+.nova-objective-bilan {
+  margin-top: 4px;
+  color: var(--nova-text);
+  font-size: 11px;
+  line-height: 1.35;
+  font-variant-numeric: tabular-nums;
+}
+
+.nova-objective-bilan[hidden] {
+  display: none;
+}
+
 /* --- buttons -------------------------------------------------------------- */
 
 .nova-btn {

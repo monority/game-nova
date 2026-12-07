@@ -120,7 +120,19 @@ export function refreshStats(session: GameSession): void {
   const finalAge = state.age >= maxAge();
   // Same reading for both surfaces: the promise a player sees and the ledger
   // the cockpit keeps can never disagree about the door.
-  ui.updateObjective({ age: state.age, milestones, canAdvance, finalAge });
+  ui.updateObjective({
+    age: state.age,
+    milestones,
+    canAdvance,
+    finalAge,
+    // End-of-age bilan (Step158 lot C): the same reading for the player's
+    // banner; the copy decides to show it only while the door is open.
+    tick: state.tick,
+    population: state.population,
+    ageStartPopulation: state.ageStartPopulation,
+    techs: state.researchedTechs.length,
+    food: state.resources.food,
+  });
   ui.updateProgression({
     age: state.age,
     ageName: AGE_NAMES[state.age] ?? `Age ${state.age}`,

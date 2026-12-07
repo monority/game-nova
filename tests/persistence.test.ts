@@ -44,10 +44,32 @@ function mutating(
 }
 
 describe("save format", () => {
-  it("is SAVE_VERSION 25", () => {
+  it("is SAVE_VERSION 26", () => {
     // v23 (D7, 2026-11-21): the tool stock and the wear flag.
     // v25 (Step152, 2026-12-04): the foraging grounds the opening seeds.
-    expect(SAVE_VERSION).toBe(25);
+    // v26 (Step158 lot C, 2026-12-07): the population the current age began
+    // with, read by the end-of-age bilan.
+    expect(SAVE_VERSION).toBe(26);
+  });
+
+  it("keeps the age-start population, and never invents a loss in an older save", () => {
+    const state = richState();
+    state.population = 12;
+    state.ageStartPopulation = 10;
+    expect(parseSave(serialize(state)).ageStartPopulation).toBe(10);
+
+    // A v25 save never wrote the baseline. The colony it saved is the only
+    // baseline the file can support; reading 0 (or refusing) would turn a
+    // reload into a loss the player never lived through.
+    const legacy = { ...serialize(state), formatVersion: 25 } as Record<string, unknown>;
+    delete legacy.ageStartPopulation;
+    expect(parseSave(legacy).ageStartPopulation).toBe(12);
+
+    for (const bad of [-1, 1.5, "x"]) {
+      expect(() =>
+        parseSave({ ...(serialize(state) as unknown as Record<string, unknown>), ageStartPopulation: bad }),
+      ).toThrow(/ageStartPopulation/);
+    }
   });
 
   it("migrates a v19 save to an empty gauge, keeps a v20 reading exact, and rejects impossible ones", () => {

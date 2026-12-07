@@ -16,7 +16,7 @@ import type { GameState } from "@/domain/simulation/state.js";
  * legacy migration chain (user decision; no legacy saves exist).
  */
 
-export const SAVE_VERSION = 25;
+export const SAVE_VERSION = 26;
 /** Oldest save version this build can migrate forward. */
 export const MIGRATABLE_SAVE_VERSION = 13;
 /**
@@ -59,6 +59,13 @@ interface SaveDocument {
   /** Fractional remainder of the food conservation loss (Step067). */
   foodSpoilCarry: number;
   population: number;
+  /**
+   * v26 (Step158, lot C): the population the current age began with, read by
+   * the objective banner's end-of-age bilan. Absent in older saves, where no
+   * baseline was written: the loader reads the saved population, so a reload
+   * can never claim a loss the file did not record.
+   */
+  ageStartPopulation?: number;
   buildings: Building[];
   roads: Road[];
   buildingCounter: number;
@@ -112,6 +119,7 @@ export function serialize(state: GameState): SaveDocument {
     resources: { ...state.resources },
     foodSpoilCarry: state.foodSpoilCarry,
     population: state.population,
+    ageStartPopulation: state.ageStartPopulation,
     buildings: Object.values(state.buildings).map((b) => ({ ...b })),
     roads: Object.values(state.roads).map((r) => ({ id: r.id, cells: [...r.cells] })),
     buildingCounter: state.buildingCounter,

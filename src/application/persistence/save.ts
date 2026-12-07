@@ -55,7 +55,8 @@ export function parseSave(input: unknown): GameState {
       `unsupported save version: ${String(version)} (expected ${SAVE_VERSION}, migratable from ${MIGRATABLE_SAVE_VERSION})`,
     );
   }
-  // sequential migration chain: v13 -> ... -> v21 -> v22
+  // sequential migration chain: v13 -> ... -> v21 -> v22; v23-v26 added
+  // optional fields whose absence means the old behaviour, so they need no step
   const doc = migrateToCurrent(input);
 
   // The order below is the loader's own: the world first (everything else is
@@ -66,7 +67,7 @@ export function parseSave(input: unknown): GameState {
   const { stock, foodSpoilCarry } = readResources(doc);
   const { buildings, buildingCells } = readBuildings(doc, bounds, world.generated, world);
   const roads = readRoads(doc, bounds, world.generated, buildingCells);
-  const { population, tick, buildingCounter, roadCounter } = readCounters(doc);
+  const { population, ageStartPopulation, tick, buildingCounter, roadCounter } = readCounters(doc);
   const { pollution, waterPressure, waterCrisisTicks, waterReserveLatched, age } =
     readEnvironment(doc);
   const researchedTechs = readTechs(doc);
@@ -79,6 +80,7 @@ export function parseSave(input: unknown): GameState {
     resources: stock,
     foodSpoilCarry,
     population,
+    ageStartPopulation,
     buildings,
     roads,
     woodDeposits: world.woodDeposits,

@@ -47,6 +47,51 @@ export function firstMoveCopy(age: number): string | null {
 }
 
 /**
+ * End-of-age bilan (Step158, lot C): the four readings the session contract
+ * makes a promise about — `docs/game/12-SESSION-CONTRACT.md` §1 says the
+ * player reaches the next age "with every colonist they started with", and
+ * nothing read that clause until this line existed.
+ *
+ * It appears when the door OPENS, not after the player presses it: at that
+ * moment the age is finished and its figures are still the ones the player
+ * played. Advancing hides it (the next age has its own door, still shut), and
+ * the last age has no door to open.
+ */
+export interface BilanInfo {
+  age: number;
+  tick: number;
+  population: number;
+  /** Population when this age began: the baseline "colons gardés" reads. */
+  ageStartPopulation: number;
+  techs: number;
+  food: number;
+  canAdvance: boolean;
+  finalAge: boolean;
+}
+
+function plural(count: number, one: string, many: string): string {
+  return `${Math.floor(count)} ${count > 1 ? many : one}`;
+}
+
+export function bilanCopy(info: BilanInfo): string | null {
+  if (!info.canAdvance || info.finalAge) return null;
+  const kept = Math.min(info.population, info.ageStartPopulation);
+  // A colony that started the age empty (the `?empty=1` opening) has no
+  // baseline to keep: printing "0/0" would read as a loss. It counts what it
+  // has instead. A save written before v26 is read with its saved population
+  // as the baseline, so it never lands here either.
+  const colonists =
+    info.ageStartPopulation > 0
+      ? `${Math.floor(kept)}/${Math.floor(info.ageStartPopulation)} colons gardés`
+      : plural(info.population, "colon", "colons");
+  return (
+    `Bilan de l'âge ${info.age} — tick ${Math.floor(info.tick)} · ${colonists} · ` +
+    `${plural(info.techs, "technologie", "technologies")} · ` +
+    `${plural(info.food, "nourriture", "nourritures")}`
+  );
+}
+
+/**
  * The gate line under the four rows. It says what the door is and what is left,
  * never a number the player cannot act on: `2/4` lives on the rows, this line
  * says whether the age can be left and what waits after it.

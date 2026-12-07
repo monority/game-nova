@@ -1,7 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { AGE_MILESTONES } from "@/content/progression.js";
 import type { MilestoneStatus } from "@/domain/progression/progression.js";
-import { firstMoveCopy, gateCopy, promiseCopy } from "@/app/ui/copy/objective.js";
+import {
+  bilanCopy,
+  firstMoveCopy,
+  gateCopy,
+  promiseCopy,
+  type BilanInfo,
+} from "@/app/ui/copy/objective.js";
 
 /**
  * The objective banner's words (Step155 lot A). The DOM panel itself has no
@@ -12,6 +18,20 @@ import { firstMoveCopy, gateCopy, promiseCopy } from "@/app/ui/copy/objective.js
 
 function status(id: string, done: boolean): MilestoneStatus {
   return { id, label: id, threshold: 1, value: done ? 1 : 0, done };
+}
+
+function bilan(overrides: Partial<BilanInfo> = {}): BilanInfo {
+  return {
+    age: 1,
+    tick: 37,
+    population: 14,
+    ageStartPopulation: 10,
+    techs: 2,
+    food: 100,
+    canAdvance: true,
+    finalAge: false,
+    ...overrides,
+  };
 }
 
 describe("objective copy", () => {
@@ -35,5 +55,26 @@ describe("objective copy", () => {
     expect(gateCopy(1, half.map(({ id }) => status(id, true)), true, false)).toBe(
       "Porte ouverte — passe à l'âge 2.",
     );
+  });
+
+  it("reads the contract's promise as a bilan when the door opens", () => {
+    // docs/game/12-SESSION-CONTRACT.md §1: "every colonist they started with".
+    // The measured line: 14 colonists at the gate, all ten starting ones kept.
+    expect(bilanCopy(bilan())).toBe(
+      "Bilan de l'âge 1 — tick 37 · 10/10 colons gardés · 2 technologies · 100 nourritures",
+    );
+    // A colonist who left is stated as a loss, not swallowed by the total.
+    expect(bilanCopy(bilan({ population: 8 }))).toContain("8/10 colons gardés");
+    // An age that began empty has no baseline: it counts what it has.
+    expect(bilanCopy(bilan({ ageStartPopulation: 0, population: 2, techs: 0, food: 60 }))).toBe(
+      "Bilan de l'âge 1 — tick 37 · 2 colons · 0 technologie · 60 nourritures",
+    );
+    // French plural only above one.
+    expect(bilanCopy(bilan({ techs: 1, food: 1 }))).toContain("1 technologie · 1 nourriture");
+  });
+
+  it("shows no bilan while the door is shut, nor in the last age", () => {
+    expect(bilanCopy(bilan({ canAdvance: false }))).toBeNull();
+    expect(bilanCopy(bilan({ age: 3, canAdvance: true, finalAge: true }))).toBeNull();
   });
 });

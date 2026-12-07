@@ -306,12 +306,22 @@ export function readRoads(
 /** Les compteurs de la colonie : combien d'êtres, de ticks, de bâtiments, de routes. */
 export function readCounters(doc: Record<string, unknown>): {
   population: number;
+  ageStartPopulation: number;
   tick: number;
   buildingCounter: number;
   roadCounter: number;
 } {
+  const population = expectNonNegativeInt(doc.population, "population");
   return {
-    population: expectNonNegativeInt(doc.population, "population"),
+    population,
+    // v26 (Step158, lot C): the age's starting population, read by the
+    // end-of-age bilan. A save written before v26 never recorded one, and the
+    // only baseline its file can support is the colony it saved — claiming a
+    // loss from a number the save never held would be an invented reading.
+    ageStartPopulation:
+      doc.ageStartPopulation === undefined
+        ? population
+        : expectNonNegativeInt(doc.ageStartPopulation, "ageStartPopulation"),
     tick: expectNonNegativeInt(doc.tick, "tick"),
     buildingCounter: expectPositiveInt(doc.buildingCounter, "buildingCounter"),
     roadCounter: expectPositiveInt(doc.roadCounter, "roadCounter"),

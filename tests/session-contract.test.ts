@@ -100,7 +100,16 @@ describe("session contract (docs/game/12-SESSION-CONTRACT.md)", () => {
     expect(opened.resources.food).toBeGreaterThanOrEqual(100);
     // The door really is the one the page names: the two Age-1 technologies.
     expect([...opened.researchedTechs].sort()).toEqual([...TECHS].sort());
+    // §1's win condition, read at last (Step158 lot C): the player reaches
+    // Age 2 "with every colonist they started with". The opening's ten are
+    // all still there, and the banner's bilan reads that against the baseline.
+    expect(opened.ageStartPopulation).toBe(10);
+    expect(opened.population, "a starting colonist was lost").toBeGreaterThanOrEqual(
+      opened.ageStartPopulation,
+    );
+    // Crossing the door sets the next age's baseline to the colony that crossed.
     expect(state.age).toBe(2);
+    expect(state.ageStartPopulation).toBe(opened.population);
   });
 
   it("passive line does not reach Age 2: the gate asks for research", () => {

@@ -35,6 +35,15 @@ export interface GameState {
   foodSpoilCarry: number;
   /** Aggregate population (ADR-004): one number, no individual entities. */
   population: number;
+  /**
+   * Population when the CURRENT age began (Step158, lot C). The session
+   * contract (`docs/game/12-SESSION-CONTRACT.md` §1) promises the player
+   * reaches the next age "with every colonist they started with", and the
+   * end-of-age bilan on the objective banner reads that promise against this
+   * baseline. Boot: the opening's colonists; on advance: the colony that
+   * crossed the door. Persisted (v26): a reload must not invent a loss.
+   */
+  ageStartPopulation: number;
   buildings: Record<string, Building>;
   roads: Record<string, Road>;
   /** Finite cell-keyed deposits; exhausted entries remain at 0. */
@@ -122,6 +131,7 @@ export function createInitialState(
     resources: createInitialResourceStock(),
     foodSpoilCarry: 0,
     population: 0,
+    ageStartPopulation: 0,
     buildings: {},
     roads: {},
     woodDeposits: normalizeDeposits(config.woodDeposits ?? []),
@@ -147,6 +157,9 @@ export function createInitialState(
   prePlaceColonyCenter(state);
   if (options.opening === "empty") grantEmptyOpening(state);
   else composeD2Colony(state);
+  // The first age starts with the colony the opening composed: ten colonists
+  // for the shipped D2 board, none for `?empty=1`.
+  state.ageStartPopulation = state.population;
   return state;
 }
 

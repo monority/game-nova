@@ -98,9 +98,20 @@ test.describe("NOVA progression", () => {
 
     // --- advance to Age 2 via the panel button (UI) ---
     await expect(objective).toContainText("Porte ouverte — passe à l'âge 2.");
+    // Step158 lot C: the open door carries the age's bilan — the contract's
+    // "every colonist they started with" is read on screen, not only written.
+    // The fixture grew the colony by hand, so the baseline is the opening's ten.
+    await expect(objective).toContainText("Bilan de l'âge 1");
+    await expect(objective).toContainText("10/10 colons gardés");
+    // The banner is clamp(220px, …, 340px): the bilan must wrap inside it, not
+    // push the panel wider than its column.
+    const overflow = await objective.evaluate((el) => el.scrollWidth - el.clientWidth);
+    expect(overflow, "the bilan overflows the banner horizontally").toBeLessThanOrEqual(0);
     const advance1 = page.locator("button[data-action='advance-age']");
     await expect(advance1).toBeVisible();
     await advance1.click();
+    // The bilan belongs to the age that just ended: the new age's door is shut.
+    await expect(objective).not.toContainText("Bilan de l'âge 1");
     expect(await page.evaluate(() => window.__nova!.getState().age)).toBe(2);
     await expect(page.locator("#progression")).toContainText("Age of Expansion (Age 2)");
     // Age-2 set renders (four Step021 dimensions, no market since Step065)

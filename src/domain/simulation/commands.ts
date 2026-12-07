@@ -207,6 +207,9 @@ function applyAdvanceAge(state: GameState): CommandResult {
   if (state.age >= maxAge()) return { ok: false, reason: "maxAgeReached" };
   if (!canAdvanceAge(state)) return { ok: false, reason: "milestonesIncomplete" };
   state.age += 1;
+  // The new age's baseline is the colony that crossed the door (Step158, lot
+  // C): the end-of-age bilan reads "colons gardés" against it.
+  state.ageStartPopulation = state.population;
   return { ok: true };
 }
 

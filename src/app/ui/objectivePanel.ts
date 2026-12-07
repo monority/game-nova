@@ -1,6 +1,13 @@
 import type { MilestoneStatus } from "@/domain/progression/progression.js";
 import { panel } from "./kit.js";
-import { firstMoveCopy, gateCopy, objectiveTitleCopy, promiseCopy } from "./copy/objective.js";
+import {
+  bilanCopy,
+  firstMoveCopy,
+  gateCopy,
+  objectiveTitleCopy,
+  promiseCopy,
+  type BilanInfo,
+} from "./copy/objective.js";
 
 /**
  * Objective panel (Step155 lot A, `docs/game/12-SESSION-CONTRACT.md` §7 P2):
@@ -14,11 +21,8 @@ import { firstMoveCopy, gateCopy, objectiveTitleCopy, promiseCopy } from "./copy
  * button is not a goal.
  */
 
-export interface ObjectiveInfo {
-  age: number;
+export interface ObjectiveInfo extends BilanInfo {
   milestones: MilestoneStatus[];
-  canAdvance: boolean;
-  finalAge: boolean;
 }
 
 interface ObjectivePanel {
@@ -40,7 +44,10 @@ export function createObjectivePanel(): ObjectivePanel {
   const promise = line("nova-objective-promise");
   const move = line("nova-objective-move");
   const gate = line("nova-objective-gate");
-  element.append(kicker, promise, move, gate);
+  // End-of-age bilan (Step158 lot C): rendered only while the door is open.
+  const bilan = line("nova-objective-bilan");
+  bilan.hidden = true;
+  element.append(kicker, promise, move, gate, bilan);
 
   // The promise and the first move are per-age; the gate line moves with the
   // milestones. Cached so a tick that changes nothing writes nothing.
@@ -48,6 +55,7 @@ export function createObjectivePanel(): ObjectivePanel {
   let lastMoveHidden: boolean | null = null;
   let lastGate = "";
   let lastOpen = false;
+  let lastBilan: string | null | undefined;
 
   function update(info: ObjectiveInfo): void {
     if (info.age !== lastAge) {
@@ -71,6 +79,12 @@ export function createObjectivePanel(): ObjectivePanel {
     if (info.canAdvance !== lastOpen) {
       lastOpen = info.canAdvance;
       gate.classList.toggle("nova-value--ok", info.canAdvance);
+    }
+    const bilanText = bilanCopy(info);
+    if (bilanText !== lastBilan) {
+      lastBilan = bilanText;
+      bilan.hidden = bilanText === null;
+      bilan.textContent = bilanText ?? "";
     }
   }
 

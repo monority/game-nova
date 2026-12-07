@@ -88,8 +88,8 @@ describe("technology research", () => {
 
 describe("progression persistence", () => {
   it("round-trips age + techs, migrates v15, rejects unknown techs, and stays deterministic", () => {
-    // v25 (Step152, 2026-12-04): the foraging grounds the opening seeds.
-    expect(SAVE_VERSION).toBe(25);
+    // v26 (Step158 lot C, 2026-12-07): the age-start population.
+    expect(SAVE_VERSION).toBe(26);
     const state = freshState();
     state.age = 2;
     state.researchedTechs = ["cropRotation", "masonry"];
