@@ -81,17 +81,29 @@ test.describe("NOVA onboarding", () => {
 
     // the first upgrade the game offers: one more colonist, and a colony that holds it.
     // The home counts only once it is operational, so the capacity moves first.
-    await page.getByRole("button", { name: "8x", exact: true }).click();
-    await expect
-      .poll(async () => page.evaluate(() => window.__nova!.stats().housingCapacity), {
-        timeout: 15_000,
-      })
-      .toBe(11);
+    // Step at 1x with a tick budget (Step164). The construction is two ticks,
+    // but the wall-clock poll at 8x ran the opening for as long as the runner
+    // needed: measured, the eleventh colonist was admitted at tick 24-31 with
+    // 15-21 food left of the opening's 60. The 20-tick window below then
+    // crossed the granary's edge and the run lost the colonist to a one-tick
+    // starvation, for the runner's timing rather than the colony's. Assertions
+    // are unchanged; only the clock is pinned (tick 3: construction + one).
+    const beforeBuild = await page.evaluate(() => window.__nova!.getState().tick);
+    await page.getByRole("button", { name: "1x", exact: true }).click();
+    await page.waitForFunction(
+      (tick) => {
+        const handle = window.__nova!;
+        return handle.getState().tick >= tick + 3 && handle.stats().housingCapacity === 11;
+      },
+      beforeBuild,
+      { timeout: 10_000 },
+    );
     // Freeze the exact admission. The window below is measured in SIMULATED
-    // ticks, but every poll before it lets the game run at 8x; at eleven
-    // mouths the granary is negative, so a window that starts wherever the
-    // runner happens to read the state measures the runner, not the colony.
-    // Measured: 1 run in 10 was red here, after the food had already emptied.
+    // ticks; at eleven mouths the granary is negative, so a window that starts
+    // wherever the runner happens to read the state measures the runner, not
+    // the colony. That is what the 8x poll above did (admission at tick 24-31
+    // with 15-21 food): 3 of 8 runs at three concurrent loads lost the colonist
+    // to the stock emptying inside the window.
     const admissionHandle = await page.waitForFunction(() => {
       const state = window.__nova!.getState();
       return state.population === 11 ? { tick: state.tick } : false;
@@ -108,7 +120,10 @@ test.describe("NOVA onboarding", () => {
     // not a fixed "tick > 30": the old absolute bound made the reading land
     // wherever a busy runner scheduled the next evaluate (runs 95, 97 and 99
     // were red on it), and starting the relative window late was the same race.
-    await page.getByRole("button", { name: "8x", exact: true }).click();
+    // The window stays 20 ticks; it is stepped at 1x (one tick per poll is the
+    // most a 250 ms poll can overshoot) so the reading lands on the tick it
+    // names rather than wherever an 8x burst happened to be.
+    await page.getByRole("button", { name: "1x", exact: true }).click();
     await expect
       .poll(async () => page.evaluate(() => window.__nova!.getState().tick), { timeout: 20_000 })
       .toBeGreaterThanOrEqual(admitted.tick + 20);
