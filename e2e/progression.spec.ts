@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { pause, waitForTick } from "./helpers.js";
+import { pause } from "./helpers.js";
 
 test.describe("NOVA progression", () => {
   test("age progression loop: Age 1 → 2 → 3 through the progression panel", async ({ page }) => {
@@ -55,19 +55,27 @@ test.describe("NOVA progression", () => {
     expect(built.ok).toBe(true);
 
     // Construction is two ticks: the buildings row counts OPERATIONAL
-    // buildings, so the door is still shut until they land.
-    await page.getByRole("button", { name: "8x", exact: true }).click();
-    await waitForTick(page, 6);
+    // buildings, so the door is still shut until they land. Step at 1x with a
+    // tick budget instead of a wall-clock wait at 8x (measured: the burst ran
+    // to tick 54-92 depending on the load). The hand-grown colony eats faster
+    // than its five farms produce, so a long burst ate the granary — and, past
+    // zero, the population — below the gate before the run could read it.
+    const beforeBuild = await page.evaluate(() => window.__nova!.getState().tick);
+    await page.getByRole("button", { name: "1x", exact: true }).click();
+    await page.waitForFunction((tick) => window.__nova!.getState().tick >= tick + 3, beforeBuild, {
+      timeout: 10_000,
+    });
     await pause(page);
 
-    // The warm-up at 8x runs past the 2-tick construction, and the colony eats
-    // through the granary set at boot (measured 2026-12-06: 45 food at tick 19
-    // where the door asks 100). Top the fixture up AFTER the pause instead of
-    // racing the clock, then run exactly one tick so the panels repaint; the
-    // gate is untouched — it still needs food >= 100.
+    // Re-state the fixture with the clock stopped: the population and the
+    // granary are scenario facts here, not something the opening's five farms
+    // are asked to sustain. Then run exactly one tick so the panels repaint;
+    // the gate is untouched — it still needs food >= 100 and 14 colonists.
     const pausedAt = await page.evaluate(() => window.__nova!.getState().tick);
     await page.evaluate(() => {
-      window.__nova!.getState().resources.food = 180;
+      const s = window.__nova!.getState();
+      s.resources.food = 180;
+      s.population = 14;
     });
     await page.getByRole("button", { name: "1x", exact: true }).click();
     await page.waitForFunction((tick) => window.__nova!.getState().tick > tick, pausedAt, {
@@ -142,14 +150,21 @@ test.describe("NOVA progression", () => {
         }
       }
     });
-    // Admission is one colonist per tick once the bed lands; at 8x the single
-    // injected granary is eaten before the assertions read it (measured
-    // 2026-12-06: 0 food, 12/15 colonists at the Age-2 gate). Grow at 1x so the
-    // wait cannot overshoot the stock it is measuring.
+    // Admission is one colonist per tick once the bed lands, so the growth is
+    // bounded by construction + one admission — three ticks. The wait still
+    // carries an explicit budget (Step164): an open-ended wait on this
+    // deficit colony drained the granary under the Age-2 gate (measured 54/60
+    // at the failure) and the advance button this step is about never appeared.
+    const beforeGrow = await page.evaluate(() => window.__nova!.getState().tick);
     await page.getByRole("button", { name: "1x", exact: true }).click();
-    await page.waitForFunction(() => window.__nova!.getState().population >= 15, undefined, {
-      timeout: 30_000,
-    });
+    await page.waitForFunction(
+      (tick) => {
+        const s = window.__nova!.getState();
+        return s.tick >= tick + 4 && s.population >= 15;
+      },
+      beforeGrow,
+      { timeout: 10_000 },
+    );
     await pause(page);
 
     // --- research the three age-2 technologies via the panel (UI) ---
