@@ -2,7 +2,9 @@ import * as THREE from "three";
 import type { GameState } from "@/domain/simulation/state.js";
 import {
   computeAccessWarnings,
+  computeCauseWarnings,
   computeOverlay,
+  type CauseMark,
   type OverlayMode,
   type OverlayTint,
 } from "../overlay.js";
@@ -45,6 +47,30 @@ function accessMarker(): THREE.Group {
   return marker;
 }
 
+/**
+ * One sign per fixable cause (Step164), on the same mast as the road sign but
+ * readable by SHAPE first: one bar = no hand, two = no material, three = no
+ * tool, and the road keeps the bar-and-dot it already had. Colour alone would
+ * fail a colour-blind player and at 1× the bars are a few pixels.
+ */
+const CAUSE_STYLE: Record<Exclude<CauseMark, "disconnected">, { color: number; bars: number }> = {
+  no_workers: { color: 0xd9a44a, bars: 1 },
+  insufficient_input: { color: 0xa0a8b6, bars: 2 },
+  no_tools: { color: 0xb07ad9, bars: 3 },
+};
+
+function causeMarker(bars: number, color: number): THREE.Group {
+  const material = new THREE.MeshBasicMaterial({ color });
+  const marker = new THREE.Group();
+  for (let i = 0; i < bars; i++) {
+    const bar = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.42, 0.08), material);
+    bar.position.set((i - (bars - 1) / 2) * 0.18, 0.62, 0);
+    marker.add(bar);
+  }
+  marker.position.y = 1;
+  return marker;
+}
+
 function plotMarker(): THREE.Mesh {
   const plot = new THREE.Mesh(
     new THREE.BoxGeometry(TILE * 0.92, 0.04, TILE * 0.92),
@@ -62,6 +88,9 @@ export function buildBuildings(
   const group = new THREE.Group();
   const tints = new Map(computeOverlay(state, overlayMode).map((c) => [c.key, c.tint]));
   const accessWarnings = new Set(computeAccessWarnings(state));
+  const causeWarnings = new Map(
+    (overlayMode === "causes" ? computeCauseWarnings(state) : []).map((mark) => [mark.key, mark.cause]),
+  );
   for (const building of Object.values(state.buildings)) {
     const key = `${building.x},${building.y}`;
     const tint = tints.get(key);
@@ -100,7 +129,15 @@ export function buildBuildings(
       });
       meshes.add(plotMarker());
     }
-    if (accessWarnings.has(key)) meshes.add(accessMarker());
+    const cause = causeWarnings.get(key);
+    if (cause === "disconnected") {
+      // The causes mode already draws the road sign for this one; drawing the
+      // always-on sign as well would stack two masts on the same roof.
+      meshes.add(accessMarker());
+    } else {
+      if (accessWarnings.has(key)) meshes.add(accessMarker());
+      if (cause !== undefined) meshes.add(causeMarker(CAUSE_STYLE[cause].bars, CAUSE_STYLE[cause].color));
+    }
     group.add(meshes);
   }
   return group;

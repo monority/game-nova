@@ -16,6 +16,7 @@ import { waterBalancePerTick } from "@/domain/water/water.js";
 import { buildLogisticsMap, logisticsEfficiencyPercent } from "@/domain/logistics/logistics.js";
 import { allRoadCells } from "@/domain/road/road.js";
 import { isEligibleWorkplace } from "@/domain/jobs/jobs.js";
+import { buildingActivity } from "@/domain/building/activity.js";
 import { BUILDING_DEFINITIONS } from "@/content/buildings.js";
 
 /**
@@ -26,6 +27,7 @@ import { BUILDING_DEFINITIONS } from "@/content/buildings.js";
 export type OverlayMode =
   | "none"
   | "staffing"
+  | "causes"
   | "deposits"
   | "food"
   | "water"
@@ -62,6 +64,40 @@ function tintOf(building: Building): string {
  * and mothballed buildings are excluded — they are not producing for another
  * reason, and the cockpit already states which.
  */
+/**
+ * Why a post that exists is not producing — in the world, not in a sentence
+ * (Step164). The verdict is the tick's own (`buildingActivity`), so the sign
+ * over a roof cannot name a cause the simulation did not apply. Under-
+ * construction sites and mothballed posts are excluded: the first is not built
+ * yet, the second is the player's own act, and the panel already names both.
+ *
+ * A workplace with no road is included here (the always-on sign keeps its own
+ * job); this mode is the one place all four fixable causes can be READ at once.
+ */
+export type CauseMark = "no_workers" | "insufficient_input" | "no_tools" | "disconnected";
+
+interface CauseWarning {
+  key: string;
+  cause: CauseMark;
+}
+
+export function computeCauseWarnings(state: GameState): CauseWarning[] {
+  const marks: CauseWarning[] = [];
+  for (const building of Object.values(state.buildings)) {
+    if (BUILDING_DEFINITIONS[building.type].jobCapacity <= 0) continue;
+    const activity = buildingActivity(state, building);
+    if (
+      activity === "no_workers" ||
+      activity === "insufficient_input" ||
+      activity === "no_tools" ||
+      activity === "disconnected"
+    ) {
+      marks.push({ key: cellKey(building.x, building.y), cause: activity });
+    }
+  }
+  return marks;
+}
+
 export function computeAccessWarnings(state: GameState): string[] {
   const roadCells = allRoadCells(state.roads);
   return Object.values(state.buildings)
@@ -98,6 +134,7 @@ export function computeOverlay(state: GameState, mode: OverlayMode): OverlayCell
     case "pollution": return computePollutionOverlay(state);
     case "population": return computePopulationOverlay(state);
     case "staffing": return computeStaffingOverlay(state);
+    case "causes": return cells; // the signs over the roofs carry the cause
     case "logistics": return computeLogisticsOverlay(state);
     case "deposits": return cells; // deposit markers carry the data, not buildings
   }

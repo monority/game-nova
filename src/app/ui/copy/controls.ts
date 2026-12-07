@@ -47,6 +47,8 @@ export const SCENARIO_COPY = {
 export const OVERLAY_LEGENDS: Record<OverlayMode, string> = {
   none: "Aucune teinte d'overlay",
   staffing: "Emploi : vert occupé · ambre sans ouvrier ou sans route · gris au repos",
+  causes:
+    "Causes : un panneau par poste qui ne produit pas — 1 barre sans ouvrier · 2 barres sans matière · 3 barres sans outil · barre et point sans route",
   deposits: "Gisements : les marqueurs donnent le bois/pierre restant",
   food: "Nourriture : les fermes montrent le bilan de la colonie — vert ok · ambre déficit · gris à l'arrêt",
   water: "Eau : les puits montrent le bilan d'eau de la colonie — vert ok · ambre déficit · gris à l'arrêt",
@@ -61,6 +63,7 @@ export const OVERLAY_LEGENDS: Record<OverlayMode, string> = {
 export const OVERLAY_LABEL: Record<OverlayMode, string> = {
   none: "Aucun overlay",
   staffing: "Emploi",
+  causes: "Causes",
   deposits: "Gisements",
   food: "Nourriture",
   water: "Eau",

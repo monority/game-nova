@@ -218,6 +218,7 @@ test.describe("NOVA interaction flows", () => {
     // each click rebuilds the tinted meshes, so a renderer error surfaces here
     for (const mode of [
       "staffing",
+      "causes",
       "deposits",
       "food",
       "water",

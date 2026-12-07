@@ -6,6 +6,7 @@ import { OVERLAY_LABEL, OVERLAY_LEGENDS } from "../../copy/controls.js";
 const OVERLAY_MODES: OverlayMode[] = [
   "none",
   "staffing",
+  "causes",
   "deposits",
   "food",
   "water",

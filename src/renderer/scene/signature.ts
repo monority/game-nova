@@ -4,7 +4,7 @@ import {
   environmentalQuality,
 } from "@/domain/environment/environment.js";
 import { housingCapacity } from "@/domain/population/population.js";
-import type { OverlayMode } from "../overlay.js";
+import { computeCauseWarnings, type OverlayMode } from "../overlay.js";
 
 /**
  * What each dynamic scene group depends on, as comparable strings (Step105).
@@ -51,6 +51,13 @@ function buildingSignature(state: GameState, overlayMode: OverlayMode): string {
   // exclamation mark floating over a workplace that is now connected.
   for (const road of Object.values(state.roads)) {
     parts.push(`${road.id}:${road.cells.join(" ")}`);
+  }
+  // The cause signs read stocks (wood, planks, tools) as well as the building
+  // row above, so the marks themselves are the signature in that mode: a
+  // workshop that starts producing the tick timber arrives must lose its sign
+  // without waiting for an unrelated change.
+  if (overlayMode === "causes") {
+    for (const mark of computeCauseWarnings(state)) parts.push(`${mark.key}:${mark.cause}`);
   }
   return parts.join("|");
 }

@@ -5,6 +5,7 @@ import { applyCommand } from "@/domain/simulation/commands.js";
 import { stepTicks } from "@/domain/simulation/tick.js";
 import {
   computeAccessWarnings,
+  computeCauseWarnings,
   computeOverlay,
   type OverlayCell,
   type OverlayMode,
@@ -146,3 +147,55 @@ describe("resource contributors (drill-down)", () => {
 
 });
 
+describe("cause warnings (Step164)", () => {
+  it("marks why a post is not producing, from the tick's own verdict", () => {
+    // One hand for two posts: the farm takes it (food first), the well and the
+    // workshop are short of a hand — not of anything else.
+    const starved = staffedColony();
+    starved.population = 1;
+    const marks = new Map(computeCauseWarnings(starved).map((m) => [m.key, m.cause]));
+    expect(marks.get(cellKey(1, 1))).toBe("no_workers");
+    expect(marks.get(cellKey(1, 2))).toBe("no_workers");
+    expect(marks.has(cellKey(1, 0))).toBe(false); // the farm works
+    for (const home of residences(starved)) expect(marks.has(cellKey(home.x, home.y))).toBe(false);
+
+    // No road: the always-on sign's case, named here as its own cause.
+    const stranded = freshState();
+    stripToAnchor(stranded);
+    stranded.resources.money = 400;
+    const spot = freeCell(stranded);
+    mustOk(applyCommand(stranded, { kind: "placeBuilding", type: "farm", x: spot.x, y: spot.y }));
+    stepTicks(stranded, 6);
+    expect(computeCauseWarnings(stranded)).toEqual([{ key: cellKey(spot.x, spot.y), cause: "disconnected" }]);
+
+    // Staffed but out of material: enough hands, no timber for the batch.
+    const dry = staffedColony();
+    dry.population = 3;
+    dry.resources.wood = 0;
+    const dryMarks = new Map(computeCauseWarnings(dry).map((m) => [m.key, m.cause]));
+    expect(dryMarks.get(cellKey(1, 2))).toBe("insufficient_input");
+    expect(dryMarks.has(cellKey(1, 0))).toBe(false);
+
+    // The bill the post cannot pay: the tick publishes the rest, the sign
+    // reads it rather than recomputing a stock.
+    const unpaid = staffedColony();
+    unpaid.population = 3; // every post holds a hand, so the bill is the cause
+    const shop = unpaid.buildings[idOf(unpaid, (b) => b.type === "workshop")];
+    if (!shop) throw new Error("workshop missing");
+    unpaid.restingWorkplaces[shop.id] = true;
+    expect(computeCauseWarnings(unpaid).find((m) => m.key === cellKey(1, 2))?.cause).toBe("no_tools");
+
+    // A site under construction and a mothballed post are not "a cause": the
+    // player made one of them, and the other is not built yet.
+    const building = staffedColony();
+    mustOk(applyCommand(building, { kind: "placeRoads", cells: [cellKey(0, 3)] }));
+    mustOk(applyCommand(building, { kind: "placeBuilding", type: "farm", x: 1, y: 3 }));
+    expect(computeCauseWarnings(building).some((m) => m.key === cellKey(1, 3))).toBe(false);
+    mustOk(applyCommand(building, {
+      kind: "setBuildingActive",
+      id: idOf(building, (b) => b.type === "well"),
+      active: false,
+    }));
+    expect(computeCauseWarnings(building).some((m) => m.key === cellKey(1, 1))).toBe(false);
+  });
+});
