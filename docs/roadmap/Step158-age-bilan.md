@@ -73,13 +73,27 @@ Règles de la copie, toutes épinglées :
   porte (`Bilan de l'âge 1`, `10/10 colons gardés`), vérifié qu'il ne déborde
   pas la colonne (`scrollWidth <= clientWidth`) et qu'il disparaît après le
   passage d'âge.
-- e2e complet : **20/20 en 1,5 min**.
+- e2e complet : **20/20 en 1,3 min**.
+- Captures (`tools/dev/capture-bilan.mjs`, 1440×900, dpr 2) : la porte de
+  l'âge 1 rejouée par l'interface, photographiée à l'ouverture. Mesuré :
+  bandeau **362 px de large**, `scrollWidth - clientWidth = 0`, hauteur
+  **114,7 px** dont **33,7 px apportés par le bilan** (29,7 px = deux lignes
+  de 14,85 px) ; bilan masqué, le bandeau retombe à 81,0 px. La capture après
+  le passage montre le bandeau de l'âge 2 sans bilan.
+
+| Bandeau à la porte ouverte | Après le passage à l'âge 2 |
+| --- | --- |
+| ![Bilan de l'âge 1](assets/Step158-objective-bilan.png) | ![Bandeau de l'âge 2](assets/Step158-door-age2.png) |
+
+Vue complète du plateau à la porte ouverte :
+[Step158-door-age1.png](assets/Step158-door-age1.png).
 
 ## 5. Limites
 
-- Aucune capture d'écran : la ligne est vérifiée par le texte exact, le test
-  unitaire et l'e2e, pas revue à l'œil. La hauteur ajoutée au bandeau
-  (une à trois lignes de 11 px) n'a pas été mesurée en capture.
+- La capture a été revue à l'œil (2026-12-07) : le bilan tient sur deux lignes
+  dans le bandeau, sans débordement ni troncature, et disparaît au passage
+  d'âge. Non couvert : le rendu à 1024 px de large et les polices système
+  autres que celles du conteneur de test.
 - Aucun playtest humain : on ne sait pas si le joueur comprend « colons
   gardés » ni s'il lit le bilan avant de cliquer sur « passer ».
 - Une sauvegarde v25 rechargée en cours d'âge prend sa population sauvegardée
