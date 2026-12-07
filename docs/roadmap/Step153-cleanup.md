@@ -9,7 +9,7 @@ corrections sont des PROPOSITIONS, exécutées une par une, jamais en bloc.
 | P1 — couche `app` découpée | **FAIT** (§4) |
 | P2 — `isFoodPost`, `isWorking` | **FAIT** (§4) |
 | P3 — banc self-play | **PARTIEL** : boucle MVP verte ; routes payantes et entretien décalés à l'âge 3 (décision 2026-12-05) ; 18 gardes à re-mesurer quand le prix en argent existera (§4) |
-| P4 — 60 exports orphelins | à faire |
+| P4 — 60 exports orphelins | **FAIT** (§4, pas 8 : `EXPORT_BASELINE` 41 → 0, 0 périmé sur 71 gardes) |
 | P5 — `STATE.md` redevient un état | à faire |
 | P6 — cycle de vie des docs d'étape | à faire |
 
