@@ -121,6 +121,10 @@ test.describe("NOVA simulation", () => {
       // scenario therefore opens Age 2 and funds the materials — the park's
       // law, which is what is being measured, is age-independent.
       s.resources.wood = 200;
+      // Age 2 bills the farm, the well and the park in planks, and the D2
+      // opening starts with none (`D2_PLANKS = 0`): without this line the
+      // first farm is refused and the fixture never reaches the parks.
+      s.resources.planks = 200;
       s.resources.stone = 20;
       s.age = 2;
       s.resources.water = 80;
