@@ -34,9 +34,12 @@ One session is **50 to 120 ticks — 25 to 60 seconds of simulation at 1×**, an
 longer only because a player reads and thinks (wall-clock time is not measured;
 no human playtest has happened). The measured minimum is executable:
 `tests/session-contract.test.ts` plays the shipped board with the repository's
-player, and the gate is open at **tick 37** — in the first season — with **14
-colonists, 34 buildings, two technologies and 100 food**. The session is no
-longer a research race: it is the age's own economy (`Step154`, 2026-12-05).
+player, and the gate is open at **tick 37** — in the first season — with **17
+colonists, 38 buildings, two technologies and 100 food** (the door asks 14
+colonists; the reference line grows to 17 by the tick it opens, and the
+"14 colonists, 34 buildings" this page cited until 2026-12-07 is the **t30**
+state). The session is no longer a research race: it is the age's own economy
+(`Step154`, 2026-12-05).
 
 Since Step152 (2026-12-04) the door to the wood chain is **agriculture**: ten
 mouths fill ten posts exactly, so the hand that works the camp has to be freed by
@@ -100,7 +103,7 @@ session that lasts one minute.
 | Decision | In the first session | Measured evidence |
 | --- | --- | --- |
 | **Open the wood** (1 camp + 1 road + 1 freed hand) | **REQUIRED** — it is the only timber the gate can be paid with | the opening ships 12 wood and cuts none: research alone buys **one** technology and stalls for ever (executable, 120 ticks) |
-| **Research** (20 wood, 2 techs) | **REQUIRED** — it is half the gate | the reference player opens the door at **tick 37**: 2 techs, 14 colonists, 100 food |
+| **Research** (20 wood, 2 techs) | **REQUIRED** — it is half the gate | the reference player opens the door at **tick 37**: 2 techs, 17 colonists, 100 food |
 | **Houses and farms** | **REQUIRED** — the other half of the gate | 4 more houses and the farms that feed them; the gate asks 14 colonists and 100 food, so the colony must actually grow into it |
 | **Water and air** | available, **never binds** | over 120 ticks, on both the passive and the active line: coverage 100 % (10 produced / 10 consumed), pollution 0, hydric pressure 0 |
 

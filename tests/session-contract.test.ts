@@ -21,7 +21,8 @@ import { SHIPPED_TUNING, playGame } from "./selfplay.governor.js";
  *      Step154 the door asks for 14 colonists, 24 buildings, 100 food and two
  *      technologies — the age's own economy, not a research race — and the
  *      player the repository ships reaches it at **t37** (measured on this
- *      board: 14 colonists, 34 buildings, 2 technologies, 100 food);
+ *      board: 17 colonists, 38 buildings, 2 technologies, 100 food; the
+ *      "14 colonists, 34 buildings" this comment used to cite is **t30**);
  *   c. the passive line does NOT reach the gate: it researches nothing and
  *      never grows past the opening's ten beds;
  *   d. the timber is REQUIRED: research alone never finishes. The opening ships
