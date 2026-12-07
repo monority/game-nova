@@ -340,12 +340,24 @@ function tailBands(state: GameState, reserve: FoodReservePlan, tuning: GovernorT
       // structural gap — the granary thin AND production under consumption —
       // and puts them back to work once production carries the mouths.
       const structuralGap = foodProductionPerTick(state) < state.population;
-      const restNow = tuning.getters === "shipped" ? thin : thin && structuralGap;
+      // Step161: the stock player reads the granary, not the rate. `managed`
+      // rests the chain the moment production falls under the mouths — which is
+      // the normal state of a colony living at its reserve, and exactly how the
+      // Age-3 tool bill found a wood stock of zero. `stock` keeps the hands on
+      // the chain while there is food left to spend, and rests them only on an
+      // EMPTY granary, where the hands belong to the farms.
+      const stockGap = state.resources.food <= 0;
+      const restNow =
+        tuning.getters === "shipped"
+          ? thin
+          : tuning.getters === "managed"
+            ? thin && structuralGap
+            : thin && stockGap;
       if (restNow) {
         if (b.active) rest(state, b);
         continue;
       }
-      if (tuning.getters === "managed" && !b.active) wake(state, b);
+      if (tuning.getters !== "shipped" && !b.active) wake(state, b);
       continue;
     }
     if (b.type === "well") {

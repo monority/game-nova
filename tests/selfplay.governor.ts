@@ -134,7 +134,13 @@ export type ResidenceUpgradePolicy = "never" | "prefer" | "planksShort" | "depth
  *  - `getters: "shipped"` rests the lumber camp and the quarry under the food
  *    triage floor and NEVER wakes them; `"managed"` keeps resting them only
  *    while the granary is structurally short (production below consumption)
- *    and wakes them as soon as it is not.
+ *    and wakes them as soon as it is not; `"stock"` (Step161) reads the store
+ *    instead of the rate — the chain rests only while the granary is EMPTY,
+ *    and goes back to work as soon as there is food left to spend. It is the
+ *    hypothesis Step160 left unmeasured: a player that reads its reserve
+ *    rather than its per-tick rate has wood, therefore tools, therefore a
+ *    bill it can pay. Nothing measures it but the famine bench, and no default
+ *    carries it.
  *  - `advance: "shipped"` moves from Age 1 to Age 2 once; `"opportunist"`
  *    moves on again whenever the next gate opens, which is how a colony can
  *    reach Age 3 inside one run.
@@ -145,7 +151,7 @@ export type ResidenceUpgradePolicy = "never" | "prefer" | "planksShort" | "depth
  */
 export interface GovernorTuning {
   workshops: "shipped" | "managed";
-  getters: "shipped" | "managed";
+  getters: "shipped" | "managed" | "stock";
   advance: "shipped" | "opportunist";
   /** Step108: the order of the five growth groups (see `BUILD_ORDERS`). */
   ordering: BuildOrder;
