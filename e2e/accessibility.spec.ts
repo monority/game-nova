@@ -46,15 +46,29 @@ test.describe("accessibility (Tier2)", () => {
     // the alert could be read.
     await page.getByRole("button", { name: "8x", exact: true }).click();
     const announcer = page.locator("[data-announcer='alerts']");
-    await expect(announcer).toContainText("Granary:");
-    const first = ((await announcer.textContent()) ?? "").replace(/^Alerts: /, "");
-    expect(first).toContain("spoils in storage");
-    // the world moved on: the VISUAL panel is repainted each tick and reads
-    // differently as the stock falls...
     const visual = page.locator("#stats [data-section='alerts']");
+    // Wait for the COMPLETE kind set before capturing. The water tank reaches
+    // its cap in the same early ticks as the granary rate change, and that
+    // arrival is itself a legitimate kind change (Step157): capturing before
+    // it made the test race the tank, not the announcement rule. Measured
+    // timeline (8x): granary alone at tick 4, then "Water storage full" from
+    // tick 11 on, which re-announces once and then leaves both kinds stable.
+    await expect(announcer).toContainText("Granary:");
+    await expect(announcer).toContainText("Water storage full");
+    const [first, seen] = await page.evaluate(() => {
+      const a = document.querySelector("[data-announcer='alerts']")?.textContent ?? "";
+      const v = document.querySelector("#stats [data-section='alerts']")?.textContent ?? "";
+      return [a.replace(/^Alerts: /, ""), v.trim()] as const;
+    });
+    expect(first).toContain("spoils in storage");
+    // The world moves on: the spoilage rate is recomputed from the falling
+    // stock and flips between 2/tick and 1/tick while kind AND severity stay
+    // stable. Compare the VISUAL panel with its own previous text, never with
+    // the announcer: the two surfaces use different separators, so a
+    // cross-surface comparison "changes" without any number moving.
     await expect
-      .poll(async () => ((await visual.textContent()) ?? "").trim(), { timeout: 15_000 })
-      .not.toBe(first);
+      .poll(async () => ((await visual.textContent()) ?? "").trim(), { timeout: 5_000 })
+      .not.toBe(seen);
     await pause(page); // freeze the numbers before reading them back
     // ...while the live region stayed silent: same kind, same severity -> no
     // re-announcement between ticks.
