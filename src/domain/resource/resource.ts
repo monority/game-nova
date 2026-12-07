@@ -27,7 +27,7 @@ export interface ResourceStock {
  * the workshop that gives it something to trade. Starting at 100 would hand a
  * stone-age player a purse the age says he does not have.
  */
-export const INITIAL_TREASURY = 0;
+const INITIAL_TREASURY = 0;
 
 export function createInitialResourceStock(): ResourceStock {
   return {

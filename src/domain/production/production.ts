@@ -92,14 +92,6 @@ export function workingFarms(state: GameState, tick: number = state.tick): numbe
   return farms - idle;
 }
 
-/** Harvest of the tick numbered `tick` (pure): working farms plus Center
- * trickle. The explicit tick matters at a season boundary — the tick phase
- * increments the clock before it produces, so a forecast of the COMING tick
- * must read the coming tick's season, not the current one (Step070; measured
- * as a one-tick, one-farm disagreement in `cockpit-forecast`).
- * Farms are EXEMPT from logistics efficiency (Step050 calibration: subsistance
- * producers stay full-rate until the V2 network storage lands — measured
- * evidence in the Step050 report). */
 /**
  * What the fields and the hearth bring in: staffed working farms plus the
  * Center's trickle. Split out of `foodProductionForTick` by Step152, because
@@ -118,6 +110,14 @@ function farmAndCenterHarvest(state: GameState, tick: number): number {
   return produced;
 }
 
+/** Harvest of the tick numbered `tick` (pure): working farms plus Center
+ * trickle. The explicit tick matters at a season boundary — the tick phase
+ * increments the clock before it produces, so a forecast of the COMING tick
+ * must read the coming tick's season, not the current one (Step070; measured
+ * as a one-tick, one-farm disagreement in `cockpit-forecast`).
+ * Farms are EXEMPT from logistics efficiency (Step050 calibration: subsistance
+ * producers stay full-rate until the V2 network storage lands — measured
+ * evidence in the Step050 report). */
 export function foodProductionForTick(state: GameState, tick: number): number {
   return farmAndCenterHarvest(state, tick) + gatheringYieldForTick(state);
 }
@@ -192,7 +192,8 @@ export function consumeFood(state: GameState): number {
  * go unserved this tick (shortage signal, not immediate death).
  */
 export function consumeWater(state: GameState): number {
-  const served = Math.min(state.resources.water, state.population);
+  const need = state.population * WATER_PER_SERVED_COLONIST_PER_TICK;
+  const served = Math.min(state.resources.water, need);
   state.resources.water -= served;
   return served;
 }

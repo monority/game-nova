@@ -11,19 +11,6 @@ import {
 import { foodCapacity } from "@/domain/storage/storage.js";
 
 /**
- * Food conservation (Step067): proportional storage loss, applied every tick
- * to the whole granary (docs/roadmap/Step056-food-preservation-design.md §8).
- * It is NOT an expiry model: no unit is aged, nothing is FIFO — the stock is
- * degraded as an aggregate, the newly harvested food included.
- *
- * The stock is an integer, so the fractional part of a loss cannot be
- * removed. It is carried in `state.foodSpoilCarry` (persisted, save v19) and
- * added to the next tick's loss. Rounding the fraction away instead would
- * create a hidden threshold — at 3% a stock below 34 units would never spoil.
- *
- * Returns whole units only, never more than the stock itself.
- */
-/**
  * The lean-season rate (Step152, made truthful in Step153). Kept as its own
  * function because the season forecast must quote the winter rate while the
  * colony is still in autumn — `foodSpoilageRate(tick)` would answer with the
@@ -50,6 +37,19 @@ export function foodSpoilageRate(tick: number): number {
   return isLeanSeason(tick) ? leanSeasonSpoilageRate() : FOOD_SPOILAGE_RATE_PER_TICK;
 }
 
+/**
+ * Food conservation (Step067): proportional storage loss, applied every tick
+ * to the whole granary (docs/roadmap/Step056-food-preservation-design.md §8).
+ * It is NOT an expiry model: no unit is aged, nothing is FIFO — the stock is
+ * degraded as an aggregate, the newly harvested food included.
+ *
+ * The stock is an integer, so the fractional part of a loss cannot be
+ * removed. It is carried in `state.foodSpoilCarry` (persisted, save v19) and
+ * added to the next tick's loss. Rounding the fraction away instead would
+ * create a hidden threshold — at 3% a stock below 34 units would never spoil.
+ *
+ * Returns whole units only, never more than the stock itself.
+ */
 export function spoilFood(
   stock: number,
   carry: number,

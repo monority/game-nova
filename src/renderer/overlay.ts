@@ -51,19 +51,6 @@ function tintOf(building: Building): string {
 }
 
 /**
- * Overlay mapping per mode. Under-construction buildings never tint
- * (no data yet — same convention as staffing).
- * - staffing: workplaces by staffing state (ok staffed · warn idle · off mothballed)
- * - deposits: no building tints (deposit markers carry the data)
- * - food: farms show the colony food balance (ok ≥ 0 · warn < 0 · off not producing)
- * - water: wells show the colony water balance (ok ≥ 0 · warn < 0 · off not producing)
- * - pollution: emitters (workshop/quarry) show the environmental quality
- *   (ok clean ≥ threshold · warn dirty < threshold · off inactive);
- *   parks are ok while active, off when mothballed. Nothing else tints.
- * - population: residences show the housing growth gate
- *   (ok room to grow · warn housing full · off mothballed)
- */
-/**
  * Workplaces the roads do not reach (Step101, owner request 2026-11-24). The
  * alert stream already names the count, but the player had to read a sentence
  * and then find the building: these cells get a marker over the roof, so the
@@ -86,6 +73,20 @@ export function computeAccessWarnings(state: GameState): string[] {
     )
     .map((building) => cellKey(building.x, building.y));
 }
+
+/**
+ * Overlay mapping per mode. Under-construction buildings never tint
+ * (no data yet — same convention as staffing).
+ * - staffing: workplaces by staffing state (ok staffed · warn idle · off mothballed)
+ * - deposits: no building tints (deposit markers carry the data)
+ * - food: farms show the colony food balance (ok ≥ 0 · warn < 0 · off not producing)
+ * - water: wells show the colony water balance (ok ≥ 0 · warn < 0 · off not producing)
+ * - pollution: emitters (workshop/quarry) show the environmental quality
+ *   (ok clean ≥ threshold · warn dirty < threshold · off inactive);
+ *   parks are ok while active, off when mothballed. Nothing else tints.
+ * - population: residences show the housing growth gate
+ *   (ok room to grow · warn housing full · off mothballed)
+ */
 
 export function computeOverlay(state: GameState, mode: OverlayMode): OverlayCell[] {
   if (mode === "none") return [];

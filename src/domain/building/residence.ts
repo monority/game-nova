@@ -47,11 +47,6 @@ type ResidenceUpgradeValidation =
     };
 
 /**
- * Can this house be upgraded right now? Checks, in the order the player would
- * hit them: the building exists and is a house, the ladder has a rung left, the
- * age allows that rung, and the stores can pay for it exactly.
- */
-/**
  * Material upkeep of the top rung (Step112, owner decision 2026-11-26: "l'entretien
  * niveau 3 doit être plus conséquent au niveau des matériaux").
  *
@@ -114,6 +109,11 @@ export function payResidenceUpkeep(state: GameState): number {
   return unpaid;
 }
 
+/**
+ * Can this house be upgraded right now? Checks, in the order the player would
+ * hit them: the building exists and is a house, the ladder has a rung left, the
+ * age allows that rung, and the stores can pay for it exactly.
+ */
 export function validateResidenceUpgrade(
   state: GameState,
   id: string,

@@ -70,6 +70,14 @@ export function emptyTickFlows(): TickFlows {
   };
 }
 
+/** Bois encore dans le sol — sert uniquement à mesurer le flux de la phase 3
+ *  quand l'appelant demande des flux (W1-C1). Lecture pure, aucun effet. */
+function totalWoodRemaining(state: GameState): number {
+  let total = 0;
+  for (const deposit of Object.values(state.woodDeposits)) total += deposit.remaining;
+  return total;
+}
+
 /**
  * Fixed deterministic simulation tick (ADR-002).
  * Phase order is part of the determinism contract; extend the list as
@@ -106,13 +114,6 @@ export function emptyTickFlows(): TickFlows {
  *       of 05-SIMULATION §3 — active events feed the NEXT tick's
  *       production/commerce phases, same timing contract as staffing)
  */
-/** Bois encore dans le sol — sert uniquement à mesurer le flux de la phase 3
- *  quand l'appelant demande des flux (W1-C1). Lecture pure, aucun effet. */
-function totalWoodRemaining(state: GameState): number {
-  let total = 0;
-  for (const deposit of Object.values(state.woodDeposits)) total += deposit.remaining;
-  return total;
-}
 
 export function stepSimulation(
   state: GameState,
