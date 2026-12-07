@@ -9,16 +9,26 @@
  *
  * Usage:
  *   node tools/testing/probe-mutations.mjs                 # every batch — measured
- *                                                          # 2026-11-17: ~10 min, so
- *                                                          # NOT a 2-minute command
+ *                                                          # 2026-12-07: 36-47 s per
+ *                                                          # mutation, so ~45-55 min
+ *                                                          # for the 71: a checkpoint,
+ *                                                          # NOT an iteration command
  *   node tools/testing/probe-mutations.mjs --batch 3       # one batch (22-123 s,
- *                                                          # measured the same day)
+ *                                                          # measured 2026-11-17)
  *   node tools/testing/probe-mutations.mjs --only M4,M5    # named mutations
- *   node tools/testing/probe-mutations.mjs --fast          # the CI subset (~35 s)
+ *   node tools/testing/probe-mutations.mjs --fast          # the CI subset — measured
+ *                                                          # 2026-12-07: 181.7 s for 5,
+ *                                                          # so ~3 min, not 35 s
  *   node tools/testing/probe-mutations.mjs --list          # the table only
  *
  * Discipline: a batch is the unit that fits the 2-minute cap; the
  * full table is a checkpoint, not an iteration command.
+ *
+ * Concurrency: two probes in the same repository corrupt each other — each
+ * mutates a source file and restores it from its own copy, so the second one's
+ * restore can undo the first one's mutation mid-run and every verdict becomes
+ * noise. A lock file (PID + start time, shared through the temp directory)
+ * makes the second invocation refuse with exit code 3 instead of lying.
  *
  * A verdict of SURVIVED is a claim about the tests, so it must come with proof
  * the suite actually ran: the probe refuses to start on a sandbox that cannot
@@ -43,12 +53,14 @@
  * touches git, and it never runs two mutations at once.
  *
  * A finally block does not survive a kill: measured 2026-11-17, a full run cut
- * off by a 300 s timeout left `analysis.ts` mutated. Run it by BATCH (the unit
- * that fits the 2-minute rule), and always read `git status` after an
- * interrupted run before trusting the working tree.
+ * off by a 300 s timeout left `analysis.ts` mutated. SIGKILL cannot be caught
+ * at all, so the probe keeps a one-entry journal (the original bytes of the
+ * file it is mutating) beside its lock: the next invocation restores that file
+ * before doing anything else, and says so. Run it by BATCH (the unit that fits
+ * the 2-minute rule), and still read `git status` after a hard kill.
  */
 
-import { readFileSync, writeFileSync, mkdtempSync, rmSync } from "node:fs";
+import { readFileSync, writeFileSync, mkdtempSync, rmSync, unlinkSync, statSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
@@ -58,6 +70,11 @@ import { fileURLToPath } from "node:url";
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const VITEST = process.env.NOVA_PROBE_VITEST ?? join(ROOT, "node_modules/vitest/vitest.mjs");
 const TIMEOUT_MS = 115_000;
+// One lock per repository, in the temp directory so it never shows up in
+// `git status`. Stale after four hours: longer than any measured full run.
+const LOCK_PATH = join(tmpdir(), `nova-probe-${createHash("sha256").update(ROOT).digest("hex").slice(0, 12)}.lock`);
+const RECOVERY_PATH = LOCK_PATH.replace(/\.lock$/, ".recovery.json");
+const LOCK_STALE_MS = 4 * 60 * 60 * 1000;
 
 /** @typedef {{ id: string, batch: number, file: string, find: string, replace: string, equivalent?: boolean }} Mutation */
 
@@ -647,6 +664,111 @@ if (selected.length === 0) {
   process.exit(1);
 }
 
+// ------------------------------------------------------------------- lock
+
+/** @type {boolean} */
+let holdsLock = false;
+
+function releaseLock() {
+  if (!holdsLock) return;
+  holdsLock = false;
+  try {
+    unlinkSync(LOCK_PATH);
+  } catch {
+    /* already gone */
+  }
+}
+
+/**
+ * Refuses to start when another probe holds the repository lock. A lock whose
+ * PID is gone or whose age exceeds the stale window is collected, never
+ * trusted: a killed run is exactly how a lock file survives its owner.
+ * @returns {string | null} why the lock could not be taken
+ */
+function acquireLock() {
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      // `wx` is the atomic test-and-set: the file is created only if absent.
+      writeFileSync(
+        LOCK_PATH,
+        JSON.stringify({ pid: process.pid, root: ROOT, started: new Date().toISOString() }),
+        { flag: "wx" },
+      );
+      holdsLock = true;
+      return null;
+    } catch (error) {
+      if (error.code !== "EEXIST") throw error;
+    }
+    let owner;
+    try {
+      owner = JSON.parse(readFileSync(LOCK_PATH, "utf8"));
+    } catch {
+      owner = undefined;
+    }
+    const age = Date.now() - statSync(LOCK_PATH).mtimeMs;
+    let alive = false;
+    if (owner && Number.isInteger(owner.pid)) {
+      try {
+        process.kill(owner.pid, 0);
+        alive = true;
+      } catch (error) {
+        // EPERM means the PID exists and belongs to someone else: alive, not stale.
+        alive = error.code === "EPERM";
+      }
+    }
+    if (alive && age < LOCK_STALE_MS) {
+      const seconds = Math.round((Date.now() - Date.parse(owner.started ?? "")) / 1000);
+      return `another probe holds ${LOCK_PATH} (pid ${owner.pid}, started ${Number.isFinite(seconds) ? `${seconds} s ago` : "at an unknown time"})`;
+    }
+    try {
+      unlinkSync(LOCK_PATH);
+      console.error(`collected a stale probe lock (${owner?.pid ? `pid ${owner.pid}` : "unreadable"}, ${Math.round(age / 1000)} s old)`);
+    } catch {
+      return `cannot remove the stale lock ${LOCK_PATH}`;
+    }
+  }
+  return `could not take ${LOCK_PATH}`;
+}
+
+/**
+ * A SIGKILL leaves the mutated file and the journal behind. Restoring here —
+ * before any mutation is written — is what makes the next run start clean
+ * instead of measuring a source tree nobody meant to edit.
+ * @returns {boolean} whether a file was repaired
+ */
+function recoverInterruptedRun() {
+  let journal;
+  try {
+    journal = JSON.parse(readFileSync(RECOVERY_PATH, "utf8"));
+  } catch {
+    return false;
+  }
+  if (typeof journal?.file !== "string" || typeof journal?.original !== "string") {
+    try {
+      unlinkSync(RECOVERY_PATH);
+    } catch {
+      /* already gone */
+    }
+    return false;
+  }
+  const path = join(ROOT, journal.file);
+  try {
+    const current = readFileSync(path, "utf8");
+    if (current !== journal.original) {
+      writeFileSync(path, journal.original);
+      console.error(`repaired ${journal.file} left mutated by an interrupted run (SIGKILL cannot be caught)`);
+    }
+  } catch {
+    /* the file is gone: nothing to restore on top of it */
+  }
+  try {
+    unlinkSync(RECOVERY_PATH);
+  } catch {
+    /* already gone */
+  }
+  return true;
+}
+
 // ------------------------------------------------------------- run helpers
 
 const sha = (path) => createHash("sha256").update(readFileSync(path)).digest("hex");
@@ -663,6 +785,11 @@ for (const mutation of selected) {
 }
 
 function restoreAll() {
+  try {
+    unlinkSync(RECOVERY_PATH);
+  } catch {
+    /* no journal: the run never mutated anything */
+  }
   for (const entry of originals) {
     const saved = join(scratch, entry.path.replaceAll("/", "_"));
     try {
@@ -679,6 +806,7 @@ function restoreAll() {
 const onSignal = (signal) => {
   restoreAll();
   rmSync(scratch, { recursive: true, force: true });
+  releaseLock();
   console.error(`\n${signal}: sources restored, no verdict`);
   process.exit(130);
 };
@@ -686,6 +814,7 @@ for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) process.on(signal, () => o
 process.on("uncaughtException", (error) => {
   restoreAll();
   rmSync(scratch, { recursive: true, force: true });
+  releaseLock();
   console.error(error);
   process.exit(2);
 });
@@ -701,6 +830,7 @@ function probe(mutation) {
   writeFileSync(saved, original);
   if (!original.includes(mutation.find)) return { verdict: "stale", files: [], seconds: 0 };
 
+  writeFileSync(RECOVERY_PATH, JSON.stringify({ file: mutation.file, original }));
   writeFileSync(path, original.replace(mutation.find, mutation.replace));
   const started = Date.now();
   const report = join(scratch, "report.json");
@@ -719,6 +849,11 @@ function probe(mutation) {
   });
   const seconds = (Date.now() - started) / 1000;
   writeFileSync(path, original); // restore before anything else can throw
+  try {
+    unlinkSync(RECOVERY_PATH);
+  } catch {
+    /* nothing to clear */
+  }
 
   let parsed;
   try {
@@ -776,8 +911,16 @@ function preflight() {
 
 // -------------------------------------------------------------------- run
 
+const lockProblem = acquireLock();
+if (lockProblem !== null) {
+  console.error(`refusing to probe — ${lockProblem}`);
+  process.exit(3);
+}
+recoverInterruptedRun();
+
 const blocked = preflight();
 if (blocked.length > 0) {
+  releaseLock();
   console.error("refusing to probe — every verdict would read SURVIVED for the wrong reason:");
   for (const problem of blocked) console.error(`  - ${problem}`);
   process.exit(2);
@@ -833,6 +976,7 @@ for (const entry of originals) {
 }
 rmSync(scratch, { recursive: true, force: true });
 
+releaseLock();
 const total = (Date.now() - totalStarted) / 1000;
 console.log(`\n${caught} caught · ${expectedSurvivors} expected survivor(s) · ${failures} problem(s) · ${total.toFixed(1)} s`);
 process.exit(tampered.length > 0 ? 2 : failures > 0 ? 1 : 0);
