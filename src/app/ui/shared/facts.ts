@@ -6,7 +6,7 @@
  */
 
 /** One fact: a label, a value, and a detail line shown only when it matters. */
-interface FactRow {
+export interface FactRow {
   element: HTMLDivElement;
   detailElement: HTMLDivElement;
   set(

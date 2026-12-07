@@ -1,0 +1,208 @@
+import { describe, expect, it } from "vitest";
+import { getColonyStats, type ColonyStats } from "@/application/queries/stats.js";
+import type { ResourceForecast, SurvivalResource } from "@/application/queries/analysis.js";
+import { ENV_QUALITY_ALERT_THRESHOLD } from "@/domain/environment/environment.js";
+import { buildPlayerView } from "@/app/ui/shared/player/view.js";
+import { stockedState } from "./helpers.js";
+
+/**
+ * The player screen's laws, read without a browser (Step163). Each case sets
+ * the fields the law reads on a REAL stats object — the fixture is the shipped
+ * colony, not a hand-written record — so a query that stops producing a field
+ * breaks this file instead of a silent `undefined` on screen.
+ */
+
+const CONFIG = { seed: "player-view-test", width: 16, height: 16 };
+const base = getColonyStats(stockedState(CONFIG));
+
+function view(
+  patch: Partial<ColonyStats> = {},
+  forecasts: Array<[SurvivalResource, ResourceForecast]> = [],
+) {
+  return buildPlayerView({ ...base, ...patch }, new Map(forecasts));
+}
+
+function forecast(resource: SurvivalResource, ticksRemaining: number | null): ResourceForecast {
+  return {
+    resource,
+    productionPerTick: 0,
+    consumptionPerTick: 0,
+    spoilagePerTick: 0,
+    balancePerTick: 0,
+    netPerTick: 0,
+    stock: 0,
+    ticksRemaining,
+    ticksToFull: null,
+  };
+}
+
+describe("player view — people", () => {
+  it("announces a full colony only when the beds are taken", () => {
+    const room = view({ population: 4, housingCapacity: 10 });
+    expect(room.people.population.value).toBe("4 / 10");
+    expect(room.people.population.detail).toBeNull();
+
+    const full = view({ population: 10, housingCapacity: 10 });
+    expect(full.people.population.detail).toBe("housing full — no new colonists");
+    expect(full.people.population.detailModifier).toBe("nova-value--warn");
+  });
+
+  it("names the vacant posts and their cause, in danger colour", () => {
+    const parts = view({
+      idleWorkplaces: [
+        {
+          type: "farm",
+          name: "Farm",
+          count: 2,
+          causes: [{ reason: "no_workers", label: "no workers", count: 2 }],
+        },
+      ],
+      spareWorkers: 0,
+    });
+    expect(parts.people.workers.detail).toBe("2 Farm");
+    expect(parts.people.workers.detailModifier).toBe("nova-value--danger");
+    expect(parts.people.workers.title).toMatch(/Posts the assignment left empty/);
+  });
+
+  it("counts the spare hands when no post is vacant", () => {
+    const parts = view({ idleWorkplaces: [], spareWorkers: 3 });
+    expect(parts.people.workers.detail).toBe("3 colonists without a post");
+    expect(parts.people.workers.detailModifier).toBe("nova-value--warn");
+  });
+
+  it("keeps the row silent when every post is held", () => {
+    const parts = view({ idleWorkplaces: [], spareWorkers: 0 });
+    expect(parts.people.workers.detail).toBeNull();
+    expect(parts.people.workers.title).toMatch(/Every colonist can hold one post/);
+  });
+});
+
+describe("player view — survival", () => {
+  it("reports the granary and the reserve in one line", () => {
+    const funded = view({ foodReserveStatus: "funded", resources: { ...base.resources, food: 40.7 } });
+    expect(funded.survival.food.value).toBe(`40 / ${base.foodCapacity}`);
+    expect(funded.survival.food.detail).toBeNull();
+
+    const deficit = view({ foodReserveStatus: "deficit" });
+    expect(deficit.survival.food.detail).toBe("reserve in deficit");
+    expect(deficit.survival.food.detailModifier).toBe("nova-value--danger");
+
+    const limited = view({ foodReserveStatus: "storage-limited" });
+    expect(limited.survival.food.detail).toBe("granary limits the reserve");
+    expect(limited.survival.food.detailModifier).toBe("nova-value--warn");
+  });
+
+  it("puts the forecast and the reserve status on the same line", () => {
+    const parts = view({ foodReserveStatus: "thin" }, [["food", forecast("food", 7)]]);
+    expect(parts.survival.food.detail).toBe("runs out in 7 ticks · reserve thin");
+
+    const empty = view({ foodReserveStatus: "funded" }, [["food", forecast("food", 0)]]);
+    expect(empty.survival.food.detail).toBe("empty now");
+  });
+
+  it("says whether the lean season is affordable before it arrives", () => {
+    const covered = view({
+      seasonLean: false,
+      leanSeasonTicksAway: 12,
+      leanSeasonCovered: true,
+      leanSeasonShortfall: 9,
+    });
+    expect(covered.survival.lean.value).toBe("in 12 ticks");
+    expect(covered.survival.lean.detail).toBe("9 food stored");
+    expect(covered.survival.lean.valueModifier).toBe("");
+
+    const short = view({
+      seasonLean: true,
+      leanSeasonCovered: false,
+      leanSeasonShortfall: 9,
+    });
+    expect(short.survival.lean.value).toBe("now");
+    expect(short.survival.lean.detail).toBe("9 food short");
+    expect(short.survival.lean.detailModifier).toBe("nova-value--danger");
+  });
+
+  it("prefers the thirsty count over the tank forecast", () => {
+    const thirsty = view(
+      { waterCoveragePercent: 80, waterUnserved: 2 },
+      [["water", forecast("water", 5)]],
+    );
+    expect(thirsty.survival.water.detail).toBe("2 colonists thirsty");
+
+    const served = view({ waterCoveragePercent: 100 }, [["water", forecast("water", 0)]]);
+    expect(served.survival.water.detail).toBe("tank empty");
+
+    const quiet = view({ waterCoveragePercent: 100 }, [["water", forecast("water", null)]]);
+    expect(quiet.survival.water.detail).toBeNull();
+  });
+
+  it("tells apart blocked admission, worsening air and merely foul air", () => {
+    const blocked = view({
+      pollutionTicksToAdmissionBlock: 0,
+      envQuality: 40,
+      pollutionNetPerTick: 0,
+    });
+    expect(blocked.survival.air.detail).toBe("new colonists blocked now");
+    expect(blocked.survival.air.detailModifier).toBe("nova-value--danger");
+
+    const soon = view({
+      pollutionTicksToAdmissionBlock: 9,
+      envQuality: 40,
+      pollutionNetPerTick: 0,
+    });
+    expect(soon.survival.air.detail).toBe("new colonists blocked in 9 ticks");
+
+    const rising = view({
+      pollutionTicksToAdmissionBlock: null,
+      envQuality: 60,
+      pollutionNetPerTick: 2,
+    });
+    expect(rising.survival.air.detail).toBe("air worsening (+2/tick)");
+    expect(rising.survival.air.detailModifier).toBe("nova-value--warn");
+
+    const foul = view({
+      pollutionTicksToAdmissionBlock: null,
+      envQuality: ENV_QUALITY_ALERT_THRESHOLD - 1,
+      pollutionNetPerTick: 0,
+    });
+    expect(foul.survival.air.detail).toBe("foul air");
+    expect(foul.survival.air.valueModifier).toBe("nova-value--danger");
+
+    const clean = view({
+      pollutionTicksToAdmissionBlock: null,
+      envQuality: 90,
+      pollutionNetPerTick: 0,
+    });
+    expect(clean.survival.air.detail).toBe("clean");
+    expect(clean.survival.air.detailModifier).toBe("nova-muted");
+  });
+});
+
+describe("player view — materials and money", () => {
+  it("floors every material and prints it as a whole number", () => {
+    const parts = view({
+      resources: { ...base.resources, wood: 3.9, stone: 0.4, planks: 12, tools: 2.2 },
+    });
+    expect(parts.materials).toEqual({ wood: "3", stone: "0", planks: "12", tools: "2" });
+  });
+
+  it("signs the treasury movement and colours it by direction", () => {
+    const rising = view({ resources: { ...base.resources, money: 900.8 }, netMoneyPerTick: 4 });
+    expect(rising.money.value).toBe("900");
+    expect(rising.money.detail).toBe("+4 / tick");
+    expect(rising.money.detailModifier).toBe("nova-value--ok");
+    expect(rising.money.title).toContain(`Revenue ${base.revenuePerTick}/tick`);
+
+    const falling = view({ netMoneyPerTick: -3 });
+    expect(falling.money.detail).toBe("-3 / tick");
+    expect(falling.money.detailModifier).toBe("nova-value--danger");
+
+    const flat = view({ netMoneyPerTick: 0 });
+    expect(flat.money.detail).toBe("+0 / tick");
+    expect(flat.money.detailModifier).toBe("nova-muted");
+  });
+
+  it("puts the season and its remaining ticks on the clock", () => {
+    const parts = view({ seasonLabel: "Autumn", seasonTicksLeft: 17 });
+    expect(parts.clock).toBe("Autumn · 17 ticks left");
+  });
+});

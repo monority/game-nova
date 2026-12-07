@@ -9,13 +9,13 @@ import {
   buildSurvival,
 } from "./shared/player/facts.js";
 import {
-  renderAir,
-  renderFood,
+  renderClock,
   renderMaterials,
   renderMoney,
   renderPeople,
-  renderWater,
+  renderSurvival,
 } from "./shared/player/render.js";
+import { buildPlayerView } from "./shared/player/view.js";
 
 /**
  * Player screen: the only numbers a colonist-settler needs, grouped by the
@@ -28,9 +28,10 @@ import {
  * written in `player/`, so a new cockpit row can never leak into the player
  * screen.
  *
- * Step162: the builders live in `player/facts.ts`, the renderers in
- * `player/render.ts`. This file assembles them, owns the update signatures and
- * calls one renderer per block — it holds no fact of its own.
+ * Step162-163: the builders live in `shared/player/facts.ts`, the facts and
+ * thresholds in `shared/player/view.ts`, the writers in `shared/player/render.ts`.
+ * This file assembles them, owns the update signatures and calls one renderer
+ * per block — it holds no fact of its own.
  */
 
 interface PlayerPanel {
@@ -58,13 +59,12 @@ export function createPlayerPanel(callbacks: { onShowCockpit(): void }): PlayerP
     const stats = lastStats;
     if (!stats) return;
 
-    header.clock.textContent = `${stats.seasonLabel} · ${stats.seasonTicksLeft} ticks left`;
-    renderPeople(stats, people);
-    renderFood(stats, forecasts, survival);
-    renderWater(stats, forecasts, survival);
-    renderAir(stats, survival);
-    renderMaterials(stats, materials);
-    renderMoney(stats, money);
+    const view = buildPlayerView(stats, forecasts);
+    renderClock(view.clock, header.clock);
+    renderPeople(view.people, people);
+    renderSurvival(view.survival, survival);
+    renderMaterials(view.materials, materials);
+    renderMoney(view.money, money);
   }
 
   function updateStats(stats: ColonyStats): void {
