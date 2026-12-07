@@ -1,8 +1,10 @@
 import { validatePlacement } from "@/domain/building/placement.js";
+import { BUILDING_DEFINITIONS, buildingMaterialCost } from "@/content/buildings.js";
 import { cellKey } from "@/domain/shared/cells.js";
 import { describeCell } from "../inspection.js";
 import { refusalLine } from "../refusals.js";
 import { cannotPlaceHereLine } from "../ui/copy/commands.js";
+import { buildingPriceLabel, placementPreviewLine } from "../ui/copy/buildings.js";
 import { inspectAt } from "./inspect.js";
 import { commitRoads, placeBuilding } from "./placement.js";
 import type { InputContext, PointerState } from "./types.js";
@@ -39,14 +41,37 @@ function onHover(ctx: InputContext, state: PointerState, event: PointerEvent): v
     ui.showTooltip(describeCell(ctx.getState(), cell.x, cell.y), event.clientX, event.clientY);
     return;
   }
-  ui.showTooltip(null);
-  const validation = validatePlacement(
-    ctx.getState(),
-    buildType ?? "residence",
-    cell.x,
-    cell.y,
-  );
+  if (!buildType) {
+    // Road mode: the palette button already carries the price per cell, and
+    // the preview below would be about a residence nobody selected.
+    renderer.setHover(cell, true);
+    ui.showTooltip(null);
+    ui.setStatus("");
+    return;
+  }
+  const type = buildType;
+  const gameState = ctx.getState();
+  const validation = validatePlacement(gameState, type, cell.x, cell.y);
   renderer.setHover(cell, validation.ok);
+  // The cursor states the price and, when the cell refuses, the reason: the
+  // click is no longer where the player learns what they will pay or why the
+  // ground is not theirs. Same validator, same price source as the palette.
+  const definition = BUILDING_DEFINITIONS[type];
+  const material = buildingMaterialCost(type, gameState.age);
+  ui.showTooltip(
+    placementPreviewLine(
+      definition.displayName,
+      buildingPriceLabel({
+        money: definition.moneyCost,
+        wood: material.wood,
+        planks: material.planks,
+        stone: definition.stoneCost,
+      }),
+      validation.ok ? null : refusalLine(validation.reason),
+    ),
+    event.clientX,
+    event.clientY,
+  );
   // hover messages are transient pointer context — never announced
   ui.setStatus(
     validation.ok ? "" : cannotPlaceHereLine(refusalLine(validation.reason)),

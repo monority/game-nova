@@ -54,6 +54,15 @@ test.describe("NOVA interaction flows", () => {
     await page.locator("#app canvas").click({ position: { x: 680, y: 160 } });
     await expect(page.locator(".nova-status")).toContainText("Placement impossible — cette case est déjà prise.");
     await expect(farm).toHaveAttribute("data-selected", "true");
+
+    // Before any click, the cursor states the price and — on this occupied
+    // cell — the reason: hovering is enough to learn both (Step164).
+    await page.locator("#app canvas").hover({ position: { x: 680, y: 160 } });
+    const tooltip = page.locator(".nova-tooltip");
+    await expect(tooltip).toBeVisible();
+    await expect(tooltip).toHaveText("Ferme · 3 bois — cette case est déjà prise");
+    await page.locator("#app canvas").hover({ position: { x: 760, y: 160 } });
+    await expect(tooltip).toHaveText("Ferme · 3 bois");
   });
 
   test("inspect → remove restores the cell and the stats; mothball → reactivate balances", async ({

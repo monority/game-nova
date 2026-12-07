@@ -25,6 +25,41 @@ export const BUILDING_DETAIL: Record<BuildingType, string> = {
   colonyCenter: "+1 bois/tick · toujours actif · ne peut être retiré ni mis au repos",
 };
 
+/**
+ * The price in words, for the cursor preview (Step164). The palette keeps its
+ * compact `3w / 3pl` form; under the pointer a player reads what they are
+ * about to spend, in the same words as the rest of the screen.
+ */
+export function buildingPriceLabel(input: {
+  money: number;
+  wood: number;
+  planks: number;
+  stone: number;
+}): string {
+  const parts = [
+    input.money > 0 ? `${input.money} argent` : "",
+    input.wood > 0 ? `${input.wood} bois` : "",
+    input.planks > 0 ? `${input.planks} planche${input.planks > 1 ? "s" : ""}` : "",
+    input.stone > 0 ? `${input.stone} pierre` : "",
+  ].filter((part) => part !== "");
+  return parts.length > 0 ? parts.join(" + ") : "gratuit";
+}
+
+/**
+ * What the pointer says while a building is selected: name, price, and the
+ * reason when the cell refuses. The click is no longer the first time the
+ * player learns either.
+ */
+export function placementPreviewLine(
+  displayName: string,
+  price: string,
+  refusal: string | null,
+): string {
+  return refusal === null
+    ? `${displayName} · ${price}`
+    : `${displayName} · ${price} — ${refusal}`;
+}
+
 /** The palette button: display name and the price parts the age actually charges. */
 export function paletteButtonLabel(displayName: string, costs: string[]): string {
   return `${displayName} (${costs.join(" + ")})`;
