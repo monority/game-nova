@@ -1,7 +1,7 @@
 # NOVA — Code Structure
 
 Status: **describes this repository.** Re-measured 2026-12-07 at HEAD after
-Step162 (code audit and modular split).
+Step163 (view-models, copy in one house, no function over 90 lines).
 
 Enforced, not just described: `tests/structure.test.ts` fails when a layer
 imports upward, when a panel imports another panel, when a `src/app` file grows
@@ -20,7 +20,7 @@ measurement of that step, never a contract.
 ```text
 src/
 ├── domain/                 pure rules, no I/O, no DOM
-│   ├── simulation/          state, commands, the tick pipeline
+│   ├── simulation/          state, opening (day-0 composition), commands, tick
 │   ├── building/            placement (+ spiralSpot), activity, residence levels, tools
 │   ├── population/          admission, growth, departure
 │   ├── production/          farms, wells, gathering, extraction, transformation
@@ -40,20 +40,36 @@ src/
 │   ├── main.ts              thin browser entry
 │   ├── boot.ts              state, renderer, UI, loop, diagnostics
 │   ├── loop.ts              the tick driver
-│   ├── input.ts             pointer + keyboard, inspection copy
-│   ├── ui.ts                facade: assemble panels, view switch, tooltip
+│   ├── input.ts             wiring only; `input/` holds pointer, keyboard,
+│   │                        placement, inspection and their types
+│   ├── ui.ts                facade: assemble panels, expose the Ui surface
 │   ├── callbacks.ts         wiring only — one line per handler
 │   ├── handlers/            session, colony, progression, view (+ context/withUi)
 │   ├── session.ts           the session record and `refreshStats`
-│   ├── details.ts / refusals.ts   copy tables
+│   ├── details.ts           residence price logic (prose lives in ui/copy/)
+│   ├── refusals.ts          re-export of the refusal table in ui/copy/
 │   ├── diagnostics.ts       dev handle (`window.__nova`)
-│   └── ui/                  panels + kit (+ shared/, copy/)
+│   └── ui/                  panels + kit
+│       ├── status.ts tooltip.ts viewSwitch.ts alertsAnnouncer.ts
+│       ├── shared/          player/ (view, facts, render), cockpitView,
+│       │                    cockpitRows, forecastBlock, palette, alerts,
+│       │                    controls/ (scenarios, overlays, speed, events,
+│       │                    reset), inspection/ (building, drilldown,
+│       │                    actions), panels (assembler)
+│       └── copy/            every player sentence: player, cockpit, controls,
+│                            commands, refusals, progression, forecast,
+│                            session, buildings, inspection, announcements,
+│                            season, workforce, objective
 ├── renderer/                3D presentation only
-│   ├── renderer.ts         orchestrator: groups, signatures, loop, dispose
+│   ├── renderer.ts         orchestrator: stage, content, overlay, dispose
 │   ├── stage.ts            scene, camera, WebGL renderer, resize, lights
+│   ├── content.ts          terrain, dynamic groups, signatures, atmosphere
+│   ├── picking.ts          screen point → cell
+│   ├── loop.ts             the repaint loop
+│   ├── perf.ts             profiling counters
 │   ├── hover.ts            the single reusable hover mesh
 │   ├── orbit.ts            camera pose + framing math (pure, tested)
-│   ├── atmosphere.ts overlay.ts shapes.ts
+│   ├── atmosphere.ts overlay.ts shapes.ts (one builder per type)
 │   └── scene/              terrain, deposits, roads, buildings, grid,
 │                           groups (rebuild/dispose), signature (cache key)
 ├── content/                catalogues and opening specs, not behaviour

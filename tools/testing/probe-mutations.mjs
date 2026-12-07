@@ -17,8 +17,9 @@
  *                                                          # measured 2026-11-17)
  *   node tools/testing/probe-mutations.mjs --only M4,M5    # named mutations
  *   node tools/testing/probe-mutations.mjs --fast          # the CI subset — measured
- *                                                          # 2026-12-07: 181.7 s for 5,
- *                                                          # so ~3 min, not 35 s
+ *                                                          # 2026-12-07: 181.7 s for 5
+ *                                                          # at 363 tests, 221.3 s at
+ *                                                          # 384, so ~3-4 min
  *   node tools/testing/probe-mutations.mjs --list          # the table only
  *
  * Discipline: a batch is the unit that fits the 2-minute cap; the
