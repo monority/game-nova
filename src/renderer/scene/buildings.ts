@@ -29,7 +29,9 @@ const PLOT_COLOR = 0xd9a44a;
  * "Needs a road" sign (Step101, owner request 2026-11-24): an unlit
  * exclamation over the roof, in alarm red, at every zoom. It is the visual
  * half of the access warning — the alert stream says how many, this says
- * which. Buildings top out around 0.7 world units, so the sign floats at 1.0.
+ * which. Buildings top out around 0.7 world units, so the sign stands on that
+ * line (0.7): higher, the isometric camera projects it a tile back and it
+ * names the building behind.
  */
 const ACCESS_COLOR = 0xf2704b;
 
@@ -37,13 +39,15 @@ function accessMarker(): THREE.Group {
   const material = new THREE.MeshBasicMaterial({ color: ACCESS_COLOR });
   const marker = new THREE.Group();
   // Bar and dot stay visibly apart: merged at game zoom they read as a pin,
-  // and the mark has to say "!" at a glance.
-  const bar = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.46, 0.1), material);
-  bar.position.y = 0.52;
-  const dot = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.14, 0.14), material);
-  dot.position.y = 0.1;
+  // and the mark has to say "!" at a glance. The sign sits on the roof
+  // (measured on the real board: at the old height it projected a full tile
+  // back and pointed at the empty cell behind the building).
+  const bar = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.3, 0.09), material);
+  bar.position.y = 0.42;
+  const dot = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.12, 0.12), material);
+  dot.position.y = 0.09;
   marker.add(bar, dot);
-  marker.position.y = 1;
+  marker.position.y = 0.7;
   return marker;
 }
 
@@ -62,12 +66,20 @@ const CAUSE_STYLE: Record<Exclude<CauseMark, "disconnected">, { color: number; b
 function causeMarker(bars: number, color: number): THREE.Group {
   const material = new THREE.MeshBasicMaterial({ color });
   const marker = new THREE.Group();
+  // A short stem from the roof anchors the sign to its building. Measured on
+  // the real board: a cluster floating a whole tile above the roof projects
+  // one to two cells BACK under this camera, so the player reads it over the
+  // neighbour's roof (or a boulder) — the sign named the wrong building. The
+  // stem ends on the roof, and the whole marker stays within ~1.2 units.
+  const stem = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.24, 0.05), material);
+  stem.position.y = 0.12;
+  marker.add(stem);
   for (let i = 0; i < bars; i++) {
-    const bar = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.42, 0.08), material);
-    bar.position.set((i - (bars - 1) / 2) * 0.18, 0.62, 0);
+    const bar = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.26, 0.07), material);
+    bar.position.set((i - (bars - 1) / 2) * 0.15, 0.37, 0);
     marker.add(bar);
   }
-  marker.position.y = 1;
+  marker.position.y = 0.7; // roofs top out around 0.7
   return marker;
 }
 
