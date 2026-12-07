@@ -217,61 +217,31 @@ export interface ColonyStats {
   operationalBuildings: number;
 }
 
-/**
- * `flows` are the measurements of the last tick (Step067). Optional: without
- * them the per-tick losses read 0 rather than being invented — the canonical
- * stocks are unaffected either way.
- */
-/**
- * Step096: `staffing` lets one tick's assignment serve every surface that
- * needs it. The overview was computed once here and once inside `getAlerts`
- * for the same tick (measured 0.12 ms twice, on ~0.7 ms of reads); the
- * parameter keeps a single verdict per tick without caching anything, so a
- * command that changes the colony can never read a stale one.
- */
-export function getColonyStats(
-  state: GameState,
-  flows?: TickFlows,
-  staffing?: StaffingOverview,
-): ColonyStats {
-  // Honest money model (Step028): all rates come from the shared pure
-  // economy functions, so the UI can never drift from the simulation.
-  const taxes = taxesPerTick(state);
-  const commerce = commercePerTick(state, plankThroughput(state));
-  const maintenance = maintenancePerTick(state);
-  // Step079: one reading of the served count feeds coverage, the unserved
-  // count and the bill — a second estimate is how the panel and the tick drift.
-  const servedWater = waterServed(
-    state.resources.water,
-    waterProductionPerTick(state),
-    state.population,
-  );
-  const waterBill = waterEmergencyCostPerTick(state);
-  const pollution = pollutionFlows(state);
-  const overview = staffing ?? getStaffingOverview(state);
-  const reserve = forecastFoodReserve(state);
-  const season = currentSeason(state);
-  const lean = forecastLeanSeason(state);
-  // One bill read: the panel states the size, the deadline and the gap.
-  const toolBill = toolReserveTarget(state);
-  // Step143: EVERY vacant post, grouped by kind, from the assignment's own
-  // verdict — the post holds no worker (`state !== "staffed"`) and its
-  // `activity` says WHY it is not producing. A site is not a post yet
-  // (`under_construction`) and a staffed post that cannot produce (resting for
-  // tools, exhausted gisement) is not vacant, so neither joins the line.
-  // Biggest group first, then catalog name, then cause, so the row does not
-  // reshuffle while the player reads it.
-  const idleByType = new Map<BuildingType, Map<BuildingActivityReason, number>>();
+interface StatsInputs {
+  season: ReturnType<typeof currentSeason>;
+  lean: ReturnType<typeof forecastLeanSeason>;
+  reserve: ReturnType<typeof forecastFoodReserve>;
+  overview: StaffingOverview;
+  servedWater: number;
+  waterBill: number;
+  pollution: ReturnType<typeof pollutionFlows>;
+  toolBill: number;
+  idleWorkplaces: IdleWorkplace[];
+}
+
+/** Vacant posts by kind, from the assignment's own verdict (Step143). */
+function readIdleWorkplaces(overview: StaffingOverview): IdleWorkplace[] {
+  const byType = new Map<BuildingType, Map<BuildingActivityReason, number>>();
   for (const entry of overview.entries) {
     if (entry.state === "staffed" || entry.activity === "under_construction") continue;
-    let causes = idleByType.get(entry.type);
+    let causes = byType.get(entry.type);
     if (!causes) {
       causes = new Map<BuildingActivityReason, number>();
-      idleByType.set(entry.type, causes);
+      byType.set(entry.type, causes);
     }
     causes.set(entry.activity, (causes.get(entry.activity) ?? 0) + 1);
   }
-  const idleWorkplaces: IdleWorkplace[] = [...idleByType]
+  return [...byType]
     .map(([type, causes]) => {
       const split: IdleCause[] = [...causes]
         .map(([reason, count]) => ({ reason, label: IDLE_CAUSE_TAG[reason], count }))
@@ -284,9 +254,62 @@ export function getColonyStats(
       };
     })
     .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
+}
+
+/** Everything the sections share, read once (Step096's single verdict rule). */
+function readInputs(state: GameState, staffing: StaffingOverview | undefined): StatsInputs {
+  // Step079: one reading of the served count feeds coverage, the unserved
+  // count and the bill — a second estimate is how the panel and the tick drift.
+  const servedWater = waterServed(
+    state.resources.water,
+    waterProductionPerTick(state),
+    state.population,
+  );
+  const overview = staffing ?? getStaffingOverview(state);
   return {
-    tick: state.tick,
-    population: state.population,
+    season: currentSeason(state),
+    lean: forecastLeanSeason(state),
+    reserve: forecastFoodReserve(state),
+    overview,
+    servedWater,
+    waterBill: waterEmergencyCostPerTick(state),
+    pollution: pollutionFlows(state),
+    toolBill: toolReserveTarget(state),
+    idleWorkplaces: readIdleWorkplaces(overview),
+  };
+}
+
+type SurvivalStats = Pick<
+  ColonyStats,
+  | "seasonLabel"
+  | "seasonTicksLeft"
+  | "seasonLean"
+  | "workingFarms"
+  | "workingGatheringHuts"
+  | "leanSeasonTicksAway"
+  | "leanSeasonShortfall"
+  | "leanSeasonCovered"
+  | "foodCapacity"
+  | "foodSpoilagePerTick"
+  | "foodLostPerTick"
+  | "foodReserveTicks"
+  | "foodReserveTargetTicks"
+  | "foodReserveStatus"
+  | "waterCapacity"
+  | "waterLostPerTick"
+  | "waterCoveragePercent"
+  | "waterPressure"
+  | "waterPressureLevel"
+  | "waterUnserved"
+  | "waterEmergencyCostPerTick"
+  | "waterCrisisTicks"
+  | "waterDepartureTicksAway"
+>;
+
+/** Food, water, season: the four things that end a colony. */
+function readSurvival(state: GameState, flows: TickFlows | undefined, inputs: StatsInputs): SurvivalStats {
+  const { season, lean, reserve, servedWater, waterBill } = inputs;
+  return {
     seasonLabel: season.label,
     seasonTicksLeft: ticksLeftInSeason(state.tick),
     seasonLean: season.lean,
@@ -295,10 +318,8 @@ export function getColonyStats(
     leanSeasonTicksAway: lean.ticksAway,
     leanSeasonShortfall: lean.shortfall,
     leanSeasonCovered: lean.covered,
-    housingCapacity: housingCapacity(state),
     foodCapacity: foodCapacity(state),
     waterCapacity: waterCapacity(state),
-    resources: { ...state.resources },
     foodSpoilagePerTick: projectFoodTick(state).spoiled,
     // The cap's overflow is charged to a colony that keeps the granary
     // (Step101, `hasKeepers`). Measured on the empty opening: stock pinned at
@@ -318,28 +339,127 @@ export function getColonyStats(
     waterEmergencyCostPerTick: waterBill,
     waterCrisisTicks: state.waterCrisisTicks,
     waterDepartureTicksAway: ticksUntilWaterDeparture(state),
+  };
+}
+
+type PeopleStats = Pick<
+  ColonyStats,
+  | "population"
+  | "housingCapacity"
+  | "staffedWorkplaces"
+  | "eligibleWorkplaces"
+  | "spareWorkers"
+  | "idleWorkplaces"
+>;
+
+/** The colony itself: who lives here, who works, and who is left out. */
+function readPeople(state: GameState, inputs: StatsInputs): PeopleStats {
+  const { overview } = inputs;
+  return {
+    population: state.population,
+    housingCapacity: housingCapacity(state),
     staffedWorkplaces: overview.staffed,
     eligibleWorkplaces: overview.eligible,
     spareWorkers: Math.max(0, state.population - overview.staffed),
-    idleWorkplaces,
-    toolBill,
+    idleWorkplaces: inputs.idleWorkplaces,
+  };
+}
+
+type BillStats = Pick<
+  ColonyStats,
+  "toolBill" | "toolBillTicksAway" | "toolBillShort" | "residenceToolBill"
+>;
+
+/** What the colony owes in materials, and how soon. */
+function readBills(state: GameState, inputs: StatsInputs): BillStats {
+  return {
+    toolBill: inputs.toolBill,
     toolBillTicksAway: ticksUntilToolBill(state),
-    toolBillShort: Math.max(0, toolBill - Math.floor(state.resources.tools)),
+    toolBillShort: Math.max(0, inputs.toolBill - Math.floor(state.resources.tools)),
     residenceToolBill: housesOwingUpkeep(state).length * RESIDENCE_UPKEEP_TOOLS_PER_HOUSE,
+  };
+}
+
+type EnvironmentStats = Pick<
+  ColonyStats,
+  | "pollution"
+  | "envQuality"
+  | "pollutionEmissionsPerTick"
+  | "pollutionAbsorptionPerTick"
+  | "pollutionNetPerTick"
+  | "pollutionTicksToAdmissionBlock"
+>;
+
+function readEnvironment(state: GameState, inputs: StatsInputs): EnvironmentStats {
+  const { pollution } = inputs;
+  return {
     pollution: state.pollution,
     envQuality: environmentalQuality(state),
     pollutionEmissionsPerTick: pollution.emissions,
     pollutionAbsorptionPerTick: pollution.absorption,
     pollutionNetPerTick: pollution.net,
     pollutionTicksToAdmissionBlock: pollutionTicksToAdmissionBlock(state),
+  };
+}
+
+type MoneyStats = Pick<
+  ColonyStats,
+  | "taxesPerTick"
+  | "commercePerTick"
+  | "revenuePerTick"
+  | "maintenancePerTick"
+  | "crowdingPerTick"
+  | "netMoneyPerTick"
+  | "connectedWorkshops"
+  | "operationalBuildings"
+>;
+
+/** The ledger, from the shared pure economy functions (Step028). */
+function readMoney(state: GameState, inputs: StatsInputs): MoneyStats {
+  const taxes = taxesPerTick(state);
+  const commerce = commercePerTick(state, plankThroughput(state));
+  const maintenance = maintenancePerTick(state);
+  const crowding = crowdingCostPerTick(state);
+  return {
     taxesPerTick: taxes,
     commercePerTick: commerce,
     revenuePerTick: taxes + commerce,
     maintenancePerTick: maintenance,
-    crowdingPerTick: crowdingCostPerTick(state),
-    netMoneyPerTick:
-      taxes + commerce - maintenance - crowdingCostPerTick(state) - waterBill,
+    crowdingPerTick: crowding,
+    netMoneyPerTick: taxes + commerce - maintenance - crowding - inputs.waterBill,
     connectedWorkshops: connectedWorkshops(state),
     operationalBuildings: operationalBuildingCount(state),
+  };
+}
+
+/**
+ * `flows` are the measurements of the last tick (Step067). Optional: without
+ * them the per-tick losses read 0 rather than being invented — the canonical
+ * stocks are unaffected either way.
+ */
+/**
+ * Step096: `staffing` lets one tick's assignment serve every surface that
+ * needs it. The overview was computed once here and once inside `getAlerts`
+ * for the same tick (measured 0.12 ms twice, on ~0.7 ms of reads); the
+ * parameter keeps a single verdict per tick without caching anything, so a
+ * command that changes the colony can never read a stale one.
+ *
+ * Step162: the body is now five sections over one `readInputs` pass, so a
+ * surface can read the ledger without walking the harvest.
+ */
+export function getColonyStats(
+  state: GameState,
+  flows?: TickFlows,
+  staffing?: StaffingOverview,
+): ColonyStats {
+  const inputs = readInputs(state, staffing);
+  return {
+    tick: state.tick,
+    resources: { ...state.resources },
+    ...readPeople(state, inputs),
+    ...readSurvival(state, flows, inputs),
+    ...readBills(state, inputs),
+    ...readEnvironment(state, inputs),
+    ...readMoney(state, inputs),
   };
 }
