@@ -54,6 +54,14 @@ with. Nothing else is scored, and losing colonists is not a game over — the
 existing rule removes one colonist per unfed tick (`docs/STATE.md`, Needs), so
 the session degrades instead of ending.
 
+Since Step158 (2026-12-07) that clause is **read, not only written**: the colony
+keeps the population each age began with (`GameState.ageStartPopulation`, saved
+as v26) and the objective banner shows an end-of-age bilan the moment the door
+opens — `Bilan de l'âge 1 — tick 37 · 10/10 colons gardés · 2 technologies ·
+100 nourritures`. The line disappears when the player advances; the domain
+fact is asserted by `tests/session-contract.test.ts` (all ten starting
+colonists still there at the Age-1 gate).
+
 ## 2. The start state — FACT
 
 `createInitialState` composes this colony (`src/domain/simulation/state.ts`,
@@ -161,6 +169,11 @@ names — that is the point of S1. None of them changes a game rule.
 | §4 four sentences | P3 | 15-minute walkthrough by a reader who has not read the code |
 | §5 transition | P3 | capture: the Age 2 gate, milestone by milestone |
 | §6 S1/S3 | R1 | `tests/structure.test.ts` copy ratchet lowered; `src/app/ui/copy/` exists |
+
+Step158 (2026-12-07, lot C) makes §1's win condition visible: the end-of-age
+bilan reads the starting population against the colony at the gate, with the
+technologies, the granary and the tick. Report:
+`docs/roadmap/Step158-age-bilan.md`.
 
 Step156 (2026-12-07, lot B) adds the labour-ceiling evidence §3 was missing: the
 alert stream now names a workplace the assignment left without a worker and

@@ -30,11 +30,14 @@ Save
 
 Exact schema is an implementation decision.
 
-> **Current implementation (2026-11-24, Step104):** `SAVE_VERSION = 24`,
-> `MIGRATABLE_SAVE_VERSION = 13`, sequential migration chain v13 → v22 plus two
+> **Current implementation (2026-12-07, Step158):** `SAVE_VERSION = 26`,
+> `MIGRATABLE_SAVE_VERSION = 13`, sequential migration chain v13 → v22 plus
 > optional fields whose absence means the old behaviour, so they need no step:
-> `wearEnabled` (v23, absent = the shipped law) and `building.level` (v24,
-> absent = level 1, which is what every house was). The chain:
+> `wearEnabled` (v23, absent = the shipped law), `building.level` (v24, absent
+> = level 1, which is what every house was), the foraging grounds (v25, absent
+> = regenerated full from the world config) and `ageStartPopulation` (v26,
+> absent = the saved population, the only baseline the file can support). The
+> chain:
 > mothball flag (v14), pollution (v15), age + techs (v16), deposit capacity
 > (v17), controlled events (v18), food spoilage carry (v19), water pressure
 > (v20), water crisis counter (v21), hydric reserve latch (v22). Each step is a
@@ -47,6 +50,7 @@ Exact schema is an implementation decision.
 > folder's public exports); test evidence in
 > `tests/persistence.test.ts` (round trip, migrations, rejection, deterministic
 > continuation) and the `save v22` block of `tests/water-crisis.test.ts`.
+> v25 and v26 are documented in `Step152` and `Step158` respectively.
 
 ## 3. Never serialize
 

@@ -2,8 +2,9 @@
 
 **Statut : LOT A LIVRÉ — le bandeau d'objectif, la promesse et le premier pas
 sont affichés au boot ; aucune règle de jeu n'a bougé.** Le lot B (alerte de
-personnel) est livré dans `Step156-workforce-alert.md` ; les lots C (bilan de
-fin d'âge) et D (décision owner : large/tall ou hiver qui mord) restent ouverts.
+personnel) est livré dans `Step156-workforce-alert.md`, le lot C (bilan de fin
+d'âge) dans `Step158-age-bilan.md` ; le lot D (décision owner : large/tall ou
+hiver qui mord) reste ouvert.
 
 Ce pas répond au constat du plan de l'âge 1 : le moteur est jouable — la porte
 s'ouvre au tick 37 sur le plateau livré — mais l'écran de départ ne dit pas au
@@ -85,7 +86,10 @@ le stock qu'elle mesure).
    (Step156)** : la ligne nomme le poste et les deux leviers (une maison ajoute
    une main, un poste pourvu mis au repos en libère une), en `info` pour ne pas
    changer le verdict de la colonie.
-2. **Lot C** — bilan de fin d'âge : colons gardés (le contrat promet « tous ses
-   colons de départ » mais rien ne le lit), technos, nourriture, tick.
+2. ~~**Lot C** — bilan de fin d'âge : colons gardés (le contrat promet « tous
+   ses colons de départ » mais rien ne le lit), technos, nourriture, tick.~~
+   **LIVRÉ 2026-12-07 (Step158)** : quand la porte s'ouvre, le bandeau affiche
+   `Bilan de l'âge 1 — tick 37 · 10/10 colons gardés · 2 technologies · 100
+   nourritures`, lu sur une base de population de début d'âge persistée (v26).
 3. **Lot D** — décision owner : une deuxième voie réelle (maison niveau 2 utile
    ou hiver qui coûte davantage), avec mesure avant/après.

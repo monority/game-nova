@@ -2,8 +2,9 @@
 
 **Statut : LOT B LIVRÉ — un poste opérationnel sans ouvrier est nommé, avec les
 deux remèdes mesurés ; aucune règle de jeu n'a bougé.** Les correctifs de la
-vérification (pluriel, e2e) sont dans `Step157-verification-fixes.md`. Les lots C
-(bilan de fin d'âge) et D (décision owner) restent ouverts.
+vérification (pluriel, e2e) sont dans `Step157-verification-fixes.md` et le lot
+C (bilan de fin d'âge) dans `Step158-age-bilan.md` ; le lot D (décision owner)
+reste ouvert.
 
 ## 1. Ce qui change
 
@@ -78,8 +79,10 @@ pas de personnel à décrire).
 
 ## 4. Suites proposées
 
-1. **Lot C** — bilan de fin d'âge : colons gardés, technologies, nourriture,
-   tick, au moment où la porte s'ouvre.
+1. ~~**Lot C** — bilan de fin d'âge : colons gardés, technologies, nourriture,
+   tick, au moment où la porte s'ouvre.~~ **LIVRÉ 2026-12-07 (Step158)** :
+   `Bilan de l'âge 1 — tick 37 · 10/10 colons gardés · 2 technologies · 100
+   nourritures` sur le bandeau, la promesse du contrat de session enfin lue.
 2. **Lot D** — décision owner : une deuxième voie réelle (maison niveau 2 utile
    ou hiver plus coûteux), mesurée avant/après.
 3. ~~Réparer les deux e2e rouges pré-existants.~~ **LIVRÉ 2026-12-07

@@ -2,8 +2,8 @@
 
 **Statut : CORRECTIONS LIVRÉES — un défaut de copie réparé, deux e2e rouges
 réparés, un flake d'onboarding découvert et réparé ; aucune règle de jeu n'a
-bougé.** Le lot C (bilan de fin d'âge) et le lot D (décision owner) restent
-ouverts.
+bougé.** Le lot C (bilan de fin d'âge) est livré dans `Step158-age-bilan.md` ;
+le lot D (décision owner) reste ouvert.
 
 ## 1. Le pluriel du message de personnel
 
@@ -94,8 +94,10 @@ nourriture sont inchangées. Mesure : **10/10** après correction.
 
 ## 7. Suites proposées
 
-1. **Lot C** — bilan de fin d'âge : colons gardés, technologies, nourriture,
-   tick, au moment où la porte s'ouvre.
+1. ~~**Lot C** — bilan de fin d'âge : colons gardés, technologies, nourriture,
+   tick, au moment où la porte s'ouvre.~~ **LIVRÉ 2026-12-07 (Step158)** :
+   bandeau alimenté par `ageStartPopulation` (v26), testé en unitaire et en
+   e2e ; aucune règle de jeu n'a bougé.
 2. **Lot D** — décision owner : deuxième voie réelle (maison niveau 2 utile ou
    hiver plus coûteux), mesurée avant/après.
 3. Traduction générale de l'interface (P3), le bandeau objectif restant la
