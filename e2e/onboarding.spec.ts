@@ -87,20 +87,31 @@ test.describe("NOVA onboarding", () => {
         timeout: 15_000,
       })
       .toBe(11);
+    // Freeze the exact admission. The window below is measured in SIMULATED
+    // ticks, but every poll before it lets the game run at 8x; at eleven
+    // mouths the granary is negative, so a window that starts wherever the
+    // runner happens to read the state measures the runner, not the colony.
+    // Measured: 1 run in 10 was red here, after the food had already emptied.
+    const admissionHandle = await page.waitForFunction(() => {
+      const state = window.__nova!.getState();
+      return state.population === 11 ? { tick: state.tick } : false;
+    });
+    const admitted = (await admissionHandle.jsonValue()) as { tick: number };
+    await pause(page);
     await expect
       .poll(async () => page.evaluate(() => window.__nova!.getState().population), {
         timeout: 15_000,
       })
       .toBe(11);
     // and it STAYS 11: a colony that admits one colonist and immediately thirsts for it
-    // is not an opening, it is a trap. The window is measured in SIMULATED ticks from
-    // the admission, not from the boot: a fixed "tick > 30" made the reading land
-    // wherever a busy runner happened to schedule the next evaluate, and the same
-    // journey passed or failed on that alone (runs 95, 97 and 99 were red on it).
-    const admittedTick = await page.evaluate(() => window.__nova!.getState().tick);
+    // is not an opening, it is a trap. Twenty ticks from the frozen admission,
+    // not a fixed "tick > 30": the old absolute bound made the reading land
+    // wherever a busy runner scheduled the next evaluate (runs 95, 97 and 99
+    // were red on it), and starting the relative window late was the same race.
+    await page.getByRole("button", { name: "8x", exact: true }).click();
     await expect
       .poll(async () => page.evaluate(() => window.__nova!.getState().tick), { timeout: 20_000 })
-      .toBeGreaterThanOrEqual(admittedTick + 20);
+      .toBeGreaterThanOrEqual(admitted.tick + 20);
     const settled = await page.evaluate(() => {
       const state = window.__nova!.getState();
       return {
