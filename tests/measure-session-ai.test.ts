@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { SHIPPED_WORLD_CONFIG } from "@/content/world.js";
+import { AGE_MILESTONES } from "@/content/progression.js";
 import { canAdvanceAge } from "@/domain/progression/progression.js";
 import type { GameState } from "@/domain/simulation/state.js";
 import { getAlerts } from "@/application/queries/analysis.js";
@@ -28,17 +29,38 @@ import {
  * Known harness limit, stated here because it bounds the reading: on this
  * 24×24 board the governor's camps and quarry end up without an adjacent road
  * (Step106's bench comment), so nothing after the gate is a claim about the
- * product. Before the gate the player builds nothing at all, so the session
- * numbers are unaffected.
+ * product.
+ *
+ * Re-measured Step163 (2026-12-07), and three of the Step148 claims had to
+ * follow the law rather than the other way round:
+ *  - the AI now builds BEFORE the gate (first hut at t2), because the day-0
+ *    board ships its foraging grounds and the governor feeds them; the gate
+ *    row therefore reads the AI's economy, not an untouched opening;
+ *  - the door asks for 2 technologies and 24 buildings since Step154 (it asked
+ *    3 when this bench was written), so the counts are read from
+ *    `AGE_MILESTONES[1]` instead of being written twice;
+ *  - the three postures no longer share the gate tick exactly (measured t33,
+ *    t37, t43): the growth posture moves the 14th colonist, and the gate now
+ *    asks for the age's economy. What survives is the contract's claim — every
+ *    posture opens inside the first season.
  */
 
 const ENABLED = import.meta.env.MEASURE_SESSION_AI === "1";
 const TICKS = 600;
 /** The contract's measured minimum, `tests/session-contract.test.ts`. */
 const CONTRACT_MINIMUM = 50;
+/** The contract's window: the door must open inside the first season. */
+const FIRST_SEASON = 60;
+
+/** The Age-1 door's own numbers, read from content — never written twice. */
+const AGE1 = AGE_MILESTONES[1] ?? [];
+const AGE1_BUILDINGS = AGE1.find((m) => m.dimension === "buildings")?.threshold ?? 0;
+const AGE1_TECHS = AGE1.find((m) => m.dimension === "techs")?.threshold ?? 0;
 
 interface Measured {
   name: string;
+  /** Buildings standing at t=0 on this board, measured, never a magic number. */
+  openingBuildings: number;
   firstBuild: { tick: number; type: string } | null;
   firstTech: number | null;
   firstGate: number | null;
@@ -122,6 +144,7 @@ function measure(
   const end = lastState as GameState | null;
   return {
     name,
+    openingBuildings: baseline,
     firstBuild,
     firstTech,
     firstGate,
@@ -170,7 +193,9 @@ describe.skipIf(!ENABLED)("session against the AI player (Step148, opt-in)", () 
         const e = r.end;
         return `| ${r.name} | t${r.firstTech ?? "—"} | t${r.firstGate ?? "—"} | ${
           r.firstBuild ? `t${r.firstBuild.tick} ${r.firstBuild.type}` : "—"
-        } | ${g?.pop ?? "—"} | ${g?.money ?? "—"} $ | ${g?.buildings ?? "—"} | ${
+        } | ${g?.pop ?? "—"} | ${g?.money ?? "—"} $ | ${g?.buildings ?? "—"}/${
+          r.openingBuildings
+        } | ${
           g?.planks ?? "—"
         } | ${g?.pollution ?? "—"} | ${r.firstLoss === null ? "0" : `t${r.firstLoss}`} | ${
           e ? `âge ${e.age} · pop ${e.pop} · ${e.buildings} bât. · ${e.money} $` : "—"
@@ -190,13 +215,28 @@ describe.skipIf(!ENABLED)("session against the AI player (Step148, opt-in)", () 
     for (const row of rows) {
       expect(row.firstLoss, `${row.name} lost a colonist`).toBe(null);
       expect(row.firstGate, `${row.name} never opens the gate`).not.toBe(null);
-      // Research alone opens the gate: the day-0 colony, untouched.
-      expect(row.gate?.buildings, `${row.name} had already built`).toBe(24);
-      expect(row.gate?.techs, `${row.name} did not buy three technologies`).toBe(3);
-      expect(row.gate?.planks, `${row.name} spent starting planks`).toBe(12);
+      // The session contract's claim: the door opens inside the first season.
+      expect(row.firstGate, `${row.name} opened the gate late`).toBeLessThanOrEqual(
+        FIRST_SEASON,
+      );
+      // The gate is met on the age's own terms, and the AI got there by
+      // playing the economy — its footprint only grew.
+      expect(
+        row.gate?.buildings ?? 0,
+        `${row.name} opened below the age's building floor`,
+      ).toBeGreaterThanOrEqual(AGE1_BUILDINGS);
+      expect(
+        row.gate?.buildings ?? 0,
+        `${row.name} never built anything before the gate`,
+      ).toBeGreaterThanOrEqual(row.openingBuildings);
+      expect(
+        row.gate?.techs ?? 0,
+        `${row.name} opened below the age's technology floor`,
+      ).toBeGreaterThanOrEqual(AGE1_TECHS);
     }
-    // All postures share the gate tick: the session is decided by the banking
-    // rule, not by the growth posture.
-    expect(new Set(rows.map((r) => r.firstGate)).size).toBe(1);
+    // The gate tick now follows the growth posture (the door asks for 14
+    // colonists), so the shared-tick claim of Step148 no longer holds; the
+    // contract's window is what all three postures must respect, asserted
+    // above per row.
   });
 });
