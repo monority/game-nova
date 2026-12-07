@@ -34,6 +34,14 @@ export type BuildingType =
 interface BuildingDefinition {
   type: BuildingType;
   displayName: string;
+  /**
+   * The name when a count says it is more than one (Step157). Prose that puts
+   * a number in front of a name cannot use the singular: "2 Workshop" reads
+   * as a typo, and an English plural is not always `+s` (Quarry, Colony
+   * Center). The catalog owns both forms so a new building cannot ship with a
+   * name that only works at count 1.
+   */
+  displayNamePlural: string;
   constructionTicks: number;
   moneyCost: number;
   /**
@@ -62,6 +70,7 @@ export const BUILDING_DEFINITIONS: Record<BuildingType, BuildingDefinition> = {
   residence: {
     type: "residence",
     displayName: "Residence",
+    displayNamePlural: "Residences",
     constructionTicks: 2,
     // Housing is built from timber, never from money (D3).
     moneyCost: 0,
@@ -75,6 +84,7 @@ export const BUILDING_DEFINITIONS: Record<BuildingType, BuildingDefinition> = {
   farm: {
     type: "farm",
     displayName: "Farm",
+    displayNamePlural: "Farms",
     constructionTicks: 2,
     moneyCost: 0,
     woodCost: 3,
@@ -96,6 +106,7 @@ export const BUILDING_DEFINITIONS: Record<BuildingType, BuildingDefinition> = {
   gatheringHut: {
     type: "gatheringHut",
     displayName: "Gathering Hut",
+    displayNamePlural: "Gathering Huts",
     constructionTicks: 2,
     moneyCost: 0,
     woodCost: 2,
@@ -108,6 +119,7 @@ export const BUILDING_DEFINITIONS: Record<BuildingType, BuildingDefinition> = {
   well: {
     type: "well",
     displayName: "Well",
+    displayNamePlural: "Wells",
     constructionTicks: 2,
     // Infrastructure, paid in TIMBER since 2026-12-04: money does not exist in
     // Age 1, and a well is the colony's first growth purchase. It was paid in
@@ -125,6 +137,7 @@ export const BUILDING_DEFINITIONS: Record<BuildingType, BuildingDefinition> = {
   workshop: {
     type: "workshop",
     displayName: "Workshop",
+    displayNamePlural: "Workshops",
     constructionTicks: 2,
     // Age 2: sawing is not a stone-age act. It is built from timber and
     // masonry, NEVER from planks — it is the only plank source, so a plank
@@ -143,6 +156,7 @@ export const BUILDING_DEFINITIONS: Record<BuildingType, BuildingDefinition> = {
   lumberCamp: {
     type: "lumberCamp",
     displayName: "Lumber Camp",
+    displayNamePlural: "Lumber Camps",
     constructionTicks: 2,
     moneyCost: 0,
     woodCost: 2,
@@ -155,6 +169,7 @@ export const BUILDING_DEFINITIONS: Record<BuildingType, BuildingDefinition> = {
   quarry: {
     type: "quarry",
     displayName: "Quarry",
+    displayNamePlural: "Quarries",
     constructionTicks: 2,
     moneyCost: 0,
     // The bootstrap building: felled timber only, never stone (it is the only
@@ -169,6 +184,7 @@ export const BUILDING_DEFINITIONS: Record<BuildingType, BuildingDefinition> = {
   colonyCenter: {
     type: "colonyCenter",
     displayName: "Colony Center",
+    displayNamePlural: "Colony Centers",
     constructionTicks: 2,
     // Day-0 anchor, never player-placed.
     moneyCost: 0,
@@ -183,6 +199,7 @@ export const BUILDING_DEFINITIONS: Record<BuildingType, BuildingDefinition> = {
   park: {
     type: "park",
     displayName: "Park",
+    displayNamePlural: "Parks",
     constructionTicks: 2,
     // Civic, and moneyless like the rest of Age 1: a tended grove of stakes.
     moneyCost: 0,
@@ -197,6 +214,7 @@ export const BUILDING_DEFINITIONS: Record<BuildingType, BuildingDefinition> = {
   warehouse: {
     type: "warehouse",
     displayName: "Warehouse",
+    displayNamePlural: "Warehouses",
     constructionTicks: 2,
     moneyCost: 0,
     // industry-gated storage (Step031): expanding past the colony base

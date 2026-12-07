@@ -28,7 +28,8 @@ export function workforceAlerts(
   const alerts: Alert[] = [];
 
   // The posts the assignment rejected for want of HANDS, grouped by kind so a
-  // row of five huts reads once. The catalog's own `displayName` is the name.
+  // row of five huts reads once. The catalog owns both the singular name and
+  // its plural (Step157): a count above 1 cannot reuse "1 Workshop".
   const vacant = new Map<BuildingType, number>();
   for (const entry of overview.entries) {
     if (entry.state !== "idle" || entry.reason !== "no-workers") continue;
@@ -36,9 +37,18 @@ export function workforceAlerts(
   }
   if (state.population > 0 && vacant.size > 0) {
     const names = [...vacant]
-      .map(([type, count]) => ({ name: BUILDING_DEFINITIONS[type].displayName, count }))
+      .map(([type, count]) => {
+        const definition = BUILDING_DEFINITIONS[type];
+        return {
+          // Sort on the catalog's singular name, as before: the plural is
+          // display only and must not reshuffle ties.
+          name: definition.displayName,
+          label: count === 1 ? definition.displayName : definition.displayNamePlural,
+          count,
+        };
+      })
       .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name))
-      .map(({ name, count }) => `${count} ${name}`)
+      .map(({ label, count }) => `${count} ${label}`)
       .join(" · ");
     // The hands short are exactly the posts rejected for want of hands — an
     // idle post waiting for wood is another line's business and must not

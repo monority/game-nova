@@ -214,6 +214,37 @@ describe("workforce alerts (Step025, reworked Step057 F5, reopened Step156)", ()
     expect(getAlerts(empty).some((a) => a.message.startsWith("Workplaces:"))).toBe(false);
   });
 
+  it("pluralises a repeated kind instead of stacking singular names (Step157)", () => {
+    // Regression: the grouping has always counted two workshops as one row,
+    // but the row rendered the catalog's singular twice — "2 Workshop". The
+    // count is the probe: two vacant workshops and one vacant well must read
+    // as "2 Workshops · 1 Well". The singular is pinned by the case above;
+    // a naive `+s` would also ship "Quarrys".
+    const repeated = bare();
+    repeated.resources.money = 500;
+    mustOk(
+      applyCommand(repeated, {
+        kind: "placeRoads",
+        cells: [cellKey(0, 3), cellKey(1, 3), cellKey(2, 3), cellKey(3, 3)],
+      }),
+    );
+    for (const [type, x] of [
+      ["farm", 0],
+      ["well", 1],
+      ["workshop", 2],
+      ["workshop", 3],
+    ] as const) {
+      mustOk(applyCommand(repeated, { kind: "placeBuilding", type, x, y: 2 }));
+    }
+    stepTicks(repeated, 2);
+    repeated.population = 1; // the farm takes the only hand: two shops and the well are vacant
+    expect(getAlerts(repeated).find((a) => a.message.startsWith("Workplaces:"))).toEqual({
+      severity: "info",
+      message:
+        "Workplaces: 2 Workshops · 1 Well without a worker — 3 hands short (a house adds one; a mothballed staffed post frees one)",
+    });
+  });
+
   it("reports road access as its own line, unchanged", () => {
     const stranded = bare();
     stranded.resources.money = 500;
