@@ -12,6 +12,38 @@ import type { GameState } from "@/domain/simulation/state.js";
 
 /** Placement validation is a pure domain check; deduction is atomic in the command layer. */
 
+/**
+ * The nearest free cell to an anchor, by Chebyshev ring then row-major order
+ * (Step162, extracted from the day-0 composition so the algorithm has one
+ * home). The caller owns what "free" means — the opening also asks for a free
+ * orthogonal neighbour so its road has somewhere to go.
+ *
+ * Deterministic by construction: the scan is total and the tie-break is
+ * explicit, so the same board always yields the same cell.
+ */
+export function spiralSpot(request: {
+  width: number;
+  height: number;
+  anchor: { x: number; y: number };
+  isFree(x: number, y: number): boolean;
+}): { x: number; y: number } | null {
+  let best: { x: number; y: number; ring: number; order: number } | null = null;
+  for (let y = 0; y < request.height; y++) {
+    for (let x = 0; x < request.width; x++) {
+      if (!request.isFree(x, y)) continue;
+      const ring = Math.max(
+        Math.abs(x - request.anchor.x),
+        Math.abs(y - request.anchor.y),
+      );
+      const order = y * request.width + x;
+      if (!best || ring < best.ring || (ring === best.ring && order < best.order)) {
+        best = { x, y, ring, order };
+      }
+    }
+  }
+  return best ? { x: best.x, y: best.y } : null;
+}
+
 export type PlacementValidation =
   | { ok: true }
   | {

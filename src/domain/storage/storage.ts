@@ -1,4 +1,5 @@
-import { D2_FOOD, D2_WATER, type GameState } from "@/domain/simulation/state.js";
+import type { GameState } from "@/domain/simulation/state.js";
+import { D2_OPENING } from "@/content/openings.js";
 import { countActiveOfType } from "@/domain/building/building.js";
 
 /**
@@ -8,9 +9,9 @@ import { countActiveOfType } from "@/domain/building/building.js";
  * persisted (same pattern as housingCapacity): no save migration.
  * Money stays an uncapped accounted treasury.
  *
- * Tier1: the base and per-warehouse amounts derive from the D2 constants
- * (state.ts) — the documented "twice the day-0 stock" / "one day-0 stock
- * per warehouse" rules now share one source of truth.
+ * Tier1: the base and per-warehouse amounts derive from the day-0 stocks
+ * (`content/openings.ts`) — the documented "twice the day-0 stock" / "one
+ * day-0 stock per warehouse" rules now share one source of truth.
  */
 
 /**
@@ -22,10 +23,10 @@ import { countActiveOfType } from "@/domain/building/building.js";
  * the starvation boundary. Three stocks give the plan one farm-step of headroom
  * above the five-tick target at every population the game reaches.
  */
-export const BASE_FOOD_CAPACITY = D2_FOOD * 3;
-const BASE_WATER_CAPACITY = D2_WATER * 2;
-const FOOD_PER_WAREHOUSE = D2_FOOD;
-const WATER_PER_WAREHOUSE = D2_WATER;
+export const BASE_FOOD_CAPACITY = D2_OPENING.food * 3;
+const BASE_WATER_CAPACITY = D2_OPENING.water * 2;
+const FOOD_PER_WAREHOUSE = D2_OPENING.food;
+const WATER_PER_WAREHOUSE = D2_OPENING.water;
 
 /** Operational warehouses: active flag + operational status (mothball removes). */
 function operationalWarehouses(state: GameState): number {

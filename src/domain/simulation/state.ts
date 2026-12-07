@@ -1,3 +1,5 @@
+import { D2_OPENING } from "@/content/openings.js";
+import { spiralSpot } from "@/domain/building/placement.js";
 import { createInitialResourceStock, type ResourceStock } from "@/domain/resource/resource.js";
 import { createWorld, isBlocked, type World, type WorldConfig } from "@/domain/world/world.js";
 import { addDepositSeeds, normalizeDeposits, type Deposits } from "@/domain/world/deposits.js";
@@ -214,42 +216,7 @@ function prePlaceColonyCenter(state: GameState): void {
   throw new Error("world has no buildable cell for the Colony Center");
 }
 
-/**
- * D2 day-0 colony (Step021, docs/game/02-MVP.md; park added by Step083): a
- * small FUNCTIONING colony of 10 inhabitants, granted free - placement costs
- * are not charged. Counts follow the rate math: 10 mouths need 10 food + 10
- * water per tick, producers yield 2. Residences need no roads; every
- * workplace gets an adjacent road cell. All buildings start operational;
- * staffing assigns on the first tick per the normal timing contract.
- * Treasury stays INITIAL_TREASURY (100): the opening pressure is
- * preserved, but the colony is viable (Step020 evidence).
- *
- * Step152 (2026-12-04): the colony no longer ships ANY farm. Five gathering
- * huts stand on five foraging grounds instead (2 food/tick each, plus the
- * Center's trickle = 11 against 10 mouths), so the opening is fed by the land
- * it stands on and the farm becomes something the player buys. Same posts, same
- * hands (five huts + five wells staff all ten colonists): only the SOURCE
- * changed, and it now runs out.
- */
-const D2_POPULATION = 10;
-const D2_RESIDENCES = 10;
-const D2_WELLS = 5;
-const D2_PARKS = 1;
-/**
- * Starter timber (stone age, 2026-12-04). The opening used to be GIVEN two
- * workshops and 12 planks, because a plank was the only way to build a house
- * and the workshop was the only source of planks — a loop that had to be
- * short-circuited by hand. Age 1 pays in wood now, so the short circuit is a
- * bundle of felled logs instead: 12 wood is four light buildings (three each),
- * enough to raise the housing or the first camp the colony needs without
- * handing the player a finished industry.
- */
-const D2_WOOD = 12;
-const D2_PLANKS = 0;
-// Tier1: exported as the single source of truth — storage derives its
-// base capacities from these (storage.ts), so the two can no longer drift.
-export const D2_FOOD = 60;
-export const D2_WATER = 40;
+
 
 /**
  * The band's larder (Step152). `domain/world/foraging.ts` owns WHERE the plots
@@ -309,21 +276,15 @@ function composeD2Colony(state: GameState): void {
   function freeSpot(withRoad: boolean): { x: number; y: number } {
     const anchor = state.buildings[COLONY_CENTER_ID];
     if (!anchor) throw new Error("D2 colony has no Colony Center");
-    let best: { x: number; y: number; ring: number; order: number } | null = null;
-    for (let y = 0; y < state.world.height; y++) {
-      for (let x = 0; x < state.world.width; x++) {
-        if (!free(x, y)) continue;
-        if (withRoad && !neighbors.some((d) => free(x + d.x, y + d.y))) continue;
-        const ring = Math.max(Math.abs(x - anchor.x), Math.abs(y - anchor.y));
-        const order = y * state.world.width + x;
-        if (!best || ring < best.ring || (ring === best.ring && order < best.order)) {
-          best = { x, y, ring, order };
-        }
-      }
-    }
-    if (!best) throw new Error("world has no room for the D2 colony");
-    taken.add(cellKey(best.x, best.y));
-    return { x: best.x, y: best.y };
+    const spot = spiralSpot({
+      width: state.world.width,
+      height: state.world.height,
+      anchor: { x: anchor.x, y: anchor.y },
+      isFree: (x, y) => free(x, y) && (!withRoad || neighbors.some((d) => free(x + d.x, y + d.y))),
+    });
+    if (!spot) throw new Error("world has no room for the D2 colony");
+    taken.add(cellKey(spot.x, spot.y));
+    return spot;
   }
   const placeAt = (
     type: "residence" | "gatheringHut" | "well" | "park",
@@ -365,8 +326,8 @@ function composeD2Colony(state: GameState): void {
     taken.add(cellKey(spot.x, spot.y));
     placeAt("gatheringHut", spot, true, { x: ground.roadX, y: ground.roadY });
   }
-  for (let i = 0; i < D2_RESIDENCES; i++) place("residence", false);
-  for (let i = 0; i < D2_WELLS; i++) place("well", true);
+  for (let i = 0; i < D2_OPENING.residences; i++) place("residence", false);
+  for (let i = 0; i < D2_OPENING.wells; i++) place("well", true);
   // No workshop at day 0 (2026-12-04): Age 1 is the stone age and sawing is an
   // Age-2 act. The shops were not only free, they were the only plank source,
   // so the opening is what made the « usine » unavoidable.
@@ -376,12 +337,12 @@ function composeD2Colony(state: GameState): void {
   // park stays for its other half: it regrows an adjacent wood cell 1/tick,
   // which is the stone age's fuel. A park needs no road: absorption and
   // regrowth are pure adjacency, so no road cell is spent on it.
-  for (let i = 0; i < D2_PARKS; i++) place("park", false);
-  state.population = D2_POPULATION;
-  state.resources.food = D2_FOOD;
-  state.resources.water = D2_WATER;
-  state.resources.wood = D2_WOOD;
-  state.resources.planks = D2_PLANKS;
+  for (let i = 0; i < D2_OPENING.parks; i++) place("park", false);
+  state.population = D2_OPENING.population;
+  state.resources.food = D2_OPENING.food;
+  state.resources.water = D2_OPENING.water;
+  state.resources.wood = D2_OPENING.wood;
+  state.resources.planks = D2_OPENING.planks;
 }
 
 /**
@@ -398,11 +359,11 @@ function grantEmptyOpening(state: GameState): void {
   // Somewhere to forage (Step152): the bare band owns grounds even though it
   // owns nothing else, so the first hut is a placement, not a miracle.
   seedForagingGrounds(state);
-  state.resources.food = D2_FOOD;
-  state.resources.water = D2_WATER;
+  state.resources.food = D2_OPENING.food;
+  state.resources.water = D2_OPENING.water;
   // A bare anchor needs more timber than the D2 colony's first move: bootstrapping
   // a working pair costs two houses (6), a farm (3) and a well (5), so 12 would
   // stop the colony one purchase short of its own first colonist.
-  state.resources.wood = D2_WOOD + 8;
-  state.resources.planks = D2_PLANKS;
+  state.resources.wood = D2_OPENING.wood + 8;
+  state.resources.planks = D2_OPENING.planks;
 }
