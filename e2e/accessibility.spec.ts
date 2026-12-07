@@ -24,10 +24,10 @@ test.describe("accessibility (Tier2)", () => {
 
     // Space on a focused button activates that button, not the global pause
     const before = await page.evaluate(() => window.__nova!.getState().tick);
-    await page.getByRole("button", { name: "Save", exact: true }).focus();
+    await page.getByRole("button", { name: "Sauver", exact: true }).focus();
     await page.keyboard.press("Space");
-    await expect(page.locator(".nova-status")).toHaveText("Colony saved.");
-    await expect(page.locator("[data-announcer='status']")).toHaveText("Colony saved.");
+    await expect(page.locator(".nova-status")).toHaveText("Colonie sauvegardée.");
+    await expect(page.locator("[data-announcer='status']")).toHaveText("Colonie sauvegardée.");
     await expect
       .poll(async () => page.evaluate(() => window.__nova!.getState().tick))
       .toBeGreaterThan(before);
@@ -53,14 +53,14 @@ test.describe("accessibility (Tier2)", () => {
     // it made the test race the tank, not the announcement rule. Measured
     // timeline (8x): granary alone at tick 4, then "Water storage full" from
     // tick 11 on, which re-announces once and then leaves both kinds stable.
-    await expect(announcer).toContainText("Granary:");
-    await expect(announcer).toContainText("Water storage full");
+    await expect(announcer).toContainText("Grenier :");
+    await expect(announcer).toContainText("Citerne pleine");
     const [first, seen] = await page.evaluate(() => {
       const a = document.querySelector("[data-announcer='alerts']")?.textContent ?? "";
       const v = document.querySelector("#stats [data-section='alerts']")?.textContent ?? "";
-      return [a.replace(/^Alerts: /, ""), v.trim()] as const;
+      return [a.replace(/^Alertes : /, ""), v.trim()] as const;
     });
-    expect(first).toContain("spoils in storage");
+    expect(first).toContain("se gâte");
     // The world moves on: the spoilage rate is recomputed from the falling
     // stock and flips between 2/tick and 1/tick while kind AND severity stay
     // stable. Compare the VISUAL panel with its own previous text, never with
@@ -72,8 +72,8 @@ test.describe("accessibility (Tier2)", () => {
     await pause(page); // freeze the numbers before reading them back
     // ...while the live region stayed silent: same kind, same severity -> no
     // re-announcement between ticks.
-    expect(((await announcer.textContent()) ?? "").replace(/^Alerts: /, "")).toBe(first);
-    expect(await announcer.textContent()).not.toContain("Alerts cleared");
+    expect(((await announcer.textContent()) ?? "").replace(/^Alertes : /, "")).toBe(first);
+    expect(await announcer.textContent()).not.toContain("Alertes levées");
   });
 
   test("forecast rows open the drill-down; overlay toggles are keyboard-operable and inert", async ({
@@ -94,7 +94,7 @@ test.describe("accessibility (Tier2)", () => {
       await button.focus();
       await page.keyboard.press("Enter");
       await expect(button).toHaveAttribute("data-active", "true");
-      await expect(page.locator(".nova-status")).toHaveText(`Overlay: ${mode}`);
+      await expect(page.locator(".nova-status")).toHaveText(`Overlay : ${mode}`);
     }
     const after = await page.evaluate(() => JSON.stringify(window.__nova!.getState()));
     expect(after).toBe(before);

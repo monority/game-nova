@@ -4,7 +4,7 @@
  */
 
 export function forecastRowLine(name: string, produced: number, consumed: number): string {
-  return `${name} +${produced}/-${consumed} per tick`;
+  return `${name} +${produced}/-${consumed} par tick`;
 }
 
 export function forecastStockLine(stock: number, netText: string, remaining: string): string {
@@ -12,5 +12,5 @@ export function forecastStockLine(stock: number, netText: string, remaining: str
 }
 
 export function forecastRowTitle(): string {
-  return "Click: show contributing buildings";
+  return "Clic : montrer les bâtiments contributeurs";
 }

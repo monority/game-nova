@@ -41,9 +41,9 @@ export function maxAge(): number {
 }
 
 export const AGE_NAMES: Record<number, string> = {
-  1: "Age of Founding",
-  2: "Age of Expansion",
-  3: "Age of Prosperity",
+  1: "Âge de la Fondation",
+  2: "Âge de l'Expansion",
+  3: "Âge de la Prospérité",
 };
 
 /**
@@ -77,13 +77,13 @@ export const AGE_MILESTONES: Record<number, MilestoneDefinition[]> = {
     // en 400 ticks). Un seuil que la loi de conservation ne peut pas tenir en
     // hiver n'est pas une porte, c'est un piège.
     { id: "pop14", label: "Population 14", dimension: "population", threshold: 14 },
-    { id: "bld24", label: "24 operational buildings", dimension: "buildings", threshold: 24 },
-    { id: "food100", label: "Food 100", dimension: "stock", threshold: 100, resource: "food" },
-    { id: "tech2", label: "2 technologies researched", dimension: "techs", threshold: 2 },
+    { id: "bld24", label: "24 bâtiments opérationnels", dimension: "buildings", threshold: 24 },
+    { id: "food100", label: "Nourriture 100", dimension: "stock", threshold: 100, resource: "food" },
+    { id: "tech2", label: "2 technologies recherchées", dimension: "techs", threshold: 2 },
   ],
   2: [
     { id: "pop15", label: "Population 15", dimension: "population", threshold: 15 },
-    { id: "bld14", label: "14 operational buildings", dimension: "buildings", threshold: 14 },
+    { id: "bld14", label: "14 bâtiments opérationnels", dimension: "buildings", threshold: 14 },
     // Step070/071: the gate must sit UNDER the lean season's trough, not on it.
     // A granary of 180-240 peaks at 169 and bottoms at 120 at pop 24, and the
     // smaller Age-2 colony bottoms around 83 — a 90-unit gate passed or failed
@@ -96,8 +96,8 @@ export const AGE_MILESTONES: Record<number, MilestoneDefinition[]> = {
     // the gate asks ONE extra farm, and any threshold between 24 and 71 asks
     // the very same farm — lowering it to 45 would remove no work, only move
     // the tick at which the row turns red again. 60 is kept, mid-range.
-    { id: "food60", label: "Food 60", dimension: "stock", threshold: 60, resource: "food" },
-    { id: "tech5", label: "5 technologies researched", dimension: "techs", threshold: 5 },
+    { id: "food60", label: "Nourriture 60", dimension: "stock", threshold: 60, resource: "food" },
+    { id: "tech5", label: "5 technologies recherchées", dimension: "techs", threshold: 5 },
     // Step065: the market milestone went with the market itself. Age 2 is
     // again the four Step021 dimensions (pop / buildings / food / techs).
   ],
@@ -112,8 +112,8 @@ export const AGE_MILESTONES: Record<number, MilestoneDefinition[]> = {
     { id: "pop20", label: "Population 20", dimension: "population", threshold: 20 },
     // A full base granary: the proof that the colony can carry itself through
     // a lean season without a warehouse bailing it out.
-    { id: "food75", label: "Food 75", dimension: "stock", threshold: 75, resource: "food" },
-    { id: "bld30", label: "30 operational buildings", dimension: "buildings", threshold: 30 },
+    { id: "food75", label: "Nourriture 75", dimension: "stock", threshold: 75, resource: "food" },
+    { id: "bld30", label: "30 bâtiments opérationnels", dimension: "buildings", threshold: 30 },
     // Step104: this row used to count HOUSES (`20 residences`, a buildings
     // dimension with a residence filter), which said "twenty footprints" only
     // because a house held one colonist. The residence ladder makes that read
@@ -123,7 +123,7 @@ export const AGE_MILESTONES: Record<number, MilestoneDefinition[]> = {
     // twenty people?" — is now measured on the slots themselves, threshold
     // unchanged, so a level-1 colony passes at exactly the same moment it did
     // before.
-    { id: "housing20", label: "20 housing", dimension: "housing", threshold: 20 },
+    { id: "housing20", label: "20 couchages", dimension: "housing", threshold: 20 },
     // Step070 dropped the THREE-WORKSHOP gate. Once colonists work the farms
     // and the wells first (they are what a lean season threatens), a workshop
     // only opens when the colony has workers to spare, and the measured

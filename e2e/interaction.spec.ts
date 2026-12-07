@@ -33,7 +33,7 @@ test.describe("NOVA interaction flows", () => {
     // selecting announces the guidance; a successful placement confirms and deselects
     const farm = page.locator("button[data-build-type='farm']");
     await farm.click();
-    await expect(page.locator(".nova-status")).toHaveText("Placing Farm — click a free cell");
+    await expect(page.locator(".nova-status")).toHaveText("Placement : Ferme — clique une case libre");
     const stock = () =>
       page.evaluate(() => ({
         money: window.__nova!.getState().resources.money,
@@ -42,7 +42,7 @@ test.describe("NOVA interaction flows", () => {
       }));
     const before = await stock();
     await page.locator("#app canvas").click({ position: { x: 680, y: 160 } });
-    await expect(page.locator(".nova-status")).toHaveText("Farm placed.");
+    await expect(page.locator(".nova-status")).toHaveText("Posé : Ferme.");
     await expect(farm).not.toHaveAttribute("data-selected", "true");
     const placed = await stock();
     expect(placed.wood).toBe(before.wood - 3); // three timber per farm
@@ -52,7 +52,7 @@ test.describe("NOVA interaction flows", () => {
     // an invalid cell states the reason and keeps the selection armed
     await farm.click();
     await page.locator("#app canvas").click({ position: { x: 680, y: 160 } });
-    await expect(page.locator(".nova-status")).toContainText("Cannot place — that cell is already taken.");
+    await expect(page.locator(".nova-status")).toContainText("Placement impossible — cette case est déjà prise.");
     await expect(farm).toHaveAttribute("data-selected", "true");
   });
 
@@ -132,9 +132,9 @@ test.describe("NOVA interaction flows", () => {
     await expect(remove).toBeVisible();
     // the inspection states the farm's staffing rank and state. (The old
     // pattern only accepted the "no road access" branch: the staffed form reads
-    // "staffing 1/10 · staffed", without the dot it was written with.)
+    // "affectation 1/10 · avec ouvrier", without the dot it was written with.)
     await expect(page.locator("#inspection")).toContainText(
-      /staffing (\d+\/\d+ · (staffed|idle)|· no road access)/,
+      /affectation (\d+\/\d+ · (avec ouvrier|sans ouvrier)|· sans accès routier)/,
     );
     const spent = await page.evaluate(() => ({
       money: window.__nova!.getState().resources.money,
@@ -241,17 +241,17 @@ test.describe("NOVA interaction flows", () => {
 
     // drill-down: the forecast rows are the entry point, the panel names producers
     for (const [resource, label] of [
-      ["food", "Food — contributors"],
-      ["water", "Water — contributors"],
+      ["food", "Nourriture — contributeurs"],
+      ["water", "Eau — contributeurs"],
     ] as const) {
       await page.locator(`#stats [data-resource='${resource}']`).click();
       const panel = page.locator("#inspection");
       await expect(panel).toBeVisible();
       await expect(panel).toContainText(label);
-      await expect(panel).toContainText("Consumption:");
-      await expect(panel).toContainText(/staffed|idle|mothballed/);
+      await expect(panel).toContainText("Consommation :");
+      await expect(panel).toContainText(/avec ouvrier|sans ouvrier|au repos/);
     }
-    await expect(page.locator("#inspection")).toContainText("well");
+    await expect(page.locator("#inspection")).toContainText("Puits");
 
     // Step053 F1: the admission gate names its threshold when air is foul and
     // housing has headroom. D2 ships pop 10 in 10 residences, so three extra
@@ -283,8 +283,8 @@ test.describe("NOVA interaction flows", () => {
     });
     expect(placed).toBe(3);
     await page.getByRole("button", { name: "8x", exact: true }).click();
-    await expect(page.locator("#stats .nova-alerts")).toContainText("Growth blocked");
-    await expect(page.locator("#stats .nova-alerts")).toContainText("admission threshold 25");
+    await expect(page.locator("#stats .nova-alerts")).toContainText("Croissance bloquée");
+    await expect(page.locator("#stats .nova-alerts")).toContainText("seuil d'admission 25");
     await pause(page);
     expect(errors).toEqual([]);
   });
@@ -325,7 +325,7 @@ test.describe("NOVA interaction flows", () => {
     await page.locator("button[data-build-type='residence']").click();
     await page.locator("#app canvas").click({ position: { x: 600, y: 160 } });
     await page.locator("button[data-action='save']").click();
-    await expect(page.locator(".nova-status")).toHaveText("Colony saved.");
+    await expect(page.locator(".nova-status")).toHaveText("Colonie sauvegardée.");
     const saved = await page.evaluate(() => {
       const s = window.__nova!.getState();
       return {
@@ -344,7 +344,7 @@ test.describe("NOVA interaction flows", () => {
     expect(afterPlacement.wood).toBe(saved.wood - 3); // three timber for the farm
 
     await page.locator("button[data-action='load']").click();
-    await expect(page.locator(".nova-status")).toHaveText("Colony loaded.");
+    await expect(page.locator(".nova-status")).toHaveText("Colonie chargée.");
     expect(
       await page.evaluate(() => {
         const s = window.__nova!.getState();
@@ -361,7 +361,7 @@ test.describe("NOVA interaction flows", () => {
     await page.locator("button[data-action='overlay-staffing']").click();
     await page.locator("button[data-action='save']").click();
     await page.locator("button[data-action='load']").click();
-    await expect(page.locator(".nova-status")).toHaveText("Colony loaded.");
+    await expect(page.locator(".nova-status")).toHaveText("Colonie chargée.");
     await expect(page.locator("button[data-action='overlay-staffing']")).toHaveAttribute(
       "data-active",
       "true",

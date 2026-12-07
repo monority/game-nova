@@ -71,9 +71,9 @@ describe("wood projection", () => {
     const state = baseState();
     staff(state, place(state, "lumberCamp", 4, 3));
 
-    const woodAlerts = getAlerts(state).filter((a) => a.message.startsWith("Wood:"));
+    const woodAlerts = getAlerts(state).filter((a) => a.message.startsWith("Bois :"));
     expect(woodAlerts).toEqual([
-      { severity: "info", message: "Wood: -2/tick · 10 in the ground · 5 ticks of cutting left" },
+      { severity: "info", message: "Bois : -2/tick · 10 dans le sol · 5 ticks de coupe restants" },
     ]);
   });
 
@@ -109,7 +109,7 @@ describe("wood projection", () => {
     expect(forest.regrowthPerTick).toBe(0);
     expect(forest.idleParks).toBe(1);
     expect(woodLine(state, state.buildings[parkId]!)).toBe(
-      "Regrowth: no wood deposit adjacent (grows nothing)",
+      "Repousse : aucun gisement de bois adjacent (ne pousse pas)",
     );
   });
 
@@ -138,7 +138,7 @@ describe("wood projection", () => {
     expect(forest.netPerTick).toBe(0);
     expect(forest.cuttingStopsInTicks).toBeNull();
 
-    const woodAlerts = getAlerts(state).filter((a) => a.message.startsWith("Wood:"));
+    const woodAlerts = getAlerts(state).filter((a) => a.message.startsWith("Bois :"));
     expect(woodAlerts).toEqual([]);
   });
 
@@ -153,7 +153,7 @@ describe("wood projection", () => {
     // so the park does find room. The hover reports the standing state.
     expect(forest.parks[0]?.room).toBe(2);
     expect(forest.parks[0]?.regrowsPerTick).toBe(1);
-    expect(depositLine(state, 3, 3)).toBe("Wood deposit · 10/10 · 1 park(s) tending · at capacity");
+    expect(depositLine(state, 3, 3)).toBe("Gisement de bois · 10/10 · 1 parc(s) en entretien · à pleine capacité");
   });
 
   it("an exhausted deposit still reads as a deposit, and the dry camp raises a warning", () => {
@@ -168,14 +168,14 @@ describe("wood projection", () => {
     expect(forest.starvedCamps).toBe(1);
     expect(forest.cuttingStopsInTicks).toBeNull();
     expect(woodLine(state, state.buildings[campId]!)).toBe(
-      "Wood in reach: none · 0/tick (holds a worker, produces nothing)",
+      "Bois à portée : aucun · 0/tick (garde son ouvrier, ne produit rien)",
     );
-    expect(depositLine(state, 3, 3)).toBe("Wood deposit · 0/10");
+    expect(depositLine(state, 3, 3)).toBe("Gisement de bois · 0/10");
 
     const alerts = getAlerts(state);
     expect(alerts).toContainEqual({
       severity: "warning",
-      message: "Wood: 1 camp(s) with no deposit in reach",
+      message: "Bois : 1 camp(s) sans gisement à portée",
     });
   });
 });
@@ -189,7 +189,7 @@ describe("the anchor's trickle", () => {
     const forest = forestProjection(state);
     expect(forest.centerBlocked).toBe(true);
     expect(forest.sites.find((s) => s.kind === "colonyCenter")?.perTick).toBe(0);
-    expect(woodLine(state, center)).toBe("Wood trickle: no deposit in reach (0/1 per tick)");
+    expect(woodLine(state, center)).toBe("Ruissellement de bois : aucun gisement à portée (0/1 par tick)");
   });
 
   it("produces when the anchor does touch a deposit", () => {
@@ -204,7 +204,7 @@ describe("the anchor's trickle", () => {
     expect(forest.centerBlocked).toBe(false);
     expect(forest.extractionPerTick).toBe(1);
     expect(forest.cuttingStopsInTicks).toBe(4);
-    expect(woodLine(state, center)).toBe("Wood trickle: 4 in reach · +1/tick");
+    expect(woodLine(state, center)).toBe("Ruissellement de bois : 4 à portée · +1/tick");
   });
 });
 
@@ -214,7 +214,7 @@ describe("forest summary", () => {
     staff(state, place(state, "lumberCamp", 4, 3));
     place(state, "park", 3, 4);
     expect(forestSummaryLine(state)).toBe(
-      "Wood: 10/10 in the ground · 2/tick out · 1/tick regrown · sustainable",
+      "Bois : 10/10 dans le sol · 2/tick sorti · 1/tick repoussé · soutenable",
     );
   });
 });

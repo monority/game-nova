@@ -73,10 +73,10 @@ test.describe("rendering efficiency (Tier2)", () => {
     expect(result.text).toBe(`Tick${result.tick}`);
 
     // repeated loads replace the renderer: same state → same mesh set, one canvas
-    await page.getByRole("button", { name: "Save", exact: true }).click();
+    await page.getByRole("button", { name: "Sauver", exact: true }).click();
     for (let i = 0; i < 3; i++) {
-      await page.getByRole("button", { name: "Load", exact: true }).click();
-      await expect(page.locator(".nova-status")).toHaveText("Colony loaded.");
+      await page.getByRole("button", { name: "Charger", exact: true }).click();
+      await expect(page.locator(".nova-status")).toHaveText("Colonie chargée.");
     }
     expect(await page.evaluate(() => window.__nova!.perf().geometries)).toBe(geometries);
     expect(await page.locator("canvas").count()).toBe(1); // old renderers disposed

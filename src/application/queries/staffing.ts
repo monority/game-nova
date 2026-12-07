@@ -113,24 +113,24 @@ export function getStaffingOverview(state: GameState): StaffingOverview {
         return {
           id: building.id, type: building.type, x: building.x, y: building.y,
           order, state: "staffed", reason: null,
-          staffingLine: `staffing ${order}/${eligibleTotal} · staffed`,
+          staffingLine: `affectation ${order}/${eligibleTotal} · avec ouvrier`,
           activity, activityLine,
         };
       }
       return {
         id: building.id, type: building.type, x: building.x, y: building.y,
         order, state: "idle", reason: decision.rejected.get(building.id) ?? "no-workers",
-        staffingLine: `staffing ${order}/${eligibleTotal} · idle`,
+        staffingLine: `affectation ${order}/${eligibleTotal} · sans ouvrier`,
         activity, activityLine,
       };
     }
     if (building.status === "underConstruction") {
-      return ineligible(building, "under-construction", "under-construction", "staffing · under construction", activity, activityLine);
+      return ineligible(building, "under-construction", "under-construction", "affectation · en construction", activity, activityLine);
     }
     if (!building.active) {
-      return ineligible(building, "mothballed", "mothballed", "staffing · mothballed", activity, activityLine);
+      return ineligible(building, "mothballed", "mothballed", "affectation · au repos", activity, activityLine);
     }
-    return ineligible(building, "no-road", "no-road", "staffing · no road access", activity, activityLine);
+    return ineligible(building, "no-road", "no-road", "affectation · sans accès routier", activity, activityLine);
   };
 
   const entries = workplaces.map(entryFor);

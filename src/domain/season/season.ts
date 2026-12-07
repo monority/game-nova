@@ -17,7 +17,7 @@ function seasonAt(tick: number): SeasonDefinition {
   // turning the calendar into `undefined`.
   return (
     SEASONS[seasonIndexOf(tick)] ??
-    SEASONS[0] ?? { id: "spring" as const, label: "Spring", ticks: SEASON_LENGTH_TICKS, lean: false }
+    SEASONS[0] ?? { id: "spring" as const, label: "Printemps", ticks: SEASON_LENGTH_TICKS, lean: false }
   );
 }
 

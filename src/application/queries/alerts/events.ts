@@ -12,11 +12,11 @@ import type { Alert, AlertSeverity } from "./types.js";
 function eventAlertLine(event: ActiveEvent): string {
   switch (event.kind) {
     case "drought":
-      return `Drought: wells at half output · ${event.ticksLeft} ticks left`;
+      return `Sécheresse : puits à moitié rendement · ${event.ticksLeft} ticks restants`;
     case "tradeClosure":
-      return `Trade routes closed: workshop floor halved · ${event.ticksLeft} ticks left`;
+      return `Routes commerciales fermées : plancher d'atelier divisé par deux · ${event.ticksLeft} ticks restants`;
     case "bountifulHarvest":
-      return `Bountiful harvest: granary +40 food · ${event.ticksLeft} ticks left`;
+      return `Récolte abondante : grenier +40 nourriture · ${event.ticksLeft} ticks restants`;
   }
 }
 

@@ -6,53 +6,53 @@
  */
 
 export const PLAYER_SECTION = {
-  people: "People",
-  survival: "Survival",
-  materials: "Materials",
-  money: "Money",
+  people: "Habitants",
+  survival: "Survie",
+  materials: "Matières",
+  money: "Argent",
 } as const;
 
 export const PLAYER_LABEL = {
   population: "Population",
-  workers: "Workers",
-  food: "Food",
-  lean: "Lean season",
-  water: "Water",
+  workers: "Ouvriers",
+  food: "Nourriture",
+  lean: "Saison maigre",
+  water: "Eau",
   air: "Air",
-  wood: "Wood",
-  stone: "Stone",
-  planks: "Planks",
-  tools: "Tools",
-  money: "Money",
-  cockpitButton: "Show all numbers",
+  wood: "Bois",
+  stone: "Pierre",
+  planks: "Planches",
+  tools: "Outils",
+  money: "Argent",
+  cockpitButton: "Tous les chiffres",
 } as const;
 
 export const PLAYER_TITLE = {
-  clock: "Season and ticks left before the next one.",
+  clock: "Saison et ticks restants avant la suivante.",
   population:
-    "Colonists / beds. A new colonist arrives only while a bed, food and water are available.",
+    "Colons / couchages. Un nouveau colon n'arrive que si un lit, de la nourriture et de l'eau sont disponibles.",
   workers:
-    "Posts covered by a worker / posts in the colony. Every colonist can hold one post.",
-  food: "Food stored / granary capacity. One colonist eats 1 food per tick.",
-  lean: "The lean season thins the harvest: farms stop as far as the granary pays. This line announces what it will cost, in food, before it arrives.",
-  water: "Water stored / tank capacity. One colonist drinks 1 water per tick.",
-  air: "Air quality (0–100). Parks clean it.",
-  wood: "Wood is cut by lumber camps and turned into planks by workshops.",
-  stone: "Stone is quarried by quarries and spent on advanced buildings.",
-  planks: "Planks pay for almost every construction.",
-  tools: "Tools are spent on building and on the workplaces' bill. One workshop batch makes 4.",
+    "Postes couverts par un ouvrier / postes de la colonie. Chaque colon peut tenir un poste.",
+  food: "Nourriture stockée / capacité du grenier. Un colon mange 1 nourriture par tick.",
+  lean: "La saison maigre éclaircit la récolte : les fermes s'arrêtent tant que le grenier paie. Cette ligne annonce ce qu'elle coûtera, en nourriture, avant qu'elle n'arrive.",
+  water: "Eau stockée / capacité de la citerne. Un colon boit 1 eau par tick.",
+  air: "Qualité de l'air (0–100). Les parcs la nettoient.",
+  wood: "Le bois est coupé par les camps de bûcherons et transformé en planches par les ateliers.",
+  stone: "La pierre est extraite par les carrières et dépensée en bâtiments avancés.",
+  planks: "Les planches paient presque toutes les constructions.",
+  tools: "Les outils paient les constructions et la facture des postes. Un lot d'atelier fait 4.",
   money:
-    "Treasury. Revenue is taxes and commerce; upkeep is buildings and people. The treasury never goes below zero.",
-  cockpitButton: "The full cockpit: tool bills, tax split, emissions, admission countdown.",
+    "Trésorerie. Les recettes sont les impôts et le commerce ; l'entretien, les bâtiments et les habitants. La trésorerie ne descend jamais sous zéro.",
+  cockpitButton: "Le cockpit complet : factures d'outils, part des impôts, émissions, compte à rebours d'admission.",
 } as const;
 
 /** Reserve status in the player's words, not the doctrine's. */
 export const RESERVE_DETAIL = {
-  deficit: "reserve in deficit",
-  thin: "reserve thin",
-  building: "reserve still building",
+  deficit: "réserve en déficit",
+  thin: "réserve mince",
+  building: "réserve en construction",
   funded: null,
-  "storage-limited": "granary limits the reserve",
+  "storage-limited": "le grenier limite la réserve",
 } as const;
 
 /**
@@ -61,11 +61,11 @@ export const RESERVE_DETAIL = {
  * at 25).
  */
 export function airTitle(admissionThreshold: number): string {
-  return `${PLAYER_TITLE.air} Below ${admissionThreshold}, no new colonists arrive.`;
+  return `${PLAYER_TITLE.air} Sous ${admissionThreshold}, aucun nouveau colon n'arrive.`;
 }
 
 export function clockLine(seasonLabel: string, ticksLeft: number): string {
-  return `${seasonLabel} · ${ticksLeft} ticks left`;
+  return `${seasonLabel} · ${ticksLeft} ticks restants`;
 }
 
 export function ratioLine(value: number | string, capacity: number): string {
@@ -73,36 +73,36 @@ export function ratioLine(value: number | string, capacity: number): string {
 }
 
 export function staffedLine(staffed: number, eligible: number): string {
-  return `${staffed} / ${eligible} staffed`;
+  return `${staffed} / ${eligible} occupés`;
 }
 
 export function housingFullLine(): string {
-  return "housing full — no new colonists";
+  return "couchages pleins — aucun nouveau colon";
 }
 
 export function spareHandsLine(count: number): string {
-  return `${count} colonists without a post`;
+  return `${count} colons sans poste`;
 }
 
 /** A stock a player can run out of: the one sentence both bars share. */
 export function forecastLine(ticksRemaining: number): string {
-  return ticksRemaining === 0 ? "empty now" : `runs out in ${ticksRemaining} ticks`;
+  return ticksRemaining === 0 ? "vide maintenant" : `vide dans ${ticksRemaining} ticks`;
 }
 
 export function tankEmptyLine(): string {
-  return "tank empty";
+  return "citerne vide";
 }
 
 export function thirstyLine(count: number): string {
-  return `${count} colonists thirsty`;
+  return `${count} colons assoiffés`;
 }
 
 export function leanValueLine(lean: boolean, ticksAway: number): string {
-  return lean ? "now" : `in ${ticksAway} ticks`;
+  return lean ? "maintenant" : `dans ${ticksAway} ticks`;
 }
 
 export function leanDetailLine(shortfall: number, covered: boolean): string {
-  return `${shortfall} food ${covered ? "stored" : "short"}`;
+  return `${shortfall} nourriture ${covered ? "stockée" : "manquante"}`;
 }
 
 export function airValueLine(quality: number): string {
@@ -116,11 +116,11 @@ export function airDetailLine(input: {
 }): string {
   if (input.blockTicks !== null) {
     return input.blockTicks === 0
-      ? "new colonists blocked now"
-      : `new colonists blocked in ${input.blockTicks} ticks`;
+      ? "nouveaux colons bloqués maintenant"
+      : `nouveaux colons bloqués dans ${input.blockTicks} ticks`;
   }
-  if (input.netPerTick > 0) return `air worsening (+${input.netPerTick}/tick)`;
-  return input.foul ? "foul air" : "clean";
+  if (input.netPerTick > 0) return `air qui se dégrade (+${input.netPerTick}/tick)`;
+  return input.foul ? "air vicié" : "pur";
 }
 
 export function moneyDetailLine(netPerTick: number): string {
@@ -137,9 +137,8 @@ export function moneyTitleLine(input: {
   water: number;
 }): string {
   return (
-    `Money ${input.money}. Revenue ${input.revenue}/tick ` +
-    `(taxes ${input.taxes}, commerce ${input.commerce}) − upkeep ` +
-    `${input.maintenance}/tick (people ${input.crowding}, water ${input.water}).`
+    `Argent ${input.money}. Recettes ${input.revenue}/tick ` +
+    `(impôts ${input.taxes}, commerce ${input.commerce}) − entretien ` +
+    `${input.maintenance}/tick (habitants ${input.crowding}, eau ${input.water}).`
   );
 }
-

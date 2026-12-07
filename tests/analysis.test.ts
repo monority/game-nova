@@ -100,20 +100,20 @@ function strainedColony(): GameState {
  * numbers may move, the sequence may not.
  */
 const RULE_OF: ReadonlyArray<readonly [RegExp, string]> = [
-  [/^(Drought|Trade routes closed|Bountiful harvest):/, "events"],
-  [/^Food: /, "food countdown"],
-  [/^Water: /, "water served"],
-  [/^Water pressure: /, "water pressure"],
-  [/^Food storage full/, "food storage"],
-  [/^Granary: /, "food spoilage"],
-  [/^Food reserve: /, "food reserve"],
-  [/^Wood: /, "wood"],
-  [/^Tools: /, "tool bill"],
-  [/^Water storage full/, "water storage"],
-  [/^(Treasury|Budget): /, "money"],
-  [/^Environment: /, "environment"],
-  [/^Growth blocked: /, "growth gate"],
-  [/^Workplaces: /, "workforce"],
+  [/^(Sécheresse|Routes commerciales fermées|Récolte abondante) :/, "events"],
+  [/^Nourriture : /, "food countdown"],
+  [/^Eau : /, "water served"],
+  [/^Pression d'eau : /, "water pressure"],
+  [/^Grenier plein/, "food storage"],
+  [/^Grenier : /, "food spoilage"],
+  [/^Réserve de nourriture : /, "food reserve"],
+  [/^Bois : /, "wood"],
+  [/^Outils : /, "tool bill"],
+  [/^Citerne pleine/, "water storage"],
+  [/^(Trésorerie|Budget) : /, "money"],
+  [/^Environnement : /, "environment"],
+  [/^Croissance bloquée : /, "growth gate"],
+  [/^Postes : /, "workforce"],
 ];
 
 function ruleOf(message: string): string {
@@ -151,7 +151,7 @@ describe("resource summaries", () => {
     // the served amount stays the shortage signal in the alert
     expect(getAlerts(state)).toContainEqual({
       severity: "warning",
-      message: "Water: 1/2 colonists served",
+      message: "Eau : 1/2 colons servis",
     });
   });
 
@@ -161,7 +161,7 @@ describe("alerts (states, not instructions)", () => {
   it("keeps the water alert equal to the service the tick really delivers (Step063)", () => {
     for (const water of [0, 1, 2, 3, 4, 7]) {
       const state = wellColony(water);
-      const warned = getAlerts(state).some((a) => a.message.startsWith("Water:"));
+      const warned = getAlerts(state).some((a) => a.message.startsWith("Eau :"));
       const probe = wellColony(water);
       addWater(probe.resources, waterProductionPerTick(probe)); // phase 2
       const served = consumeWater(probe); // phase 5
@@ -171,7 +171,7 @@ describe("alerts (states, not instructions)", () => {
     // a well that covers the need leaves no shortage line, even with a low stock
     const covered = wellColony(1);
     expect(covered.resources.water).toBeLessThan(covered.population);
-    expect(getAlerts(covered).some((a) => a.message.startsWith("Water:"))).toBe(false);
+    expect(getAlerts(covered).some((a) => a.message.startsWith("Eau :"))).toBe(false);
   });
 
   it("warns when the treasury is frozen at 0 with a negative net, and stays silent otherwise", () => {
@@ -186,7 +186,7 @@ describe("alerts (states, not instructions)", () => {
     // pop 1: revenue 1, maintenance 2 → net −1
     expect(getAlerts(state)).toContainEqual({
       severity: "warning",
-      message: "Treasury: frozen at 0 · net -1/tick",
+      message: "Trésorerie : gelée à 0 · net -1/tick",
     });
 
     // Step073: above 0 the same standing deficit is stated as information, so
@@ -194,10 +194,10 @@ describe("alerts (states, not instructions)", () => {
     state.resources.money = 50;
     expect(getAlerts(state)).toContainEqual({
       severity: "info",
-      message: "Budget: net -1/tick before trade",
+      message: "Budget : net -1/tick avant commerce",
     });
     expect(getAlerts(state)).not.toContainEqual(
-      expect.objectContaining({ severity: "warning", message: expect.stringContaining("Treasury") }),
+      expect.objectContaining({ severity: "warning", message: expect.stringContaining("Trésorerie") }),
     );
   });
 
@@ -209,13 +209,13 @@ describe("alerts (states, not instructions)", () => {
     state.pollution = 60;
     expect(getAlerts(state)).toContainEqual({
       severity: "info",
-      message: "Environment: quality 40 · pollution 60",
+      message: "Environnement : qualité 40 · pollution 60",
     });
 
     state.pollution = 80;
     expect(getAlerts(state)).toContainEqual({
       severity: "warning",
-      message: "Environment: quality 20 · pollution 80",
+      message: "Environnement : qualité 20 · pollution 80",
     });
   });
 
@@ -231,7 +231,7 @@ describe("alerts (states, not instructions)", () => {
       mustOk(applyCommand(state, { kind: "placeBuilding", type: "workshop", x: spot.x, y: spot.y }));
     }
     stepTicks(state, 3);
-    expect(getAlerts(state).some((a) => a.message.startsWith("Environment: air closes"))).toBe(false);
+    expect(getAlerts(state).some((a) => a.message.startsWith("Environnement : l'air ferme"))).toBe(false);
 
     // Mothballing it to save 1/tick upkeep reopens a +2/tick flow. Before
     // Step083 the cockpit stayed silent for the ~37 ticks it takes the gate to
@@ -241,7 +241,7 @@ describe("alerts (states, not instructions)", () => {
     mustOk(applyCommand(state, { kind: "setBuildingActive", id: parkId, active: false }));
     expect(getAlerts(state)).toContainEqual({
       severity: "warning",
-      message: expect.stringMatching(/^Environment: air closes admission in 3[0-9] ticks \(net \+2\/tick\)$/),
+      message: expect.stringMatching(/^Environnement : l'air ferme l'admission dans 3[0-9] ticks \(net \+2\/tick\)$/),
     });
   });
 
@@ -257,7 +257,7 @@ describe("alerts (states, not instructions)", () => {
     // on a colony that was healthy by every other measure.
     expect(getAlerts(state)).toContainEqual({
       severity: "info",
-      message: `Food storage full (${foodCapacity(state)}/${foodCapacity(state)})`,
+      message: `Grenier plein (${foodCapacity(state)}/${foodCapacity(state)})`,
     });
   });
 

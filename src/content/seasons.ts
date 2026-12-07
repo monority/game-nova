@@ -30,10 +30,10 @@ export const SEASON_LENGTH_TICKS = 15;
 
 /** Canonical order; the year starts at `tick` 0 in the first entry. */
 export const SEASONS: readonly SeasonDefinition[] = [
-  { id: "spring", label: "Spring", ticks: SEASON_LENGTH_TICKS, lean: false },
-  { id: "summer", label: "Summer", ticks: SEASON_LENGTH_TICKS, lean: false },
-  { id: "autumn", label: "Autumn", ticks: SEASON_LENGTH_TICKS, lean: false },
-  { id: "winter", label: "Winter", ticks: SEASON_LENGTH_TICKS, lean: true },
+  { id: "spring", label: "Printemps", ticks: SEASON_LENGTH_TICKS, lean: false },
+  { id: "summer", label: "Été", ticks: SEASON_LENGTH_TICKS, lean: false },
+  { id: "autumn", label: "Automne", ticks: SEASON_LENGTH_TICKS, lean: false },
+  { id: "winter", label: "Hiver", ticks: SEASON_LENGTH_TICKS, lean: true },
 ];
 
 /**

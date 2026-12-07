@@ -41,19 +41,19 @@ test.describe("NOVA smoke", () => {
     // the stat surface names the money model and no pre-money field resurrects
     const text = await page.locator("#stats").innerText();
     for (const label of [
-      "Money",
-      "Revenue/tick",
-      "Maintenance/tick",
-      "Net money/tick",
-      "Planks",
+      "Argent",
+      "Recettes/tick",
+      "Entretien/tick",
+      "Net argent/tick",
+      "Planches",
     ]) {
       expect(text).toContain(label);
     }
     expect(text).not.toContain("storageCapacity");
     expect(text).not.toContain("netMaterial");
     // Step057: the workforce ratio is a permanent stat row, never an alert
-    expect(text).toMatch(/\d+ \/ \d+ staffed/);
-    expect(text).not.toContain("Workforce:");
+    expect(text).toMatch(/\d+ \/ \d+ occupés/);
+    expect(text).not.toContain("Ouvriers :");
 
     // the renderer follows its container through a real resize
     for (const size of [

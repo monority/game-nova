@@ -39,7 +39,7 @@ interface TechDefinition {
 export const TECH_DEFINITIONS: Record<string, TechDefinition> = {
   cropRotation: {
     id: "cropRotation",
-    displayName: "Crop Rotation",
+    displayName: "Rotation des cultures",
     // Age 1 is moneyless: 10 wood is five ticks of one camp.
     cost: 0,
     woodCost: 10,
@@ -62,7 +62,7 @@ export const TECH_DEFINITIONS: Record<string, TechDefinition> = {
    */
   wellShafts: {
     id: "wellShafts",
-    displayName: "Well Shafts",
+    displayName: "Puits à galerie",
     cost: 0,
     woodCost: 10,
     age: 1,
@@ -71,7 +71,7 @@ export const TECH_DEFINITIONS: Record<string, TechDefinition> = {
   },
   masonry: {
     id: "masonry",
-    displayName: "Masonry",
+    displayName: "Maçonnerie",
     cost: 0,
     woodCost: 10,
     age: 1,
@@ -79,7 +79,7 @@ export const TECH_DEFINITIONS: Record<string, TechDefinition> = {
   },
   tradeRoutes: {
     id: "tradeRoutes",
-    displayName: "Trade Routes",
+    displayName: "Routes commerciales",
     // Step154 lot 2 : cette technologie paye en ARGENT (+1 commerce par
     // atelier connecté), et l'argent n'existe qu'à partir de l'âge 2. La
     // garder à l'âge 1 en faisait le prix le plus cher de l'âge pour un effet
@@ -104,7 +104,7 @@ export const TECH_DEFINITIONS: Record<string, TechDefinition> = {
   },
   deepMining: {
     id: "deepMining",
-    displayName: "Deep Mining",
+    displayName: "Mines profondes",
     cost: 150,
     woodCost: 0,
     age: 2,
@@ -112,7 +112,7 @@ export const TECH_DEFINITIONS: Record<string, TechDefinition> = {
   },
   wheelbarrow: {
     id: "wheelbarrow",
-    displayName: "Wheelbarrow",
+    displayName: "Brouette",
     cost: 150,
     woodCost: 0,
     age: 2,
@@ -129,7 +129,7 @@ export const TECH_DEFINITIONS: Record<string, TechDefinition> = {
   // penalty.
   cobbledRoads: {
     id: "cobbledRoads",
-    displayName: "Cobbled Roads",
+    displayName: "Routes pavées",
     cost: 800,
     woodCost: 0,
     age: 3,
@@ -137,7 +137,7 @@ export const TECH_DEFINITIONS: Record<string, TechDefinition> = {
   },
   winterWheat: {
     id: "winterWheat",
-    displayName: "Winter Wheat",
+    displayName: "Blé d'hiver",
     cost: 1200,
     woodCost: 0,
     age: 3,

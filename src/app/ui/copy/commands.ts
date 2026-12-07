@@ -6,121 +6,121 @@
  */
 
 export function placingLine(displayName: string): string {
-  return `Placing ${displayName} — click a free cell`;
+  return `Placement : ${displayName} — clique une case libre`;
 }
 
 export function placedLine(displayName: string): string {
-  return `${displayName} placed.`;
+  return `Posé : ${displayName}.`;
 }
 
 export function cannotPlaceLine(sentence: string): string {
-  return `Cannot place — ${sentence}.`;
+  return `Placement impossible — ${sentence}.`;
 }
 
 export function cannotPlaceHereLine(sentence: string): string {
-  return `Cannot place here — ${sentence}.`;
+  return `Impossible de construire ici — ${sentence}.`;
 }
 
 export function roadRejectedLine(sentence: string): string {
-  return `Road rejected — ${sentence}.`;
+  return `Route refusée — ${sentence}.`;
 }
 
 export function removedLine(): string {
-  return "Removed.";
+  return "Retiré.";
 }
 
 export function cannotRemoveLine(sentence: string): string {
-  return `Cannot remove — ${sentence}.`;
+  return `Retrait impossible — ${sentence}.`;
 }
 
 export function roadCellRemovedLine(): string {
-  return "Road cell removed.";
+  return "Case de route retirée.";
 }
 
 export function cannotRemoveRoadLine(sentence: string): string {
-  return `Cannot remove road — ${sentence}.`;
+  return `Retrait de route impossible — ${sentence}.`;
 }
 
 export function reactivatedLine(): string {
-  return "Reactivated — takes effect next tick.";
+  return "Réactivé — effet au prochain tick.";
 }
 
 export function mothballedLine(): string {
-  return "Mothballed — maintenance relief next tick.";
+  return "Mis au repos — allègement de l'entretien au prochain tick.";
 }
 
 export function cannotChangeStateLine(sentence: string): string {
-  return `Cannot change state — ${sentence}.`;
+  return `Changement d'état impossible — ${sentence}.`;
 }
 
 export function houseUpgradedLine(level: number): string {
-  return `House upgraded to level ${level} — the new slot admits at the next tick.`;
+  return `Maison montée au niveau ${level} — le couchage ouvre au prochain tick.`;
 }
 
 export function cannotUpgradeLine(sentence: string): string {
-  return `Cannot upgrade — ${sentence}.`;
+  return `Montée impossible — ${sentence}.`;
 }
 
 export function researchedLine(techId: string): string {
-  return `Researched ${techId}.`;
+  return `Recherché : ${techId}.`;
 }
 
 export function cannotResearchLine(sentence: string): string {
-  return `Cannot research — ${sentence}.`;
+  return `Recherche impossible — ${sentence}.`;
 }
 
 export function welcomeLine(ageName: string): string {
-  return `Welcome to ${ageName}.`;
+  return `Bienvenue à ${ageName}.`;
 }
 
 export function cannotAdvanceLine(sentence: string): string {
-  return `Cannot advance — ${sentence}.`;
+  return `Passage impossible — ${sentence}.`;
 }
 
 export function loadRejectedLine(message: string): string {
-  return `Load rejected: ${message}`;
+  return `Chargement refusé : ${message}`;
 }
 
 export function resetFailedLine(): string {
-  return "Reset failed: storage unavailable.";
+  return "Effacement impossible : stockage indisponible.";
 }
 
 export function newGameLine(): string {
-  return "New game — the shipped day-0 colony.";
+  return "Nouvelle partie — la colonie du jour 0.";
 }
 
 export function eventsEnabledLine(): string {
-  return "Events enabled — first event next tick.";
+  return "Événements activés — premier événement au prochain tick.";
 }
 
 export function eventsDisabledLine(): string {
-  return "Events disabled.";
+  return "Événements désactivés.";
 }
 
 export function overlayLine(mode: string): string {
-  return `Overlay: ${mode}`;
+  return `Overlay : ${mode}`;
 }
 
 export function colonySavedLine(): string {
-  return "Colony saved.";
+  return "Colonie sauvegardée.";
 }
 
 export function colonyLoadedLine(): string {
-  return "Colony loaded.";
+  return "Colonie chargée.";
 }
 
 export function noSavedColonyLine(): string {
-  return "No saved colony found.";
+  return "Aucune colonie sauvegardée.";
 }
 
 export function saveFailedLine(error: string): string {
-  return `Save failed: ${error}`;
+  return `Sauvegarde impossible : ${error}`;
 }
 
 export function loadFailedLine(error: string): string {
-  return `Load failed: ${error}`;
+  return `Chargement impossible : ${error}`;
 }
 
 export function saveSlotClearedLine(): string {
-  return "Save slot cleared.";
+  return "Sauvegarde effacée.";
 }

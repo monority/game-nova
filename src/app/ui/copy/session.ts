@@ -5,13 +5,13 @@
  */
 
 export function emptyOpeningHint(): string {
-  return "Empty colony — start: 2 residences, 1 farm, 1 well (each workplace needs a road cell and a worker).";
+  return "Colonie vide — commence : 2 maisons, 1 ferme, 1 puits (chaque poste a besoin d'une route et d'un ouvrier).";
 }
 
 export function haltedLine(message: string): string {
-  return `Simulation halted: ${message}`;
+  return `Simulation arrêtée : ${message}`;
 }
 
 export function missingRootLine(): string {
-  return "NOVA: #app root element not found";
+  return "NOVA : l'élément racine #app est introuvable";
 }

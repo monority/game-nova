@@ -17,7 +17,7 @@ export function woodAlerts(state: GameState): Alert[] {
   if (forest.starvedCamps > 0) {
     alerts.push({
       severity: "warning",
-      message: `Wood: ${forest.starvedCamps} camp(s) with no deposit in reach`,
+      message: `Bois : ${forest.starvedCamps} camp(s) sans gisement à portée`,
     });
   }
   if (forest.cuttingStopsInTicks !== null) {
@@ -26,7 +26,7 @@ export function woodAlerts(state: GameState): Alert[] {
       // The horizon is the CUT, not the ground (see `cuttingStopsInTicks`): a
       // camp can starve beside timber it cannot reach, and that countdown is the
       // only notice the player gets before the warning.
-      message: `Wood: ${forest.netPerTick}/tick · ${forest.remaining} in the ground · ${forest.cuttingStopsInTicks} ticks of cutting left`,
+      message: `Bois : ${forest.netPerTick}/tick · ${forest.remaining} dans le sol · ${forest.cuttingStopsInTicks} ticks de coupe restants`,
     });
   }
   return alerts;

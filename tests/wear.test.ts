@@ -209,7 +209,7 @@ describe("the alert before the bill", () => {
   function toolAlert(state: GameState): string | undefined {
     return getAlerts(state)
       .map((alert) => alert.message)
-      .find((message) => message.startsWith("Tools:"));
+      .find((message) => message.startsWith("Outils :"));
   }
 
   it("stays silent while the bill is far and the panel already states the gap", () => {
@@ -231,7 +231,7 @@ describe("the alert before the bill", () => {
     const away = ticksUntilToolBill(state) ?? 0;
     expect(away).toBe(WEAR_INTERVAL_TICKS / 4);
     expect(toolAlert(state)).toBe(
-      `Tools: 2 short of the bill in ${away} ticks — 2 posts rest for 1 tick`,
+      `Outils : 2 manquants pour la facture dans ${away} ticks — 2 postes au repos pour 1 tick`,
     );
   });
 
@@ -247,7 +247,7 @@ describe("the alert before the bill", () => {
     const { state } = stateWithFarm(0);
     state.tick = WEAR_INTERVAL_TICKS - 1;
     expect(toolAlert(state)).toBe(
-      "Tools: 1 short of the bill in 1 ticks — 1 post rests for 1 tick",
+      "Outils : 1 manquant pour la facture dans 1 ticks — 1 poste au repos pour 1 tick",
     );
   });
 

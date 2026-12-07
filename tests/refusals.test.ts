@@ -46,15 +46,15 @@ describe("refusal wording", () => {
   });
 
   it("writes a sentence fragment, not a camel-case token", () => {
-    expect(refusalLine("insufficientPlanks")).toBe("not enough planks");
-    expect(refusalLine("milestonesIncomplete")).toBe("this age's milestones are not complete yet");
+    expect(refusalLine("insufficientPlanks")).toBe("pas assez de planches");
+    expect(refusalLine("milestonesIncomplete")).toBe("les jalons de cet âge ne sont pas encore tenus");
     for (const code of ["occupied", "outOfBounds", "insufficientMoney", "alreadyResearched"]) {
       expect(refusalLine(code)).not.toMatch(/[A-Z_]/);
     }
   });
 
   it("keeps an unknown code visible instead of swallowing it", () => {
-    expect(refusalLine("somethingNew")).toBe("refused (somethingNew)");
+    expect(refusalLine("somethingNew")).toBe("refusé (somethingNew)");
     expect(hasRefusalLine("somethingNew")).toBe(false);
   });
 });

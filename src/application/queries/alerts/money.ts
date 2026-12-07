@@ -28,11 +28,11 @@ export function moneyAlert(state: GameState): Alert | null {
     // the shared economy functions keep this honest with the simulation (Step028)
     return {
       severity: "warning",
-      message: `Treasury: frozen at 0 · net ${standing}/tick${share}`,
+      message: `Trésorerie : gelée à 0 · net ${standing}/tick${share}`,
     };
   }
   return {
     severity: "info",
-    message: `Budget: net ${standing}/tick${share} before trade`,
+    message: `Budget : net ${standing}/tick${share} avant commerce`,
   };
 }

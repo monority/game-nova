@@ -1,6 +1,8 @@
 import type { ColonyStats } from "@/application/queries/stats.js";
 import { ENV_QUALITY_ALERT_THRESHOLD } from "@/domain/environment/environment.js";
 import { leanSeasonCopy, seasonCopy } from "../copy/season.js";
+import { pressureLevelLabel } from "@/content/water.js";
+import { RESERVE_DETAIL } from "../copy/player.js";
 import { idleDetail, idleLine, workforceLine } from "../copy/workforce.js";
 import {
   COCKPIT_EMPTY,
@@ -131,7 +133,10 @@ function stockRows(stats: ColonyStats) {
       text: reserveLine(
         stats.foodReserveTicks,
         stats.foodReserveTargetTicks,
-        stats.foodReserveStatus,
+        // The player screen already words this status (RESERVE_DETAIL); the
+        // cockpit printed the query's code, so one screen said "thin" under a
+        // French label.
+        RESERVE_DETAIL[stats.foodReserveStatus] ?? "",
       ),
       modifier: reserveThin ? "nova-value--danger" : "nova-value--ok",
     },
@@ -145,7 +150,7 @@ function stockRows(stats: ColonyStats) {
     waterPressure: {
       text: pressureLine(
         stats.waterPressure,
-        stats.waterPressureLevel,
+        pressureLevelLabel(stats.waterPressureLevel),
         stats.waterPressureLevel === "critical" ? stats.waterCrisisTicks : null,
       ),
       modifier: stats.waterPressureLevel === "normal" ? "nova-value--ok" : "nova-value--danger",

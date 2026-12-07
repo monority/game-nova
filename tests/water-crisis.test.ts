@@ -298,26 +298,26 @@ describe("crisis copy", () => {
   it("states the bill only while it is being paid", () => {
     const state = crisisState(10, 0);
     state.waterPressure = 80;
-    const billLine = getAlerts(state).find((a) => a.message.startsWith("Water pressure:"));
-    expect(billLine?.message).toContain("emergency water -10/tick");
+    const billLine = getAlerts(state).find((a) => a.message.startsWith("Pression d'eau :"));
+    expect(billLine?.message).toContain("eau d'urgence -10/tick");
 
     const covered = crisisState(10, 50);
     covered.waterPressure = 80;
-    const coveredLine = getAlerts(covered).find((a) => a.message.startsWith("Water pressure:"));
-    expect(coveredLine?.message).not.toContain("emergency water");
+    const coveredLine = getAlerts(covered).find((a) => a.message.startsWith("Pression d'eau :"));
+    expect(coveredLine?.message).not.toContain("eau d'urgence");
   });
 
   it("names the departure cadence at the maximum and the floor once reached", () => {
     const state = crisisState(10, 0);
     state.waterCrisisTicks = 3; // seven critical ticks still to go
     state.waterPressure = 100;
-    const line = getAlerts(state).find((a) => a.message.startsWith("Water pressure:"));
-    expect(line?.message).toContain("1 colonist leaves every 10 ticks (next in 7)");
+    const line = getAlerts(state).find((a) => a.message.startsWith("Pression d'eau :"));
+    expect(line?.message).toContain("1 colon part tous les 10 ticks (prochain dans 7)");
 
     const floored = crisisState(2, 0);
     floored.waterPressure = 100;
-    const flooredLine = getAlerts(floored).find((a) => a.message.startsWith("Water pressure:"));
-    expect(flooredLine?.message).toContain("population floor reached");
+    const flooredLine = getAlerts(floored).find((a) => a.message.startsWith("Pression d'eau :"));
+    expect(flooredLine?.message).toContain("plancher de population atteint");
   });
 
   it("exposes the unserved count and the bill for the panel", () => {

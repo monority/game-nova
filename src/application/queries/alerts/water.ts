@@ -10,6 +10,7 @@ import {
 import { waterCapacity } from "@/domain/storage/storage.js";
 import type { ResourceForecast, SurvivalResource } from "../analysis.js";
 import type { Alert } from "./types.js";
+import { pressureLevelLabel } from "@/content/water.js";
 
 /**
  * Water rules (Step098 split, moved verbatim). Three different questions,
@@ -36,7 +37,7 @@ export function waterServedAlert(state: GameState): Alert | null {
   if (state.population > 0 && served < state.population) {
     return {
       severity: "warning",
-      message: `Water: ${served}/${state.population} colonists served`,
+      message: `Eau : ${served}/${state.population} colons servis`,
     };
   }
   return null;
@@ -57,18 +58,18 @@ export function waterPressureAlert(state: GameState): Alert | null {
   if (level === "normal") return null;
   const bill = waterEmergencyCostPerTick(state);
   const clauses: string[] = [];
-  if (bill > 0) clauses.push(`emergency water -${bill}/tick`);
+  if (bill > 0) clauses.push(`eau d'urgence -${bill}/tick`);
   if (level === "critical") {
     const away = ticksUntilWaterDeparture(state);
     clauses.push(
       away === null
-        ? "population floor reached"
-        : `1 colonist leaves every ${WATER_DEPARTURE_INTERVAL_TICKS} ticks (next in ${away})`,
+        ? "plancher de population atteint"
+        : `1 colon part tous les ${WATER_DEPARTURE_INTERVAL_TICKS} ticks (prochain dans ${away})`,
     );
   }
   return {
     severity: level === "tension" ? "info" : "warning",
-    message: `Water pressure: ${state.waterPressure}/100 · ${level}${clauses.length > 0 ? " · " + clauses.join(" · ") : ""}`,
+    message: `Pression d'eau : ${state.waterPressure}/100 · ${pressureLevelLabel(level)}${clauses.length > 0 ? " · " + clauses.join(" · ") : ""}`,
   };
 }
 
@@ -78,7 +79,7 @@ export function waterStorageAlert(state: GameState, summaries: Summaries): Alert
   if (summaries.water.balancePerTick > 0 && state.resources.water >= cap) {
     return {
       severity: "info",
-      message: `Water storage full (${Math.floor(state.resources.water)}/${cap}) · +${summaries.water.balancePerTick}/tick not stored`,
+      message: `Citerne pleine (${Math.floor(state.resources.water)}/${cap}) · +${summaries.water.balancePerTick}/tick non stocké`,
     };
   }
   return null;

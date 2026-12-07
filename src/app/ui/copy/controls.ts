@@ -6,53 +6,65 @@ import type { OverlayMode } from "@/renderer/overlay.js";
  * enabled; this file decides what it says.
  */
 
+/**
+ * The events cursor, in the player's words. The domain names its three
+ * frequencies by id (`rare | normal | frequent`) and the bar showed them
+ * verbatim, in English, on the one screen that is French.
+ */
+const EVENT_FREQUENCY_LABEL: Record<string, string> = {
+  rare: "rare",
+  normal: "normale",
+  frequent: "fréquente",
+};
+
 export const CONTROLS_COPY = {
-  save: "Save",
-  load: "Load",
-  reset: "Reset saved colony",
-  resetArmed: "Confirm reset?",
-  resetArmedTitle: "Click again to delete the saved colony",
-  eventsOn: "Events: on",
-  eventsOff: "Events: off",
-  frequency: (frequency: string) => `Frequency: ${frequency}`,
-  roadFree: "Road (free)",
-  roadPrice: (perCell: number) => `Road (${perCell}$/cell)`,
+  save: "Sauver",
+  load: "Charger",
+  reset: "Effacer la colonie sauvegardée",
+  resetArmed: "Confirmer l'effacement ?",
+  resetArmedTitle: "Clique encore pour effacer la colonie sauvegardée",
+  eventsOn: "Événements : oui",
+  eventsOff: "Événements : non",
+  frequency: (frequency: string) =>
+    `Fréquence : ${EVENT_FREQUENCY_LABEL[frequency] ?? frequency}`,
+  roadFree: "Route (gratuite)",
+  roadPrice: (perCell: number) => `Route (${perCell}$/case)`,
 } as const;
 
 export const SCENARIO_COPY = {
   d2: {
-    label: "Day-0 colony",
+    label: "Colonie du jour 0",
     title:
-      "New game: the shipped day-0 colony — 22 buildings, 10 roads, 10 colonists, no workshop (Age 1 is the stone age).",
+      "Nouvelle partie : la colonie du jour 0 — 22 bâtiments, 10 routes, 10 colons, aucun atelier (l'âge 1 est l'âge de pierre).",
   },
   empty: {
-    label: "Empty board",
-    title: "New game: a bare board — the Colony Center alone, no roads, no colonists.",
+    label: "Plateau vide",
+    title: "Nouvelle partie : un plateau nu — le Centre de colonie seul, sans route ni colon.",
   },
 } as const;
 
 /** Overlay legend tooltips (states only). */
 export const OVERLAY_LEGENDS: Record<OverlayMode, string> = {
-  none: "No overlay tinting",
-  staffing: "Employment: green staffed · amber idle (no workers or no road) · gray mothballed",
-  deposits: "Deposits: markers show remaining wood/stone",
-  food: "Food: farms show the colony food balance — green ok · amber deficit · gray not producing",
-  water: "Water: wells show the colony water balance — green ok · amber deficit · gray not producing",
+  none: "Aucune teinte d'overlay",
+  staffing: "Emploi : vert occupé · ambre sans ouvrier ou sans route · gris au repos",
+  deposits: "Gisements : les marqueurs donnent le bois/pierre restant",
+  food: "Nourriture : les fermes montrent le bilan de la colonie — vert ok · ambre déficit · gris à l'arrêt",
+  water: "Eau : les puits montrent le bilan d'eau de la colonie — vert ok · ambre déficit · gris à l'arrêt",
   pollution:
-    "Pollution: emitters green clean (quality ≥ 50) · amber dirty (quality < 50) · gray inactive · parks green active",
+    "Pollution : émetteurs verts propres (qualité ≥ 50) · ambre sales (qualité < 50) · gris inactifs · parcs verts actifs",
   population:
-    "Population: residences green while growth is possible · amber when housing is full (growth capped) · gray mothballed",
+    "Population : maisons vertes tant que la croissance est possible · ambre quand les couchages sont pleins · gris au repos",
   logistics:
-    "Logistics: hubs (warehouses, Center) green · extraction sites green at full rate · amber decayed by road distance to the warehouse · gray inactive",
+    "Logistique : hubs (entrepôts, Centre) verts · sites d'extraction verts au plein taux · ambre dégradés par la distance à l'entrepôt · gris inactifs",
 };
 
 export const OVERLAY_LABEL: Record<OverlayMode, string> = {
-  none: "No overlay",
-  staffing: "Employment",
-  deposits: "Deposits",
-  food: "Food",
-  water: "Water",
+  none: "Aucun overlay",
+  staffing: "Emploi",
+  deposits: "Gisements",
+  food: "Nourriture",
+  water: "Eau",
   pollution: "Pollution",
   population: "Population",
-  logistics: "Logistics",
+  logistics: "Logistique",
 };

@@ -23,7 +23,7 @@ export function environmentAlerts(state: GameState): Alert[] {
   if (quality < ENV_QUALITY_ALERT_THRESHOLD) {
     alerts.push({
       severity: quality < 25 ? "warning" : "info",
-      message: `Environment: quality ${quality} · pollution ${Math.round(state.pollution)}`,
+      message: `Environnement : qualité ${quality} · pollution ${Math.round(state.pollution)}`,
     });
   }
 
@@ -38,7 +38,7 @@ export function environmentAlerts(state: GameState): Alert[] {
   ) {
     alerts.push({
       severity: "warning",
-      message: `Growth blocked: air quality ${Math.round(quality)} < admission threshold ${MIN_QUALITY_FOR_ADMISSION} (pollution ${Math.round(state.pollution)})`,
+      message: `Croissance bloquée : qualité de l'air ${Math.round(quality)} < seuil d'admission ${MIN_QUALITY_FOR_ADMISSION} (pollution ${Math.round(state.pollution)})`,
     });
   }
 
@@ -51,7 +51,7 @@ export function environmentAlerts(state: GameState): Alert[] {
   if (blocksIn !== null && blocksIn > 0) {
     alerts.push({
       severity: "warning",
-      message: `Environment: air closes admission in ${blocksIn} ticks (net +${pollutionFlows(state).net}/tick)`,
+      message: `Environnement : l'air ferme l'admission dans ${blocksIn} ticks (net +${pollutionFlows(state).net}/tick)`,
     });
   }
   return alerts;

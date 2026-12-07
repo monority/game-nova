@@ -24,13 +24,13 @@ export function foodCountdownAlert(state: GameState, summaries: Summaries): Aler
     const ticks = summaries.food.ticksRemaining ?? 0;
     return {
       severity: "warning",
-      message: `Food: ${summaries.food.netPerTick}/tick · stock ${Math.floor(summaries.food.stock)} → ${ticks} ticks`,
+      message: `Nourriture : ${summaries.food.netPerTick}/tick · ${Math.floor(summaries.food.stock)} → ${ticks} ticks`,
     };
   }
   if (state.population > 0 && state.resources.food === 0) {
     return {
       severity: "warning",
-      message: `Food: 0 stock · ${state.population} colonists unfed (−1/tick)`,
+      message: `Nourriture : stock 0 · ${state.population} colons non nourris (−1/tick)`,
     };
   }
   return null;
@@ -56,7 +56,7 @@ export function foodStorageAlert(state: GameState, summaries: Summaries): Alert 
   if (summaries.food.balancePerTick > 0 && state.resources.food >= cap) {
     return {
       severity: "info",
-      message: `Food storage full (${Math.floor(state.resources.food)}/${cap})`,
+      message: `Grenier plein (${Math.floor(state.resources.food)}/${cap})`,
     };
   }
   return null;
@@ -82,7 +82,7 @@ export function foodSpoilageAlert(state: GameState, summaries: Summaries): Alert
   const rate = Math.round(foodSpoilageRate(state.tick + 1) * 100);
   return {
     severity: "info",
-    message: `Granary: ${spoiled}/tick spoils in storage (damp and rodents · ${rate}% of stock)`,
+    message: `Grenier : ${spoiled}/tick se gâte (humidité, rongeurs · ${rate}% du stock)`,
   };
 }
 
@@ -96,7 +96,7 @@ export function foodReserveAlert(summaries: Summaries): Alert | null {
   if (reserve && reserve.capacityShort) {
     return {
       severity: "info",
-      message: `Food reserve: target ${reserve.target} > capacity ${reserve.capacity}`,
+      message: `Réserve de nourriture : cible ${reserve.target} > capacité ${reserve.capacity}`,
     };
   }
   return null;

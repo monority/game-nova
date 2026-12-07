@@ -27,6 +27,7 @@ import { getStaffingOverview } from "@/application/queries/staffing.js";
 import { depositLine, woodLine } from "@/application/queries/forest.js";
 import { residenceLevelLine, residenceUpgradeLine } from "./details.js";
 import { BUILDING_DETAIL } from "./ui/copy/buildings.js";
+import { BUILDING_DEFINITIONS } from "@/content/buildings.js";
 import {
   buildingLabel,
   buildingStatusLine,
@@ -60,7 +61,7 @@ function logisticsLine(state: GameState, building: Building): string | undefined
   const map = buildLogisticsMap(state);
   const d = logisticsDistance(state, building, map);
   const eff = logisticsEfficiencyPercent(state, building, map);
-  const where = d === Infinity ? "no path" : `${d} hops`;
+  const where = d === Infinity ? "aucun chemin" : `${d} cases`;
   return logisticsLineLine(eff, where);
 }
 
@@ -96,12 +97,15 @@ function pollutionLine(state: GameState, building: Building): string | undefined
 export function describeCell(state: GameState, x: number, y: number): string | null {
   const building = buildingAt(state, x, y);
   if (building) {
+    // The hover speaks the screen's language: the catalog's own name and the
+    // three states in French, so the tooltip cannot stay English under a
+    // French panel.
     const flags = [
-      building.status,
-      building.staffed ? "staffed" : null,
-      building.active ? null : "mothballed",
+      building.status === "operational" ? "opérationnel" : "en construction",
+      building.staffed ? "avec ouvrier" : null,
+      building.active ? null : "au repos",
     ].filter((flag): flag is string => Boolean(flag));
-    return hoverBuildingLine(building.type, flags);
+    return hoverBuildingLine(BUILDING_DEFINITIONS[building.type].displayName, flags);
   }
   const key = cellKey(x, y);
   // One home for the deposit reading: stock, ceiling and who tends it.

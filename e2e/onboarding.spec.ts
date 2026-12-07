@@ -50,15 +50,15 @@ test.describe("NOVA onboarding", () => {
 
     // step one — a home, the purchase the palette offers and the status line names
     await page.locator("button[data-build-type='residence']").click();
-    await expect(page.locator(".nova-status")).toHaveText("Placing Residence — click a free cell");
+    await expect(page.locator(".nova-status")).toHaveText("Placement : Maison — clique une case libre");
     await canvas.click({ position: { x: 600, y: 160 } });
-    await expect(page.locator(".nova-status")).toHaveText("Residence placed.");
+    await expect(page.locator(".nova-status")).toHaveText("Posé : Maison.");
 
     // step two — the well that keeps the newcomer, on the same terms
     await page.locator("button[data-build-type='well']").click();
-    await expect(page.locator(".nova-status")).toHaveText("Placing Well — click a free cell");
+    await expect(page.locator(".nova-status")).toHaveText("Placement : Puits — clique une case libre");
     await canvas.click({ position: { x: 680, y: 160 } });
-    await expect(page.locator(".nova-status")).toHaveText("Well placed.");
+    await expect(page.locator(".nova-status")).toHaveText("Posé : Puits.");
 
     const placed = await page.evaluate(() => {
       const state = window.__nova!.getState();

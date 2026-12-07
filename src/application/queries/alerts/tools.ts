@@ -37,8 +37,8 @@ export function toolBillAlert(state: GameState): Alert | null {
   if (short === 0) return null;
   return {
     severity: "warning",
-    message: `Tools: ${short} short of the bill in ${away} ticks — ${short} ${
-      short === 1 ? "post rests" : "posts rest"
-    } for 1 tick`,
+    message: `Outils : ${short} manquant${short === 1 ? "" : "s"} pour la facture dans ${away} ticks — ${
+      short === 1 ? "1 poste au repos" : `${short} postes au repos`
+    } pour 1 tick`,
   };
 }

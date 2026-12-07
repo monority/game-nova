@@ -34,7 +34,7 @@ describe("cockpit view — losses and reserve", () => {
     expect(unknown.foodReserve.modifier).toBe("nova-value--ok");
 
     const thin = view({ foodReserveTicks: 2.44, foodReserveTargetTicks: 5, foodReserveStatus: "thin" });
-    expect(thin.foodReserve.text).toBe("2.4 / 5 ticks · thin");
+    expect(thin.foodReserve.text).toBe("2.4 / 5 ticks · réserve mince");
     expect(thin.foodReserve.modifier).toBe("nova-value--danger");
 
     const funded = view({ foodReserveTicks: 7, foodReserveTargetTicks: 5, foodReserveStatus: "funded" });
@@ -47,7 +47,7 @@ describe("cockpit view — losses and reserve", () => {
     expect(normal.waterPressure.modifier).toBe("nova-value--ok");
 
     const critical = view({ waterPressure: 90, waterPressureLevel: "critical", waterCrisisTicks: 4 });
-    expect(critical.waterPressure.text).toBe("90 / 100 · critical · 4/10");
+    expect(critical.waterPressure.text).toBe("90 / 100 · critique · 4/10");
     expect(critical.waterPressure.modifier).toBe("nova-value--danger");
   });
 });
@@ -55,20 +55,20 @@ describe("cockpit view — losses and reserve", () => {
 describe("cockpit view — the two tool bills", () => {
   it("states the deadline, and the shortage only when there is one", () => {
     const funded = view({ toolBillTicksAway: 16, toolBill: 22, toolBillShort: 0 });
-    expect(funded.nextBill.text).toBe("22 in 16 ticks");
+    expect(funded.nextBill.text).toBe("22 dans 16 ticks");
     expect(funded.nextBill.modifier).toBe("nova-value--ok");
     expect(funded.nextBillUnpaid.display).toBe(false);
 
     const short = view({ toolBillTicksAway: 16, toolBill: 22, toolBillShort: 14 });
-    expect(short.nextBill.text).toBe("22 in 16 ticks · 14 short");
+    expect(short.nextBill.text).toBe("22 dans 16 ticks · 14 manquants");
     expect(short.nextBill.modifier).toBe("nova-value--danger");
     expect(short.nextBillUnpaid.display).toBe(true);
-    expect(short.nextBillUnpaid.text).toBe("14 posts rest for 1 tick");
+    expect(short.nextBillUnpaid.text).toBe("14 postes au repos pour 1 tick");
   });
 
   it("says 'post' for a single missing tool and '—' when no bill is due", () => {
     const one = view({ toolBillTicksAway: 3, toolBill: 9, toolBillShort: 1 });
-    expect(one.nextBillUnpaid.text).toBe("1 post rests for 1 tick");
+    expect(one.nextBillUnpaid.text).toBe("1 poste au repos pour 1 tick");
 
     const idle = view({ toolBillTicksAway: null, toolBillShort: 0 });
     expect(idle.nextBill.text).toBe("—");
@@ -84,7 +84,7 @@ describe("cockpit view — the two tool bills", () => {
       toolBill: 9,
       resources: { ...base.resources, tools: 5 },
     });
-    expect(short.houseBill.text).toBe("3 tools, same tick");
+    expect(short.houseBill.text).toBe("3 outils, même tick");
     expect(short.houseBill.modifier).toBe("nova-value--danger");
 
     const covered = view({
@@ -107,11 +107,11 @@ describe("cockpit view — air and water bills", () => {
     expect(falling.pollution.modifier).toBe("nova-value--ok");
 
     const blocked = view({ pollutionTicksToAdmissionBlock: 0 });
-    expect(blocked.admissionBlock.text).toBe("blocked now");
+    expect(blocked.admissionBlock.text).toBe("bloqué maintenant");
     expect(blocked.admissionBlock.modifier).toBe("nova-value--danger");
 
     const soon = view({ pollutionTicksToAdmissionBlock: 7 });
-    expect(soon.admissionBlock.text).toBe("in 7 ticks");
+    expect(soon.admissionBlock.text).toBe("dans 7 ticks");
 
     const clean = view({ pollutionTicksToAdmissionBlock: null });
     expect(clean.admissionBlock.text).toBe("—");
@@ -128,11 +128,11 @@ describe("cockpit view — air and water bills", () => {
 
   it("says which water bill is inactive instead of a bare zero", () => {
     const inactive = view({ waterEmergencyCostPerTick: 0, waterUnserved: 0 });
-    expect(inactive.waterBill.text).toBe("0 · inactive");
+    expect(inactive.waterBill.text).toBe("0 · inactif");
     expect(inactive.waterBill.modifier).toBe("nova-value--ok");
 
     const billed = view({ waterEmergencyCostPerTick: 4, waterUnserved: 3 });
-    expect(billed.waterBill.text).toBe("4/tick · 3 unserved");
+    expect(billed.waterBill.text).toBe("4/tick · 3 non servis");
     expect(billed.waterBill.modifier).toBe("nova-value--danger");
   });
 });

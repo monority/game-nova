@@ -8,20 +8,21 @@ import type { BuildingType } from "@/content/buildings.js";
 
 export const BUILDING_DETAIL: Record<BuildingType, string> = {
   residence:
-    "Houses 1 colonist as built, up to 3 with stone and tools · each needs 1 food and 1 water/tick",
+    "Loge 1 colon à la construction, jusqu'à 3 avec pierre et outils · 1 nourriture et 1 eau/tick chacun",
   // The full story — staffed, 2/tick, a finite ground — is on the board: red
   // berries whose patch thins, and the "insufficient input" activity reason
   // once the ground is empty.
-  gatheringHut: "2 food/tick from a ground",
-  farm: "+3 food/tick when staffed (tech adds more) · never runs out",
-  well: "+3 water/tick when staffed",
+  gatheringHut: "2 nourriture/tick depuis un gisement",
+  farm: "+3 nourriture/tick avec un ouvrier (la technologie ajoute) · ne s'épuise jamais",
+  well: "+3 eau/tick avec un ouvrier",
   workshop:
-    "+2 commerce/tick when connected (works without workers) · +2/tick while producing planks · 2 Wood → 2 Planks · emits 1 pollution/tick",
-  lumberCamp: "+2 Wood/tick from adjacent deposits (staffed)",
-  quarry: "+2 Stone/tick from adjacent deposits (staffed; tech adds more) · emits pollution",
-  park: "Absorbs 2 pollution/tick, regrows 1 adjacent wood/tick",
-  warehouse: "+60 food / +40 water storage (base 180/80) · unstaffed",
-  colonyCenter: "+1 Wood/tick · always active · cannot be removed or mothballed",
+    "+2 commerce/tick s'il est relié (fonctionne sans ouvriers) · +2/tick en produisant des planches · 2 bois → 2 planches · émet 1 pollution/tick",
+  lumberCamp: "+2 bois/tick depuis les gisements adjacents (avec un ouvrier)",
+  quarry:
+    "+2 pierre/tick depuis les gisements adjacents (avec un ouvrier ; la technologie ajoute) · émet de la pollution",
+  park: "Absorbe 2 pollution/tick, régénère 1 bois adjacent/tick",
+  warehouse: "+60 nourriture / +40 eau de stockage (base 180/80) · sans ouvrier",
+  colonyCenter: "+1 bois/tick · toujours actif · ne peut être retiré ni mis au repos",
 };
 
 /** The palette button: display name and the price parts the age actually charges. */
@@ -31,17 +32,17 @@ export function paletteButtonLabel(displayName: string, costs: string[]): string
 
 /** A palette entry kept visible but locked behind a later age. */
 export function ageLockedLabel(baseLabel: string, requiredAge: number): string {
-  return `${baseLabel} — requires Age ${requiredAge}`;
+  return `${baseLabel} — nécessite l'âge ${requiredAge}`;
 }
 
 export function ageLockedTitle(requiredAge: number): string {
-  return `Unlocks in Age ${requiredAge}`;
+  return `Débloqué à l'âge ${requiredAge}`;
 }
 
 export function residenceUpgradeText(level: number, housing: number, price: string): string {
-  return `Level ${level}: sleeps ${housing} (${price})`;
+  return `Niveau ${level} : ${housing} couchages (${price})`;
 }
 
 export function residenceLevelText(level: number, housing: number): string {
-  return `level ${level} · ${housing} housing`;
+  return `niveau ${level} · ${housing} couchages`;
 }

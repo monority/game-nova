@@ -54,17 +54,17 @@ export function workforceAlerts(
     // idle post waiting for wood is another line's business and must not
     // inflate this count.
     const short = [...vacant.values()].reduce((sum, count) => sum + count, 0);
-    const hands = short === 1 ? "1 hand" : `${short} hands`;
+    const hands = short === 1 ? "1 main manquante" : `${short} mains manquantes`;
     alerts.push({
       severity: "info",
-      message: `Workplaces: ${names} without a worker — ${hands} short (a house adds one; a mothballed staffed post frees one)`,
+      message: `Postes : ${names} sans ouvrier — ${hands} (une maison en ajoute une ; un poste occupé mis au repos en libère une)`,
     });
   }
 
   if (overview.unconnected > 0) {
     alerts.push({
       severity: "info",
-      message: `Workplaces: ${overview.unconnected} without road access`,
+      message: `Postes : ${overview.unconnected} sans accès routier`,
     });
   }
   return alerts;

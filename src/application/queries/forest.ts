@@ -42,9 +42,9 @@ export function depositLine(state: GameState, x: number, y: number): string | un
     if (Math.abs(building.x - x) + Math.abs(building.y - y) === 1) tending += 1;
   }
   const room = Math.max(0, deposit.capacity - deposit.remaining);
-  if (tending === 0) return `Wood deposit · ${deposit.remaining}/${deposit.capacity}`;
+  if (tending === 0) return `Gisement de bois · ${deposit.remaining}/${deposit.capacity}`;
   const perTick = Math.min(tending * WOOD_REGROWTH_PER_PARK_PER_TICK, room);
-  return `Wood deposit · ${deposit.remaining}/${deposit.capacity} · ${tending} park(s) tending${room > 0 ? ` +${perTick}/tick` : " · at capacity"}`;
+  return `Gisement de bois · ${deposit.remaining}/${deposit.capacity} · ${tending} parc(s) en entretien${room > 0 ? ` +${perTick}/tick` : " · à pleine capacité"}`;
 }
 
 /**
@@ -60,26 +60,26 @@ export function woodLine(state: GameState, building: Building): string | undefin
     if (!site) return undefined;
     if (site.adjacent === 0) {
       return site.staffed
-        ? "Wood in reach: none · 0/tick (holds a worker, produces nothing)"
-        : "Wood in reach: none · 0/tick";
+        ? "Bois à portée : aucun · 0/tick (garde son ouvrier, ne produit rien)"
+        : "Bois à portée : aucun · 0/tick";
     }
-    if (!site.staffed) return `Wood in reach: ${site.adjacent} · unstaffed`;
-    return `Wood in reach: ${site.adjacent} · ${site.perTick}/${WOOD_PER_LUMBER_CAMP_PER_TICK} per tick`;
+    if (!site.staffed) return `Bois à portée : ${site.adjacent} · sans ouvrier`;
+    return `Bois à portée : ${site.adjacent} · ${site.perTick}/${WOOD_PER_LUMBER_CAMP_PER_TICK} par tick`;
   }
 
   if (building.type === "colonyCenter") {
     const site = forest.sites.find((s) => s.id === building.id);
     if (!site) return undefined;
     return site.adjacent === 0
-      ? `Wood trickle: no deposit in reach (0/${WOOD_PER_COLONY_CENTER_PER_TICK} per tick)`
-      : `Wood trickle: ${site.adjacent} in reach · +${WOOD_PER_COLONY_CENTER_PER_TICK}/tick`;
+      ? `Ruissellement de bois : aucun gisement à portée (0/${WOOD_PER_COLONY_CENTER_PER_TICK} par tick)`
+      : `Ruissellement de bois : ${site.adjacent} à portée · +${WOOD_PER_COLONY_CENTER_PER_TICK}/tick`;
   }
 
   if (building.type === "park") {
     const park = forest.parks.find((p) => p.id === building.id);
     if (!park) return undefined;
-    if (!park.inReach) return "Regrowth: no wood deposit adjacent (grows nothing)";
-    return `Regrowth: +${park.regrowsPerTick}/tick · ${park.room} room left in reach`;
+    if (!park.inReach) return "Repousse : aucun gisement de bois adjacent (ne pousse pas)";
+    return `Repousse : +${park.regrowsPerTick}/tick · ${park.room} de place à portée`;
   }
 
   return undefined;
@@ -90,7 +90,7 @@ export function forestSummaryLine(state: GameState): string {
   const forest = getForestOverview(state);
   const horizon =
     forest.cuttingStopsInTicks === null
-      ? "sustainable"
-      : `${forest.netPerTick}/tick · ${forest.cuttingStopsInTicks} ticks of cutting left`;
-  return `Wood: ${forest.remaining}/${forest.capacity} in the ground · ${forest.extractionPerTick}/tick out · ${forest.regrowthPerTick}/tick regrown · ${horizon}`;
+      ? "soutenable"
+      : `${forest.netPerTick}/tick · ${forest.cuttingStopsInTicks} ticks de coupe restants`;
+  return `Bois : ${forest.remaining}/${forest.capacity} dans le sol · ${forest.extractionPerTick}/tick sorti · ${forest.regrowthPerTick}/tick repoussé · ${horizon}`;
 }

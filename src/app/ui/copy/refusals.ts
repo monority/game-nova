@@ -19,37 +19,37 @@
  */
 const REFUSAL_LINES: Record<string, string> = {
   // Placement (src/domain/building/placement.ts)
-  unknownBuildingType: "that building does not exist",
-  outOfBounds: "outside the map",
-  blockedCell: "the terrain there cannot be built on",
-  occupied: "that cell is already taken",
-  depositBlocked: "a deposit occupies that cell",
-  colonyCenterExists: "the Colony Center cannot be rebuilt",
-  ageLocked: "that building needs a later age",
-  insufficientMoney: "not enough money",
-  insufficientWater: "not enough water",
+  unknownBuildingType: "ce bâtiment n'existe pas",
+  outOfBounds: "hors de la carte",
+  blockedCell: "ce terrain ne se construit pas",
+  occupied: "cette case est déjà prise",
+  depositBlocked: "un gisement occupe cette case",
+  colonyCenterExists: "le Centre de colonie ne se reconstruit pas",
+  ageLocked: "ce bâtiment demande un âge plus avancé",
+  insufficientMoney: "pas assez d'argent",
+  insufficientWater: "pas assez d'eau",
   // Age 1 currency (2026-12-04): a house, a farm, a well, a road of timber.
-  insufficientWood: "not enough wood",
-  insufficientPlanks: "not enough planks",
-  insufficientStone: "not enough stone",
-  insufficientTools: "not enough tools",
+  insufficientWood: "pas assez de bois",
+  insufficientPlanks: "pas assez de planches",
+  insufficientStone: "pas assez de pierre",
+  insufficientTools: "pas assez d'outils",
   // Residence upgrades (src/domain/building/residence.ts, Step104)
-  notAResidence: "only a house can be upgraded",
-  alreadyMaxLevel: "this house is already at its top level",
-  ageTooLow: "that upgrade needs a later age",
+  notAResidence: "seule une maison se monte",
+  alreadyMaxLevel: "cette maison est déjà à son niveau maximal",
+  ageTooLow: "cette montée demande un âge plus avancé",
   // Roads
-  emptyPath: "the road path is empty",
-  unknownRoadCell: "there is no road on that cell",
+  emptyPath: "le tracé de route est vide",
+  unknownRoadCell: "il n'y a pas de route sur cette case",
   // Removal
-  unknownBuilding: "there is no such building",
-  anchorProtected: "the Colony Center cannot be removed",
+  unknownBuilding: "il n'existe pas de tel bâtiment",
+  anchorProtected: "le Centre de colonie ne se retire pas",
   // Technology and progression
-  unknownTech: "there is no such technology",
-  techNotAvailable: "that technology is not available",
-  techRequiresLaterAge: "that technology needs a later age",
-  alreadyResearched: "already researched",
-  milestonesIncomplete: "this age's milestones are not complete yet",
-  maxAgeReached: "this is the last age of the game",
+  unknownTech: "cette technologie n'existe pas",
+  techNotAvailable: "cette technologie n'est pas disponible",
+  techRequiresLaterAge: "cette technologie demande un âge plus avancé",
+  alreadyResearched: "déjà recherchée",
+  milestonesIncomplete: "les jalons de cet âge ne sont pas encore tenus",
+  maxAgeReached: "c'est le dernier âge du jeu",
 };
 
 /** True when the code has player-facing wording (used by the coverage test). */
@@ -63,5 +63,5 @@ export function hasRefusalLine(code: string): boolean {
  * it, and if it ships anyway the player can still report what they saw.
  */
 export function refusalLine(code: string): string {
-  return REFUSAL_LINES[code] ?? `refused (${code})`;
+  return REFUSAL_LINES[code] ?? `refusé (${code})`;
 }

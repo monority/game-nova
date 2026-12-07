@@ -4,7 +4,7 @@
  */
 
 export function ageTitle(ageName: string, age: number): string {
-  return `${ageName} (Age ${age})`;
+  return `${ageName} (âge ${age})`;
 }
 
 export function techButtonLabel(displayName: string, price: string): string {
@@ -12,7 +12,7 @@ export function techButtonLabel(displayName: string, price: string): string {
 }
 
 export function advanceAgeLabel(nextAge: number): string {
-  return `Advance to Age ${nextAge}`;
+  return `Passer à l'âge ${nextAge}`;
 }
 
 export function milestoneValue(value: number, threshold: number): string {
@@ -20,11 +20,11 @@ export function milestoneValue(value: number, threshold: number): string {
 }
 
 export function researchedTechsLine(names: string[]): string {
-  return names.length > 0 ? `Researched: ${names.join(", ")}` : "Researched: none";
+  return names.length > 0 ? `Recherché : ${names.join(", ")}` : "Recherché : aucune";
 }
 
 export const PROGRESSION_SECTION = {
-  milestones: "Milestones",
-  research: "Research",
-  finalAge: "Final age",
+  milestones: "Jalons",
+  research: "Recherche",
+  finalAge: "Âge final",
 } as const;

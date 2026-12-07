@@ -9,14 +9,14 @@ import type { ColonyStats } from "@/application/queries/stats.js";
 
 /**
  * Step143 R1: the workforce row, from the query's three terms. "22 / 26
- * staffed" reads the same whether the colony is short of posts or holds four
+ * occupés" reads the same whether the colony is short of posts or holds four
  * hands nobody employs; the spare count tells the two apart, and is shown
  * only while there is one (Step119's rule: every colonist with a post, and
  * this row pays nothing for the fact).
  */
 export function workforceLine(stats: ColonyStats): string {
-  const ratio = `${stats.staffedWorkplaces} / ${stats.eligibleWorkplaces} staffed`;
-  return stats.spareWorkers > 0 ? `${ratio} · ${stats.spareWorkers} spare` : ratio;
+  const ratio = `${stats.staffedWorkplaces} / ${stats.eligibleWorkplaces} occupés`;
+  return stats.spareWorkers > 0 ? `${ratio} · ${stats.spareWorkers} sans poste` : ratio;
 }
 
 /**
@@ -52,5 +52,5 @@ export function idleDetail(stats: ColonyStats): string {
           .join(", ")})`,
     )
     .join(" · ");
-  return `Posts the assignment left empty, with their cause. A kind with no cause is short of hands: ${split}`;
+  return `Postes laissés vides par l'affectation, avec leur cause. Un type sans cause manque de mains : ${split}`;
 }

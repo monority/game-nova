@@ -49,13 +49,13 @@ import { getStaffingOverview, type StaffingOverview } from "./staffing.js";
  * the full sentences live in the inspection (`ACTIVITY_LABEL`, staffing.ts).
  */
 const IDLE_CAUSE_TAG: Record<BuildingActivityReason, string> = {
-  operational: "working",
-  no_workers: "no workers",
-  insufficient_input: "no input",
-  disconnected: "no road",
-  inactive: "inactive",
-  under_construction: "building",
-  no_tools: "no tools",
+  operational: "actif",
+  no_workers: "sans ouvrier",
+  insufficient_input: "sans matière",
+  disconnected: "sans route",
+  inactive: "au repos",
+  under_construction: "en chantier",
+  no_tools: "sans outils",
 };
 
 /** How many vacant posts of one kind share one cause. */

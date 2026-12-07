@@ -1,3 +1,5 @@
+import { BUILDING_DEFINITIONS, type BuildingType } from "@/content/buildings.js";
+
 /**
  * What a cell says when pointed at or inspected (Step163, out of
  * `app/inspection.ts`): hover text, logistics and pollution lines, the
@@ -9,68 +11,89 @@ export function hoverBuildingLine(type: string, flags: string[]): string {
 }
 
 export function stoneDepositLine(remaining: number): string {
-  return `Stone deposit · ${remaining}`;
+  return `Gisement de pierre · ${remaining}`;
 }
 
 export function roadHoverLine(): string {
-  return "Road";
+  return "Route";
 }
 
 export const INSPECTION_ACTION = {
-  mothball: "Mothball",
-  reactivate: "Reactivate",
-  upgrade: "Upgrade",
-  remove: "Remove",
-  removeRoad: "Remove road cell",
+  mothball: "Mettre au repos",
+  reactivate: "Réactiver",
+  upgrade: "Monter",
+  remove: "Retirer",
+  removeRoad: "Retirer la case de route",
 } as const;
 
+/**
+ * The stock a drill-down is about, in the player's words. The query names the
+ * resource by its id (`food`, `water`, …) — machine vocabulary — and printing
+ * it capitalized read as English on a French screen.
+ */
+const RESOURCE_LABEL: Record<string, string> = {
+  food: "Nourriture",
+  water: "Eau",
+  wood: "Bois",
+  stone: "Pierre",
+  planks: "Planches",
+  tools: "Outils",
+  money: "Argent",
+};
+
 export function drillDownHeader(resource: string): string {
-  return `${resource.charAt(0).toUpperCase() + resource.slice(1)} — contributors`;
+  return `${RESOURCE_LABEL[resource] ?? resource} — contributeurs`;
 }
 
 export function consumptionLine(perTick: number): string {
-  return `Consumption: ${perTick}/tick (population)`;
+  return `Consommation : ${perTick}/tick (population)`;
 }
 
 export function noProducersLine(): string {
-  return "No producing buildings.";
+  return "Aucun bâtiment producteur.";
 }
 
 export function colonyCenterNote(): string {
-  return "The Colony Center anchor cannot be removed or mothballed.";
+  return "L'ancre du Centre de colonie ne peut être retirée ni mise au repos.";
 }
 
 export function producerLine(input: { type: string; id: string; x: number; y: number }): string {
-  return `${input.type} · ${input.id} @ ${input.x},${input.y}`;
+  // The building's own name, when the catalog knows it: a contributor line
+  // said "farm · farm-3" next to a palette that says "Ferme".
+  const known = Object.hasOwn(BUILDING_DEFINITIONS, input.type)
+    ? BUILDING_DEFINITIONS[input.type as BuildingType]
+    : undefined;
+  const type = known?.displayName ?? input.type;
+  return `${type} · ${input.id} @ ${input.x},${input.y}`;
 }
 
 export function producerStateLine(active: boolean, staffed: boolean): string {
-  return !active ? "mothballed" : staffed ? "staffed" : "idle";
+  return !active ? "au repos" : staffed ? "avec ouvrier" : "sans ouvrier";
 }
 
 export function logisticsLineLine(percent: number, where: string): string {
-  return `logistics · ${percent}% · ${where} to warehouse`;
+  return `logistique · ${percent}% · ${where} de l'entrepôt`;
 }
 
 export function pollutionMothballedLine(): string {
-  return "pollution · none (mothballed)";
+  return "pollution · aucune (au repos)";
 }
 
 export function pollutionBuildingLine(): string {
-  return "pollution · none while under construction";
+  return "pollution · aucune pendant la construction";
 }
 
 export function pollutionEmittedLine(amount: number): string {
-  return `pollution · +${amount}/tick emitted`;
+  return `pollution · +${amount}/tick émise`;
 }
 
 export function pollutionAbsorbedLine(amount: number, loadBearing: string): string {
-  return `pollution · -${amount}/tick absorbed${loadBearing}`;
+  return `pollution · -${amount}/tick absorbée${loadBearing}`;
 }
 
 /** The consequence a mothballed absorber has, appended to its own line. */
 export function loadBearingClause(ticks: number): string {
-  return ` · load-bearing: mothballing it closes admission in ${ticks} ticks`;
+  return ` · porteur : le mettre au repos ferme l'admission dans ${ticks} ticks`;
 }
 
 export function buildingLabel(input: {
@@ -80,19 +103,19 @@ export function buildingLabel(input: {
   active: boolean;
   levelLine: string;
 }): string {
-  return `${input.id} — ${input.type} · ${input.status}${input.active ? "" : " · mothballed"}${
+  return `${input.id} — ${input.type} · ${input.status}${input.active ? "" : " · au repos"}${
     input.levelLine === "" ? "" : ` · ${input.levelLine}`
   }`;
 }
 
 export function buildingStatusLine(id: string, type: string, status: string): string {
-  return `${id}: ${type} · ${status}`;
+  return `${id} : ${type} · ${status}`;
 }
 
 export function roadLabelLine(key: string): string {
-  return `Road @ ${key}`;
+  return `Route @ ${key}`;
 }
 
 export function roadStatusLine(key: string): string {
-  return `Road at ${key}`;
+  return `Route en ${key}`;
 }

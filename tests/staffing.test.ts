@@ -69,8 +69,8 @@ describe("getStaffingOverview (Step025)", () => {
     }
     // staffing line: rank and state
     const line = (index: number) => two.entries[index]?.staffingLine;
-    expect(line(0)).toBe("staffing 1/3 · staffed");
-    expect(line(2)).toBe("staffing 3/3 · idle");
+    expect(line(0)).toBe("affectation 1/3 · avec ouvrier");
+    expect(line(2)).toBe("affectation 3/3 · sans ouvrier");
   });
 
   it("reports no-road, mothballed and under-construction as ineligible, and lists no non-workplace", () => {
@@ -185,12 +185,12 @@ describe("workforce alerts (Step025, reworked Step057 F5, reopened Step156)", ()
     // ...and Step156 makes the stream say WHICH posts and what frees a hand.
     // The old `Workforce:` ratio prefix stays retired (Step057 F5): this line
     // is about posts, not about a number the panel already carries.
-    expect(getAlerts(shortage).find((a) => a.message.startsWith("Workplaces:"))).toEqual({
+    expect(getAlerts(shortage).find((a) => a.message.startsWith("Postes :"))).toEqual({
       severity: "info",
       message:
-        "Workplaces: 1 Well · 1 Workshop without a worker — 2 hands short (a house adds one; a mothballed staffed post frees one)",
+        "Postes : 1 Atelier · 1 Puits sans ouvrier — 2 mains manquantes (une maison en ajoute une ; un poste occupé mis au repos en libère une)",
     });
-    expect(getAlerts(shortage).some((a) => a.message.startsWith("Workforce:"))).toBe(false);
+    expect(getAlerts(shortage).some((a) => a.message.startsWith("Ouvriers :"))).toBe(false);
 
     // A post skipped for missing INPUT is not short of hands and must not join
     // the line (the same verdict split Step143 pinned on the idle row).
@@ -198,27 +198,27 @@ describe("workforce alerts (Step025, reworked Step057 F5, reopened Step156)", ()
     workplaceRow(starved, ["farm", "well", "workshop"]);
     starved.population = 3;
     starved.resources.wood = 0;
-    expect(getAlerts(starved).some((a) => a.message.startsWith("Workplaces:"))).toBe(false);
+    expect(getAlerts(starved).some((a) => a.message.startsWith("Postes :"))).toBe(false);
 
     // Every post staffed: nothing to say.
     const connected = bare();
     workplaceRow(connected, ["farm", "well"]);
     connected.population = 5;
     expect(getStaffingOverview(connected).unconnected).toBe(0);
-    expect(getAlerts(connected).some((a) => a.message.startsWith("Workplaces:"))).toBe(false);
+    expect(getAlerts(connected).some((a) => a.message.startsWith("Postes :"))).toBe(false);
 
     // A colony with no inhabitants has no workforce to report at all.
     const empty = bare();
     workplaceRow(empty, ["farm", "well"]);
     empty.population = 0;
-    expect(getAlerts(empty).some((a) => a.message.startsWith("Workplaces:"))).toBe(false);
+    expect(getAlerts(empty).some((a) => a.message.startsWith("Postes :"))).toBe(false);
   });
 
   it("pluralises a repeated kind instead of stacking singular names (Step157)", () => {
     // Regression: the grouping has always counted two workshops as one row,
-    // but the row rendered the catalog's singular twice — "2 Workshop". The
+    // but the row rendered the catalog's singular twice — "2 Atelier". The
     // count is the probe: two vacant workshops and one vacant well must read
-    // as "2 Workshops · 1 Well". The singular is pinned by the case above;
+    // as "2 Ateliers · 1 Puits". The singular is pinned by the case above;
     // a naive `+s` would also ship "Quarrys".
     const repeated = bare();
     repeated.resources.money = 500;
@@ -238,10 +238,10 @@ describe("workforce alerts (Step025, reworked Step057 F5, reopened Step156)", ()
     }
     stepTicks(repeated, 2);
     repeated.population = 1; // the farm takes the only hand: two shops and the well are vacant
-    expect(getAlerts(repeated).find((a) => a.message.startsWith("Workplaces:"))).toEqual({
+    expect(getAlerts(repeated).find((a) => a.message.startsWith("Postes :"))).toEqual({
       severity: "info",
       message:
-        "Workplaces: 2 Workshops · 1 Well without a worker — 3 hands short (a house adds one; a mothballed staffed post frees one)",
+        "Postes : 2 Ateliers · 1 Puits sans ouvrier — 3 mains manquantes (une maison en ajoute une ; un poste occupé mis au repos en libère une)",
     });
   });
 
@@ -251,9 +251,9 @@ describe("workforce alerts (Step025, reworked Step057 F5, reopened Step156)", ()
     mustOk(applyCommand(stranded, { kind: "placeBuilding", type: "farm", x: 3, y: 3 }));
     stepTicks(stranded, 2);
     stranded.population = 5;
-    expect(getAlerts(stranded).find((a) => a.message.startsWith("Workplaces:"))).toEqual({
+    expect(getAlerts(stranded).find((a) => a.message.startsWith("Postes :"))).toEqual({
       severity: "info",
-      message: "Workplaces: 1 without road access",
+      message: "Postes : 1 sans accès routier",
     });
   });
 });
@@ -267,10 +267,10 @@ describe("the ceiling's cost, by kind (Step095)", () => {
     expect(stats).toMatchObject({ staffedWorkplaces: 1, eligibleWorkplaces: 3 });
     // Both kinds are counted once, and the list is a group, not the entries:
     // equal counts fall back to the catalog name so the row cannot reshuffle.
-    const noWorkers = [{ reason: "no_workers", label: "no workers", count: 1 }];
+    const noWorkers = [{ reason: "no_workers", label: "sans ouvrier", count: 1 }];
     expect(stats.idleWorkplaces).toEqual([
-      { type: "well", name: "Well", count: 1, causes: noWorkers },
-      { type: "workshop", name: "Workshop", count: 1, causes: noWorkers },
+      { type: "workshop", name: "Atelier", count: 1, causes: noWorkers },
+      { type: "well", name: "Puits", count: 1, causes: noWorkers },
     ]);
   });
 
@@ -298,15 +298,15 @@ describe("the ceiling's cost, by kind (Step095)", () => {
     expect(getColonyStats(two).idleWorkplaces).toEqual([
       {
         type: "workshop",
-        name: "Workshop",
+        name: "Atelier",
         count: 2,
-        causes: [{ reason: "no_workers", label: "no workers", count: 2 }],
+        causes: [{ reason: "no_workers", label: "sans ouvrier", count: 2 }],
       },
       {
         type: "well",
-        name: "Well",
+        name: "Puits",
         count: 1,
-        causes: [{ reason: "no_workers", label: "no workers", count: 1 }],
+        causes: [{ reason: "no_workers", label: "sans ouvrier", count: 1 }],
       },
     ]);
 
@@ -335,9 +335,9 @@ describe("the ceiling's cost, by kind (Step095)", () => {
     expect(getColonyStats(starved).idleWorkplaces).toEqual([
       {
         type: "workshop",
-        name: "Workshop",
+        name: "Atelier",
         count: 1,
-        causes: [{ reason: "insufficient_input", label: "no input", count: 1 }],
+        causes: [{ reason: "insufficient_input", label: "sans matière", count: 1 }],
       },
     ]);
   });
@@ -361,19 +361,19 @@ describe("the ceiling's cost, by kind (Step095)", () => {
 
     // Neither is short of hands, so the ratio above cannot see them — and the
     // old line filtered BOTH out (`state` was `"idle"` only). Equal counts
-    // fall back to the catalog name, so "Well" comes before "Workshop".
+    // fall back to the catalog name, so "Atelier" comes before "Puits".
     expect(getColonyStats(colony).idleWorkplaces).toEqual([
       {
-        type: "well",
-        name: "Well",
+        type: "workshop",
+        name: "Atelier",
         count: 1,
-        causes: [{ reason: "disconnected", label: "no road", count: 1 }],
+        causes: [{ reason: "inactive", label: "au repos", count: 1 }],
       },
       {
-        type: "workshop",
-        name: "Workshop",
+        type: "well",
+        name: "Puits",
         count: 1,
-        causes: [{ reason: "inactive", label: "inactive", count: 1 }],
+        causes: [{ reason: "disconnected", label: "sans route", count: 1 }],
       },
     ]);
   });
@@ -411,12 +411,12 @@ describe("the ceiling's cost, by kind (Step095)", () => {
     expect(idle).toEqual([
       {
         type: "workshop",
-        name: "Workshop",
+        name: "Atelier",
         count: 2,
         // Equal counts fall back to the tag, so the row cannot reshuffle.
         causes: [
-          { reason: "insufficient_input", label: "no input", count: 1 },
-          { reason: "no_workers", label: "no workers", count: 1 },
+          { reason: "insufficient_input", label: "sans matière", count: 1 },
+          { reason: "no_workers", label: "sans ouvrier", count: 1 },
         ],
       },
     ]);
@@ -433,8 +433,8 @@ describe("the workforce rows (Step143 R1)", () => {
     workplaceRow(short, ["farm", "well", "workshop"]);
     short.population = 1;
     const shortStats = getColonyStats(short);
-    expect(workforceLine(shortStats)).toBe("1 / 3 staffed");
-    expect(idleLine(shortStats)).toBe("1 Well · 1 Workshop");
+    expect(workforceLine(shortStats)).toBe("1 / 3 occupés");
+    expect(idleLine(shortStats)).toBe("1 Atelier · 1 Puits");
 
     // Short of WOOD: the same ratio, but the row now says why.
     const starved = bare();
@@ -444,8 +444,8 @@ describe("the workforce rows (Step143 R1)", () => {
     const starvedStats = getColonyStats(starved);
     // One hand is spare AND the workshop is vacant for want of wood: the
     // ratio alone would have read as a shortage of hands.
-    expect(workforceLine(starvedStats)).toBe("2 / 3 staffed · 1 spare");
-    expect(idleLine(starvedStats)).toBe("1 Workshop (no input)");
+    expect(workforceLine(starvedStats)).toBe("2 / 3 occupés · 1 sans poste");
+    expect(idleLine(starvedStats)).toBe("1 Atelier (sans matière)");
 
     // More hands than posts: the ratio is full, and the spare count is the
     // only thing that says two colonists have nothing to do.
@@ -453,7 +453,7 @@ describe("the workforce rows (Step143 R1)", () => {
     workplaceRow(spare, ["farm", "well"]);
     spare.population = 4;
     const spareStats = getColonyStats(spare);
-    expect(workforceLine(spareStats)).toBe("2 / 2 staffed · 2 spare");
+    expect(workforceLine(spareStats)).toBe("2 / 2 occupés · 2 sans poste");
     expect(idleLine(spareStats)).toBe("");
 
     // Every post staffed: the spare term is not paid for (Step119's rule).
@@ -462,7 +462,7 @@ describe("the workforce rows (Step143 R1)", () => {
     full.population = 3;
     full.resources.wood = 8;
     const fullStats = getColonyStats(full);
-    expect(workforceLine(fullStats)).toBe("3 / 3 staffed");
+    expect(workforceLine(fullStats)).toBe("3 / 3 occupés");
     expect(idleLine(fullStats)).toBe("");
   });
 });

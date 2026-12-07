@@ -5,9 +5,9 @@
  */
 
 export function alertsAnnouncement(messages: string[]): string {
-  return `Alerts: ${messages.join(" · ")}`;
+  return `Alertes : ${messages.join(" · ")}`;
 }
 
 export function alertsClearedAnnouncement(): string {
-  return "Alerts cleared";
+  return "Alertes levées";
 }

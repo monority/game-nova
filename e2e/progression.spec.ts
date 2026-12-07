@@ -85,11 +85,11 @@ test.describe("NOVA progression", () => {
 
     // --- Age 1: panel shows the age's village gate; advance hidden until the
     // two technologies are researched ---
-    await expect(page.locator("#progression")).toContainText("Age of Founding (Age 1)");
+    await expect(page.locator("#progression")).toContainText("Âge de la Fondation (âge 1)");
     await expect(page.locator("#progression")).toContainText("Population 14");
-    await expect(page.locator("#progression")).toContainText("24 operational buildings");
-    await expect(page.locator("#progression")).toContainText("Food 100");
-    await expect(page.locator("#progression")).toContainText("2 technologies researched");
+    await expect(page.locator("#progression")).toContainText("24 bâtiments opérationnels");
+    await expect(page.locator("#progression")).toContainText("Nourriture 100");
+    await expect(page.locator("#progression")).toContainText("2 technologies recherchées");
     await expect(page.locator("button[data-action='advance-age']")).toHaveCount(0);
 
     // Step155 lot A: the objective banner states the age's promise and the
@@ -121,10 +121,10 @@ test.describe("NOVA progression", () => {
     // The bilan belongs to the age that just ended: the new age's door is shut.
     await expect(objective).not.toContainText("Bilan de l'âge 1");
     expect(await page.evaluate(() => window.__nova!.getState().age)).toBe(2);
-    await expect(page.locator("#progression")).toContainText("Age of Expansion (Age 2)");
+    await expect(page.locator("#progression")).toContainText("Âge de l'Expansion (âge 2)");
     // Age-2 set renders (four Step021 dimensions, no market since Step065)
-    await expect(page.locator("#progression")).toContainText("5 technologies researched");
-    await expect(page.locator("#progression")).not.toContainText("operational market");
+    await expect(page.locator("#progression")).toContainText("5 technologies recherchées");
+    await expect(page.locator("#progression")).not.toContainText("marché opérationnel");
     // gate: all four required — advance hidden until the age-2 techs land
     await expect(page.locator("button[data-action='advance-age']")).toHaveCount(0);
 
@@ -181,13 +181,13 @@ test.describe("NOVA progression", () => {
 
     // --- Age 3 renders: name, all four prosperity milestones, values ---
     const panel = page.locator("#progression");
-    await expect(panel).toContainText("Age of Prosperity (Age 3)");
+    await expect(panel).toContainText("Âge de la Prospérité (âge 3)");
     await expect(panel).toContainText("Population 20");
-    await expect(panel).toContainText("Food 75");
-    await expect(panel).toContainText("30 operational buildings");
+    await expect(panel).toContainText("Nourriture 75");
+    await expect(panel).toContainText("30 bâtiments opérationnels");
     // Step104: the row reads housing SLOTS, not houses — ten level-1 houses
-    // are ten beds, so the panel says "20 housing" and the value below is 10.
-    await expect(panel).toContainText("20 housing");
+    // are ten beds, so the panel says "20 couchages" and the value below is 10.
+    await expect(panel).toContainText("20 couchages");
     // current values against thresholds (none of the footprint rows complete):
     // 15 colonists and 15 beds (10 shipped houses + 5 built here), and 27
     // operational buildings (22 shipped + 5 houses).
