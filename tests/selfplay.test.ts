@@ -726,12 +726,18 @@ describe("self-play verifier", () => {
     // la fin de partie (1414 ticks, dernier au plafond), le repos des puits se
     // déclenche trois fois très tôt (t147), et la bande de pollution tient 178
     // ticks jusqu'à t1492.
-    expect(marks.workshopWake).toBe(1414);
+    //
+    // 2026-12-08 (Step166, admission sur la récolte) : remesuré, pas relâché.
+    // La croissance s'arrête désormais là où la terre s'arrête, donc la courbe
+    // de population atteint les mêmes bandes un à deux ticks à côté : réveil
+    // +2 (1416), repos des puits à t146, pollution 179 ticks jusqu'à t1491.
+    // La posture, elle, ne bouge pas : les quatre ateliers sont tous ouverts.
+    expect(marks.workshopWake).toBe(1416);
     expect(last.workshopWake).toBe(1500);
     expect(marks.wellRest).toBe(3);
-    expect(last.wellRest).toBe(147);
-    expect(marks.parkWake).toBe(178);
-    expect(last.parkWake).toBe(1492);
+    expect(last.wellRest).toBe(146);
+    expect(marks.parkWake).toBe(179);
+    expect(last.parkWake).toBe(1491);
     // The posture those bands produce. Step085 measured "industry asleep long
     // before the cap" (0 of 4 workshops awake): without a wood-funded call, the
     // tail class ate the last worker and the shops never paid for themselves.

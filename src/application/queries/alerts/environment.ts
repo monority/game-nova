@@ -7,7 +7,8 @@ import {
   pollutionFlows,
   pollutionTicksToAdmissionBlock,
 } from "@/domain/environment/environment.js";
-import { housingCapacity } from "@/domain/population/population.js";
+import { harvestAllowsAdmission, housingCapacity } from "@/domain/population/population.js";
+import { foodProductionPerTick } from "@/domain/production/production.js";
 import type { Alert } from "./types.js";
 
 /**
@@ -34,7 +35,11 @@ export function environmentAlerts(state: GameState): Alert[] {
   if (
     admissionGate(state).blocked &&
     state.population < housingCapacity(state) &&
-    state.resources.food > 0
+    // Step166: the food half of the gate is the domain's predicate, read on the
+    // coming tick's harvest (farms + huts + the Center). The alert used to own
+    // a copy of it (`food > 0`) and would have stated a rule the population
+    // phase no longer applies.
+    harvestAllowsAdmission(state, foodProductionPerTick(state))
   ) {
     alerts.push({
       severity: "warning",

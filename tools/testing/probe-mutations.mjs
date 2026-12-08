@@ -255,6 +255,17 @@ const MUTATIONS = [
     replace: "export const STARVATION_LOSS_PER_TICK = 2;",
   },
   {
+    // Step166: with the surplus at 0 the admission spends the granary again —
+    // the very defect the law closes. The E1 regression in `population.test`
+    // reads 12 colonists instead of 11, so it must kill this mutant.
+    id: "M24 admission spends the granary again (surplus 1 -> 0)",
+    batch: 4,
+    fast: true,
+    file: "src/domain/population/population.ts",
+    find: "const ADMISSION_SURPLUS = 1;",
+    replace: "const ADMISSION_SURPLUS = 0;",
+  },
+  {
     id: "M21 admission needs cleaner air (25 -> 30)",
     batch: 4,
     file: "src/domain/environment/environment.ts",

@@ -13,8 +13,9 @@ test.describe("NOVA progression", () => {
     // own village — 14 colonists, 24 operational buildings, 100 food and TWO
     // technologies — and `tradeRoutes` is an Age-2 technology now (it earns
     // money, which does not exist in Age 1). The scene setup therefore builds
-    // the four extra houses and funds the granary, and the research loop is
-    // the two Age-1 discoveries.
+    // the four extra houses, two farms (Step166: growth needs a harvest that
+    // feeds the newcomer), funds the granary, and the research loop is the two
+    // Age-1 discoveries.
     await page.goto("/");
     await pause(page);
 
@@ -50,7 +51,29 @@ test.describe("NOVA progression", () => {
           if (h.command({ kind: "placeBuilding", type: "residence", x, y }).ok) homes++;
         }
       }
-      return { ok: homes === 4, homes };
+      // Step166: admission pays for the newcomer from the HARVEST, so the
+      // scenario has to give the colony the production it asks of it. The
+      // opening's five huts bring 10 (plus the Center's 1) for fourteen
+      // mouths; two farms (3 each, a free Age-1 road, one hand each) take the
+      // harvest to 17 — enough for the fifteenth, and their hands are the four
+      // the colony had idle.
+      let farms = 0;
+      for (let y = 0; y < s.world.height && farms < 2; y++) {
+        for (let x = 0; x < s.world.width && farms < 2; x++) {
+          if (!free(x, y)) continue;
+          const around: Array<[number, number]> = [
+            [x + 1, y],
+            [x - 1, y],
+            [x, y + 1],
+            [x, y - 1],
+          ];
+          const road = around.find(([rx, ry]) => free(rx, ry));
+          if (!road) continue;
+          if (!h.command({ kind: "placeRoads", cells: [key(road[0], road[1])] }).ok) continue;
+          if (h.command({ kind: "placeBuilding", type: "farm", x, y }).ok) farms++;
+        }
+      }
+      return { ok: homes === 4 && farms === 2, homes, farms };
     });
     expect(built.ok).toBe(true);
 
@@ -67,9 +90,10 @@ test.describe("NOVA progression", () => {
     });
     await pause(page);
 
-    // Re-state the fixture with the clock stopped: the population and the
-    // granary are scenario facts here, not something the opening's five farms
-    // are asked to sustain. Then run exactly one tick so the panels repaint;
+    // Re-state the fixture with the clock stopped: the population, the granary
+    // and (Step166) the harvest are scenario facts here — fourteen mouths,
+    // fourteen beds, seventeen food/tick. Then run exactly one tick so the
+    // panels repaint;
     // the gate is untouched — it still needs food >= 100 and 14 colonists.
     const pausedAt = await page.evaluate(() => window.__nova!.getState().tick);
     await page.evaluate(() => {
@@ -189,10 +213,11 @@ test.describe("NOVA progression", () => {
     // are ten beds, so the panel says "20 couchages" and the value below is 10.
     await expect(panel).toContainText("20 couchages");
     // current values against thresholds (none of the footprint rows complete):
-    // 15 colonists and 15 beds (10 shipped houses + 5 built here), and 27
-    // operational buildings (22 shipped + 5 houses).
+    // 15 colonists and 15 beds (10 shipped houses + 5 built here), and 29
+    // operational buildings (22 shipped + 5 houses + the two farms Step166
+    // needs to feed the fifteenth mouth).
     await expect(panel).toContainText("15/20");
-    await expect(panel).toContainText("27/30");
+    await expect(panel).toContainText("29/30");
     // no advance action exists past the last set
     await expect(page.locator("button[data-action='advance-age']")).toHaveCount(0);
   });

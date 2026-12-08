@@ -3,7 +3,11 @@ import { cellKey } from "@/domain/shared/cells.js";
 import { type GameState } from "@/domain/simulation/state.js";
 import { applyCommand } from "@/domain/simulation/commands.js";
 import { stepSimulation, stepTicks } from "@/domain/simulation/tick.js";
-import { housingCapacity, updatePopulation } from "@/domain/population/population.js";
+import {
+  harvestAllowsAdmission,
+  housingCapacity,
+  updatePopulation,
+} from "@/domain/population/population.js";
 import { stockedState, freeCell, mustOk, stripToAnchor } from "./helpers.js";
 
 const CONFIG = { seed: "pop-test", width: 16, height: 16 };
@@ -88,27 +92,33 @@ describe("population", () => {
     expect(housingCapacity(state)).toBe(1);
   });
 
-  it("starvation is gradual, stops when fed, and never re-locks the colony (Step015/Step055 B)", () => {
+  it("starvation is gradual, feeding stops it, and a granary alone no longer re-grows (Step015/Step055 B, Step166)", () => {
     const gradual = freshState();
     twoHomes(gradual);
+    stepTicks(gradual, 2); // the two residences finish building
+    gradual.population = 2; // growth is not this test's subject
     gradual.resources.water = 10;
-    stepTicks(gradual, 4); // pop 2
+    stepTicks(gradual, 4);
     expect(gradual.population).toBe(2);
     gradual.resources.food = 0;
     stepTicks(gradual, 1); // one unfed tick → one colonist lost
     expect(gradual.population).toBe(1);
     gradual.resources.food = 20; // the granary recovers
-    stepTicks(gradual, 1); // fed again: no further loss, admission resumes
+    stepTicks(gradual, 1); // fed again: no further loss…
+    expect(gradual.population).toBe(1); // …but a granary is not a harvest
+    expect(harvestAllowsAdmission(gradual, 1)).toBe(false); // the Center's trickle
+    updatePopulation(gradual, 5, 1, 1); // the land pays for the newcomer
     expect(gradual.population).toBe(2);
 
     const terminal = freshState();
     twoHomes(terminal);
+    stepTicks(terminal, 2); // the two residences finish building
     terminal.resources.water = 10;
-    stepTicks(terminal, 4); // pop 2
+    terminal.population = 2;
     terminal.resources.food = 0;
     stepTicks(terminal, 1);
     expect(terminal.population).toBe(1);
-    // the Center trickle re-seeds food → subsistence oscillation, never a dead colony
+    // the Center trickle keeps feeding the last colonist → a stall, never a wipe
     const pops: number[] = [];
     for (let i = 0; i < 12; i++) {
       stepSimulation(terminal);
@@ -133,12 +143,54 @@ describe("population", () => {
     state.population = 2;
     state.resources.food = 20;
     // served === population with an empty stock: the old rule (stock > 0)
-    // froze growth here for good. Growth must resume.
-    updatePopulation(state, 2, 2);
+    // froze growth here for good. A harvest that pays for the newcomer resumes
+    // it (Step166: the new argument is the HARVEST, not the granary).
+    updatePopulation(state, 3, 2, 2);
     expect(state.population).toBe(3);
     // one colonist unserved: coverage below 100 %, admission suspended.
-    updatePopulation(state, 3, 2);
+    updatePopulation(state, 6, 3, 2);
     expect(state.population).toBe(3);
+  });
+
+  it("pays the newcomer from the harvest, never from the granary (Step166)", () => {
+    const state = freshState();
+    twoHomes(state);
+    stepTicks(state, 2); // the two residences finish building
+    state.population = 1;
+    state.resources.food = 500; // a full granary changes nothing
+    state.resources.water = 500;
+    expect(harvestAllowsAdmission(state, 1)).toBe(false); // 1 < 1 + 1
+    updatePopulation(state, 1, 1, 1);
+    expect(state.population).toBe(1);
+    updatePopulation(state, 2, 1, 1); // the land pays for the newcomer
+    expect(state.population).toBe(2);
+  });
+
+  it("stops at the harvest, not at the beds — the E1 famine, closed (Step166)", () => {
+    // The shipped board gathers 11/tick. Six extra houses open 16 beds; the old
+    // rule grew to them, emptied the granary and lost a colonist by tick 10
+    // (Step165 §10.1, E1). The law now stops the colony where the land does.
+    const state = freshState();
+    for (let i = 0; i < 6; i++) {
+      const spot = freeCell(state);
+      mustOk(
+        applyCommand(state, { kind: "placeBuilding", type: "residence", x: spot.x, y: spot.y }),
+      );
+    }
+    stepTicks(state, 2); // the houses finish building
+    expect(housingCapacity(state)).toBe(16);
+    state.population = 10; // the shipped colony, before a house was added
+    state.resources.food = 60; // the shipped granary
+    let previous = state.population;
+    let losses = 0;
+    for (let i = 0; i < 12; i++) {
+      stepSimulation(state);
+      if (state.population < previous) losses += 1;
+      previous = state.population;
+    }
+    expect(losses).toBe(0); // the growth never overshot the land
+    expect(state.population).toBe(11); // exactly the eleventh mouth
+    expect(state.resources.food).toBeGreaterThan(0);
   });
 
 });

@@ -210,7 +210,12 @@ export function stepSimulation(
 
   const harvest = runHarvest(state, flows);
 
-  updatePopulation(state, harvest.fedColonists, harvest.waterServed);
+  updatePopulation(
+    state,
+    harvest.foodProduced,
+    harvest.fedColonists,
+    harvest.waterServed,
+  );
   state.waterPressure = updateWaterPressure(
     state.waterPressure,
     harvest.waterServed,

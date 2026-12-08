@@ -211,7 +211,8 @@ function prePlaceColonyCenter(state: GameState): void {
 /**
  * The empty opening (?empty=1): the anchor alone, no structures, no roads and
  * no colonists — the admission law brings the first one as soon as a residence
- * stands, so the opening teaches the loop instead of granting it.
+ * stands and the land can feed it (the Center's trickle pays for that first
+ * mouth, Step166), so the opening teaches the loop instead of granting it.
  *
  * The stock is the D2 grant and must stay so: since D3 placement is paid in
  * materials, starting at 0 wood closes the loop for good (no lumber camp, so no

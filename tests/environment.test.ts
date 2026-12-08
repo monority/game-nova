@@ -160,6 +160,13 @@ describe("environmental admission gate", () => {
     state.resources.water = 10;
     mustOk(applyCommand(state, { kind: "placeBuilding", type: "residence", x: 1, y: 1 }));
     mustOk(applyCommand(state, { kind: "placeBuilding", type: "residence", x: 2, y: 1 }));
+    // Step166: growth requires a harvest that pays for the newcomer, so the
+    // fixture owns a producer — otherwise this would measure the food law, not
+    // the air. One staffed farm yields 3, plus the Center's trickle.
+    const farmSpot = freeCell(state);
+    const road = adjacentFree(state, farmSpot.x, farmSpot.y);
+    mustOk(applyCommand(state, { kind: "placeRoads", cells: [cellKey(road.x, road.y)] }));
+    mustOk(applyCommand(state, { kind: "placeBuilding", type: "farm", x: farmSpot.x, y: farmSpot.y }));
     state.pollution = 90; // quality 10 < 25
     stepTicks(state, 5);
     expect(state.population).toBe(1); // first colonist admitted (pop 0 exempt)

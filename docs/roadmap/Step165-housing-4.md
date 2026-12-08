@@ -324,7 +324,7 @@ Trois raisons, dans l'ordre de gravité :
 
 | pas | changement | nature | porte de vérification |
 | --- | --- | --- | --- |
-| **P1′a** | Admission sur la récolte : `foodProduced ≥ pop + ADMISSION_SURPLUS` (2), exemption à pop 0 pour la reprise | **règle** (D4) | `population.test` (5 cas réécrits sur la loi), famine-recovery, session-contract passive |
+| **P1′a** | Admission sur la récolte : `foodProduced ≥ pop + ADMISSION_SURPLUS` (**1**, pas 2 — voir §10.5), aucune exemption spéciale à pop 0 (le trickle du centre satisfait l'inégalité) | **règle** (D4) | `population.test` (cas réécrits sur la loi + régression E1), famine-recovery, session-contract passive |
 | **P1′b** | Ouverture : 4 maisons, 5 huttes, 4 puits, **1 ferme**, 1 parc, centre = 16 bâtiments ; 9 postes pour 10 mains | contenu | `worldState` (4 pins), `onboarding` (2), `interaction` (commentaires) |
 | **P1′c** | Joueur de référence : plafond en **lits** (`housingCapacity`), cible de fermes déjà lue sur la porte (`farmsForAgeFoodGoal`) | instrument | selfplay (11 mesures re-mesurées, pas relâchées) |
 | **P1′d** | Porte de l'âge 1 : **24 → 20 bâtiments**, « un village » rapporté à l'ouverture de 16 | **règle** (D5) | `progression.test`, `session-contract`, selfplay age2 |
@@ -340,9 +340,31 @@ dans la première saison (60).
 
 | # | décision | options | effet mesuré |
 | --- | --- | --- | --- |
-| **D4** | Admission : la récolte, pas l'épargne ? | **oui** (recommandé) · non (garder `food > 0`) | sans elle, E1 : famine au t10 et 70 colons en 120 ticks |
+| **D4** | Admission : la récolte, pas l'épargne ? | **oui — LIVRÉE le 2026-12-08, constante 1 (§10.5)** · non (garder `food > 0`) | sans elle, E1 : famine au t10 et 70 colons en 120 ticks |
 | **D5** | Porte « bâtiments » de l'âge 1 | **20** (recommandé) · 24 (statu quo) | 24 : la porte tient, mais elle demande 8 constructions sur une ouverture de 16 |
 | **D6** | Porte « nourriture » de l'âge 1 | **5 ticks × pop, plancher 60** (recommandé) · 80 absolu · 100 (statu quo) | 100 : porte à t94, hors saison, pour une colonie de 28 bouches |
 
 Rien de `src/` ne bouge avant D4–D6. Les essais E1–E4 sont reproductibles avec
 les réglages du tableau 10.1 et n'ont laissé aucun artefact dans l'arbre.
+
+### 10.5 P1′a livrée (2026-12-08) — la constante vaut 1, pas 2
+
+`ADMISSION_SURPLUS = 1`. La raison est mesurée, pas choisie par goût :
+l'ouverture livrée produit `5 huttes × 2 + 1 du centre = 11` pour **10
+bouches**, une marge exacte de **+1**. À `2`, la condition demande 12 et le
+11ᵉ colon n'arrive jamais : `e2e/onboarding.spec.ts:117` et
+`tests/worldState.test.ts:113` épinglent cette promesse du produit. À `1`, la
+promesse tient **et** le dépassement d'E1 est fermé (16 lits, 11 de récolte :
+la population s'arrête à 11).
+
+Livré : la loi, une seule copie (l'alerte d'air lit le même prédicat), la
+sonde M24 (`1 → 0`, tuée par la régression E1), et les pins re-mesurés.
+Vérifié : `tsc` 0, `eslint` 0, suite **387/11**, e2e **20/20**,
+`check-scenarios` **9/9**, `audit-vacuity` 0. Rapport :
+`docs/roadmap/Step166-admission-recolte.md`.
+
+**Limite mesurée, à ne pas confondre avec ce pas** : sur 200 ticks sans
+joueur, la colonie perd 18 colons — les terrains de cueillette s'épuisent
+(Step152) et la loi d'admission ne peut pas le prévoir. Le critère « 0 famine »
+vaut pour une croissance qui ne dépasse pas la terre, pas pour une colonie
+laissée sans fermes.

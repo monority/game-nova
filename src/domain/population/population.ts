@@ -29,14 +29,39 @@ export function housingCapacity(state: GameState): number {
 export const STARVATION_LOSS_PER_TICK = 1;
 
 /**
+ * Food a colony must harvest ABOVE its own mouths before admitting another.
+ *
+ * One, not two: the shipped opening gathers `5 huts x 2 + 1` from the Center =
+ * 11 food for 10 mouths — an exact margin of +1. At +2 the eleventh colonist
+ * could never arrive (`e2e/onboarding.spec.ts`, `tests/worldState.test.ts`),
+ * and the promise "a house adds one" would be false on the board every player
+ * starts on. One is also the fix: admission can no longer spend the granary,
+ * because it requires a surplus THIS tick.
+ */
+const ADMISSION_SURPLUS = 1;
+
+/**
+ * The food half of the admission gate, in one place (Step166): the tick reads
+ * it with its own harvest, the alerts with the coming tick's projection, so no
+ * surface can state a rule the population phase does not apply.
+ */
+export function harvestAllowsAdmission(state: GameState, foodProduced: number): boolean {
+  return foodProduced >= state.population + ADMISSION_SURPLUS;
+}
+
+/**
  * Population phase: gradual starvation + admission (Step055 option B).
  *
  * An unfed tick removes ONE colonist, never the whole population: the
  * loss stays readable and leaves the player the ticks needed to correct
  * the deficit. Admission is the deterministic growth mechanism: one
- * colonist per tick while housing is vacant and food is available.
- * Water gate (Step077): admission requires the water actually SERVED this
- * tick, not the residual stock. Wells produce before the colonists drink, so
+ * colonist per tick while housing is vacant and the HARVEST can feed the
+ * colony it would join (Step166). The old rule (`food > 0`) spent the
+ * granary; it was latent on the shipped board only because the ten beds are
+ * full at tick 0, and it bit the moment a bed freed (measured: 16 beds, 11
+ * harvest, granary 0 at tick 10, one colonist lost). Water gate (Step077):
+ * admission requires the water actually SERVED this tick, not the residual
+ * stock. Wells produce before the colonists drink, so
  * an exactly balanced colony ends every tick at 0 water while serving every
  * colonist; testing that stock froze growth for good, silently. The served
  * count is the law the shortage alert already uses — min(stock + production,
@@ -45,6 +70,7 @@ export const STARVATION_LOSS_PER_TICK = 1;
  */
 export function updatePopulation(
   state: GameState,
+  foodProduced: number,
   fedColonists: number,
   servedWater: number,
 ): void {
@@ -54,7 +80,7 @@ export function updatePopulation(
 
   if (
     state.population < housingCapacity(state) &&
-    state.resources.food > 0 &&
+    harvestAllowsAdmission(state, foodProduced) &&
     servedWater >= state.population &&
     // environmental gate (Step014): growth stops in degraded air; the
     // bootstrap exemption mirrors the water rule
