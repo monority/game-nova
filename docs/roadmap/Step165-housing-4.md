@@ -272,3 +272,77 @@ Tant que D1 et D2 ne sont pas tranchées, **aucune ligne de `src/` ne bouge**.
 - les prix des autres bâtiments et la chaîne du bois ;
 - le format de sauvegarde (aucune migration) ;
 - les lots 4 et 6 de la passe UI (kit/rangées, rendu/instancing).
+
+---
+
+## 10. P1 exécuté, vérifié, puis RETIRÉ — ce que la mesure a changé au plan (2026-12-08)
+
+P1 a été exécuté jusqu'au bout (règle, ouverture, joueur de référence, pins),
+mesuré, puis **remis à zéro** : l'arbre est revenu propre et la suite est
+repassée au vert (385 passés / 11 ignorés). Ce n'est pas un abandon, c'est la
+première boucle du pipeline : la vérification a invalidé la version naïve et
+elle a produit la liste de corrections ci-dessous, avec ses chiffres.
+
+### 10.1 Ce qui a été mesuré, dans l'ordre
+
+| essai | réglage | résultat mesuré |
+| --- | --- | --- |
+| E1 | 4 lits, ouverture 4 maisons / 5 huttes / 5 puits, admission inchangée (`food > 0`) | **pop 15 au t10, grenier 0, un colon perdu** ; à t120 : 70 colons, 24 puits, porte jamais ouverte |
+| E2 | + admission sur la **récolte** (`≥ pop + 2`), ouverture à 4 puits | **aucune famine**, pop 10 → 24 au t40, 1 main libre au boot ; porte de l'âge 1 à **t94** (contre t37 avant) |
+| E3 | + plafond du joueur de référence lu en **lits** (au lieu de maisons) | plafond 24 lits → 7 maisons → 28 colons ; bâtiments actifs 26 au t40 (la porte « 24 » est franchie) |
+| E4 | + une ferme dans l'ouverture (16 bâtiments, récolte 14) | pop 12 au t8, 16 au t20, 28 au t40 ; grenier 38–105 ; porte à **t94**, limitée par la **nourriture 100**, pas par les bâtiments |
+
+Deux défauts réels sont sortis de ces essais, tous deux indépendants des lits :
+
+1. **L'admission dépense l'épargne.** `food > 0` laisse la croissance vider le
+   grenier jusqu'à zéro puis la famine. Aujourd'hui c'est **latent** : les 10
+   lits de l'ouverture sont pleins au tick 0, donc la règle ne peut pas mordre.
+   Dès qu'un lit est libre au boot, elle mord (E1).
+2. **Le joueur de référence comptait les maisons comme des lits**
+   (`pop >= housing`, plafond en maisons). À 4 lits par maison, il bâtissait
+   24 maisons = **96 lits** et laissait la colonie courir à 70 colons (E1).
+
+### 10.2 Pourquoi la version naïve n'a pas été livrée
+
+Trois raisons, dans l'ordre de gravité :
+
+- **35 tests rouges** dans cet état (11 selfplay, 4 `worldState`, 4
+  `residence-levels`, 2 `session-contract`, 2 `environment`, 2 `deactivation`,
+  2 `analysis`, 1 chacun `removal`, `population`, `park-distinct`, `overlay`,
+  `measure`, `food-reserve`, `park-before-camp`). Ce ne sont pas des pins à
+  déplacer en masse : les selfplays sont des **mesures de stratégie** dont les
+  scores changent avec l'économie.
+- **La porte « Nourriture 100 » est mal dimensionnée pour la nouvelle
+  colonie.** Elle a été calibrée pour 14 bouches (« cinq fermes tiennent 100 en
+  hiver »). À 28 bouches, l'équilibre d'hiver `(production × 0,95 − pop) / 0,05`
+  est **négatif** : 100 n'est atteignable qu'en été, d'où la porte à t94.
+- **La porte « 24 bâtiments »** a été calibrée sur une ouverture de 22
+  bâtiments ; l'ouverture corrigée en compte 16. 24 reste franchissable (26 au
+  t40), mais la porte ne dit plus la même chose.
+
+### 10.3 Plan de correction (P1′), dans l'ordre, avec ses portes
+
+| pas | changement | nature | porte de vérification |
+| --- | --- | --- | --- |
+| **P1′a** | Admission sur la récolte : `foodProduced ≥ pop + ADMISSION_SURPLUS` (2), exemption à pop 0 pour la reprise | **règle** (D4) | `population.test` (5 cas réécrits sur la loi), famine-recovery, session-contract passive |
+| **P1′b** | Ouverture : 4 maisons, 5 huttes, 4 puits, **1 ferme**, 1 parc, centre = 16 bâtiments ; 9 postes pour 10 mains | contenu | `worldState` (4 pins), `onboarding` (2), `interaction` (commentaires) |
+| **P1′c** | Joueur de référence : plafond en **lits** (`housingCapacity`), cible de fermes déjà lue sur la porte (`farmsForAgeFoodGoal`) | instrument | selfplay (11 mesures re-mesurées, pas relâchées) |
+| **P1′d** | Porte de l'âge 1 : **24 → 20 bâtiments**, « un village » rapporté à l'ouverture de 16 | **règle** (D5) | `progression.test`, `session-contract`, selfplay age2 |
+| **P1′e** | Porte de l'âge 1 : **100 absolu → 5 ticks de nourriture** (`5 × pop`, plancher 60), la seule forme qui survit à une colonie de 16 à 28 bouches | **règle** (D6) | `progression.test`, `measure.test` |
+| **P1′f** | Pins restants : `residence-levels` (+4 / +8 / −4 / 16 / 32 / 12), `deactivation` (4), `overlay` (producers), `analysis` (water 3), `environment`, `food-reserve`, `park-*`, `removal` | pins | suite unitaire verte, chaque valeur recalculée |
+| **P1′g** | Contrat de session : re-mesurer la porte (t94 aujourd'hui) et n'écrire le chiffre qu'après D5/D6 | mesure | `session-contract` |
+
+**Seuils d'acceptation inchangés** (§6, P4) : 14 colons avant t120, **0 famine
+sur 200 ticks**, ≥ 1 main libre à t20, `housing20` faux au boot, porte de l'âge 1
+dans la première saison (60).
+
+### 10.4 Décisions demandées (elles bloquent P1′)
+
+| # | décision | options | effet mesuré |
+| --- | --- | --- | --- |
+| **D4** | Admission : la récolte, pas l'épargne ? | **oui** (recommandé) · non (garder `food > 0`) | sans elle, E1 : famine au t10 et 70 colons en 120 ticks |
+| **D5** | Porte « bâtiments » de l'âge 1 | **20** (recommandé) · 24 (statu quo) | 24 : la porte tient, mais elle demande 8 constructions sur une ouverture de 16 |
+| **D6** | Porte « nourriture » de l'âge 1 | **5 ticks × pop, plancher 60** (recommandé) · 80 absolu · 100 (statu quo) | 100 : porte à t94, hors saison, pour une colonie de 28 bouches |
+
+Rien de `src/` ne bouge avant D4–D6. Les essais E1–E4 sont reproductibles avec
+les réglages du tableau 10.1 et n'ont laissé aucun artefact dans l'arbre.
