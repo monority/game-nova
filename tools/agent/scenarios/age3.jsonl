@@ -5,27 +5,37 @@
 # parks holding the (4,4) pile, three technologies) and the fifteenth colonist —
 # HEALTHY at t=143. This file adds the push to the Age of Prosperity.
 #
-# The wood chain is CLOSED here, and that changes the Age-3 plan. The workshop
-# is not rested any more: two parks put back what the camp cuts, so it saws
-# 2 planks/tick for ever and pays for the houses this age needs (measured: 187
-# planks at t=143, 251 at t=193).
+# The wood chain is CLOSED here: the workshop is not rested, two parks put back
+# what the camp cuts, and it saws 2 planks/tick for ever (measured: 156 planks
+# at t=143, 242 at t=208).
 #
-# The Age-3 door is read in Age 2 and asks pop 20, food 75, 30 operational
-# buildings and 20 housing slots. At t=143 the line holds 15 colonists and 187
-# planks, so the work is housing, water and mouths:
-#   1. Five residences (3 planks each) and two wells (5 planks each) take the
-#      colony to pop 20, and a sixth farm (3 planks) keeps twenty mouths fed:
-#      five farms produce 21 food for 20 mouths, which leaves no granary over
-#      the lean season; six produce 25, whose winter equilibrium is exactly
-#      (25 × 0,95 − 20) / 0,05 = 75 — the gate's own threshold, held, not
-#      grazed.
-#   2. Plan 15 + 10 + 3 = 28 planks against the 187 in stock.
+# RETUNED 2026-12-09. The 2026-12-06 line was planned for a colony of 15
+# colonists at t=143. The shipped admission rule (one colonist per tick while a
+# bed is free and the harvest feeds one more) takes that same line to 66 mouths
+# in 75 beds — against five wells, i.e. 50 water served. Every Age-2 reading
+# from t=113 on was CRITICAL, `satProspere` never held its sixty ticks, and the
+# five extra houses the old tail built pushed growth to 100 people while water
+# stayed at 70/75. Measured at t=143 before this retune: pop 66/75, money 4992,
+# water 0 (−16/tick), food 869, planks 156, composition f6 g5 c2 p3 q1 r15 w5.
 #
-# Measured 2026-12-06: HEALTHY at t=183 in Age 2 — pop 20/20, money 2422, food
-# 75, 46 buildings, every Age-2 milestone done — and Age 3 opens there. At t=193
-# the colony reads HEALTHY in Age 3: pop 20/20, food 92, money 2454, planks 251
-# (net +3/tick, the Age-3 upkeep). No refused command, no wood countdown: the
-# forest is a steady state, not a countdown.
+# The Age-3 tail is therefore WATER, FOOD and COMFORT at the scale the beds
+# already hold — not more houses:
+#   1. Five wells (ten in all, 100 water) for fifteen houses: 75 beds, and the
+#      stock ends the age above zero instead of balanced at exactly 0.
+#   2. Two farms (seven in all: 7 × 13 + 1 = 92 food) so admission keeps its
+#      +1 surplus right up to the bed ceiling of 75.
+#   3. Six parks (nine in all), because Age 3 asks one park per ten inhabitants
+#      and the fifteen houses reach level 3 — six beds each — the moment the
+#      age turns, so the new ceiling is 90.
+#
+# Measured 2026-12-09: t=143 pop 75/75, water 781, food 1245, HEALTHY. At t=183
+# still HEALTHY at pop 75/75 — money 10665, water 1600, food 1796, `satProspere`
+# 100 held, every Age-2 milestone done, canAdvanceAge true. At t=208 the colony
+# reads HEALTHY in Age 3: pop 90/90, money 12567, food 1868, water 1600, planks
+# 242, composition f7 g5 c2 p9 q1 r15 w10 s1. No refused command. Age 3 spends
+# 4/tick on spoilage and the extra mouths (food net −2/tick over a 1868 store),
+# and its 10 surplus water spills at the cistern: both are the age's shape, not
+# a shortage.
 #
 # Replayed by `check-scenarios.mjs` as `journey-age3`.
 {"cmd":"init"}
@@ -78,22 +88,35 @@
 {"cmd":"tick","n":6}
 # The one-shot (18,6) pile is spent: rest the camp on its last logs.
 {"cmd":"do","command":{"kind":"setBuildingActive","id":"building-34","active":false}}
-{"cmd":"tick","n":30}
-{"cmd":"assess"}
-# --- Age 2 holds at t=143; planks from the closed loop pay the Age-3 housing ---
-{"cmd":"build","type":"farm","x":14,"y":2,"road":true}
+# --- Water, food and comfort at the scale the beds already hold ---
+# Five wells (ten in all), two farms (seven) and six parks (nine). No new house:
+# the bed ceiling of 75 is what keeps the colony readable, and the water is
+# sized on it. Built before the t=143 reading, because that reading is the one
+# the journey promises to be HEALTHY.
 {"cmd":"build","type":"well","x":18,"y":2,"road":true}
 {"cmd":"build","type":"well","x":20,"y":2,"road":true}
-{"cmd":"build","type":"residence","x":11,"y":1,"road":false}
-{"cmd":"build","type":"residence","x":12,"y":1,"road":false}
-{"cmd":"build","type":"residence","x":16,"y":1,"road":false}
-{"cmd":"build","type":"residence","x":18,"y":1,"road":false}
-{"cmd":"build","type":"residence","x":20,"y":1,"road":false}
+{"cmd":"build","type":"well","x":2,"y":20,"road":true}
+{"cmd":"build","type":"well","x":4,"y":20,"road":true}
+{"cmd":"build","type":"well","x":6,"y":20,"road":true}
+{"cmd":"build","type":"farm","x":10,"y":20,"road":true}
+{"cmd":"build","type":"farm","x":12,"y":20,"road":true}
+{"cmd":"build","type":"park","x":2,"y":22,"road":true}
+{"cmd":"build","type":"park","x":4,"y":22,"road":true}
+{"cmd":"build","type":"park","x":6,"y":22,"road":true}
+{"cmd":"build","type":"park","x":8,"y":22,"road":true}
+{"cmd":"build","type":"park","x":10,"y":22,"road":true}
+{"cmd":"build","type":"park","x":12,"y":22,"road":true}
+{"cmd":"tick","n":30}
+{"cmd":"assess"}
+# --- Age 2 holds: the gate's own "held" window ---
+# satProspere must sit above 85 for sixty ticks, not be seen above it once.
 {"cmd":"tick","n":40}
 {"cmd":"assess"}
 {"cmd":"report"}
 # --- All Age-2 milestones hold: open the Age of Prosperity ---
 {"cmd":"do","command":{"kind":"advanceAge"}}
-{"cmd":"tick","n":10}
+# Age 3 moves every house to six beds: the colony fills 90 seats, and the nine
+# parks cover the comfort need of 90 — one park per ten inhabitants.
+{"cmd":"tick","n":25}
 {"cmd":"assess"}
 {"cmd":"report"}

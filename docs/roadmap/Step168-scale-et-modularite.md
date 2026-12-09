@@ -15,7 +15,7 @@ Statut : **PLAN — rien dans `src/` n'a bougé.** Audit daté du 2026-12-09
 | Duplication | 4 boucles identiques « compter les gisements à portée » | `pointer.ts` (`hutReach`, `campReach`), `inspection.ts` (`hutGroundLine`, `campGroundLine`) |
 | Bancs optionnels | échelle **cassé** (réparé), monnaie **faux** (`income` 2 attendu, **86** mesuré), throughput / stone-age / session-ai verts | `tests/measure-*.test.ts` |
 | Découpage | `queries/stats.ts` et `persistence/save-sections.ts` à **486 lignes** (la règle des 300 ne couvre que `src/app`) | audit |
-| Dette de jeu | `journey-age3` rouge (eau/confort âge 2→3) | `pnpm run test:scenarios` 8/9 |
+| Dette de jeu | `journey-age3` rouge (eau/confort âge 2→3) — **corrigée le 2026-12-09, §6** | `pnpm run test:scenarios` 8/9 → **9/9** |
 
 ## 2. Les trois principes du lot
 
@@ -161,8 +161,8 @@ migration de sauvegarde.
 
 ## 5. Vérification après chaque pas
 
-`tsc --noEmit` · `eslint .` · `test:audit` · `npx vitest run` (419 aujourd'hui) ·
-`test:scenarios` (8/9 aujourd'hui) · `build` · e2e complet (21/21 aujourd'hui) ·
+`tsc --noEmit` · `eslint .` · `test:audit` · `npx vitest run` (424 aujourd'hui) ·
+`test:scenarios` (9/9 aujourd'hui) · `build` · e2e complet (21/21 aujourd'hui) ·
 sonde de rendu chiffrée pour P2/P3. Chaque pas écrit sa section datée dans ce
 document avec **la mesure avant et après**, jamais une impression.
 
@@ -224,21 +224,26 @@ route est déjà sous la cible de 120. Il reste dans le plan comme réserve.
 4. **`docs/STATE.md`** re-daté : `HEAD = 5673a2f`, arbre **sale** (118+ entrées),
    ligne Step168 ajoutée.
 
-### Dette ouverte — `journey-age3` (mesurée, non corrigée)
+### `journey-age3` — corrigé le 2026-12-09 (retune du parcours, aucune règle touchée)
 
-`pnpm run test:scenarios` reste à **8/9**. Cause isolée aujourd'hui :
+Le parcours était rouge pour une raison qui n'était pas celle de son en-tête :
 
 - **7 puits servent 70 des 75 colons** → eau 0, couverture 93 %, verdict
-  `critical` au t183 ; la satisfaction ne tient jamais **60 ticks** (`satProspere
-  85 % pendant 60 ticks`), donc `advanceAge` répond `milestonesIncomplete`.
-- L'ajout d'un **huitième puits** (essayé puis retiré) corrige l'eau
-  (couverture 100 %) mais la population monte à 79 et la nourriture passe à
-  **-2/tick** : le parcours est dimensionné pour 75 bouches, pas pour les 100
-  couchages qu'il construit.
+  `critical` au t183 ; la satisfaction ne tenait jamais **60 ticks**
+  (`satProspere`), donc `advanceAge` répondait `milestonesIncomplete`.
+- Un **huitième puits** seul corrige l'eau mais pousse la population à 79 avec
+  la nourriture à **-2/tick** : le parcours était dimensionné pour 15 colons
+  (en-tête du 2026-12-06) alors que la règle d'admission livrée le mène à
+  **66 bouches dans 75 lits** dès t143, et que son tail construisait **cinq
+  maisons de plus** (100 lits) pendant que l'eau restait à 70/75.
 
-Le corriger est une re-mesure de design (puits **et** fermes à ajouter, en-tête
-et pins du parcours à re-dater), pas une réparation de banc. Aucune assertion
-n'a été relâchée : le parcours reste rouge et documenté.
+Corrigé dans le **contenu** du scénario, aucune règle du jeu touchée : cinq
+puits (dix), deux fermes (sept, 92 nourriture), six parcs (neuf), **aucune
+maison de plus** — les 75 lits de l'âge 2 bornent la croissance, et les dix
+puits les servent avec 25/tick de marge. L'âge 3 fait passer les maisons à six
+lits (90) : neuf parcs couvrent alors le confort. En-tête et commentaires
+re-datés avec les valeurs mesurées. Assertions inchangées : `9/9`, `PASS
+journey-age3 · t=208 · age3 · pop 90/90 · food 1868 · money 12567 · 69 steps`.
 
 ### P4 — livré (2026-12-09)
 
@@ -277,7 +282,7 @@ future rapproche le seuil e2e (200) du réel.
 | `eslint .` | 0 |
 | `pnpm run test:audit` | 71 fichiers · 450 déclarations · **0 finding** |
 | `npx vitest run` | **424 passés / 8 ignorés (432)** |
-| `pnpm run test:scenarios` | **8/9** (`journey-age3`, dette documentée §P5) |
+| `pnpm run test:scenarios` | **9/9** (`journey-age3` réparé, §6) |
 | `pnpm run test:benches` | **5/5** |
 | `pnpm run build` | OK — 141,5 Ko (45,1 Ko gzip) + three 472 Ko (119 Ko gzip) |
 | e2e Playwright | **21/21** (1,9 min) |
