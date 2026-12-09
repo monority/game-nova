@@ -41,6 +41,11 @@ export const SCENARIO_COPY = {
     label: "Plateau vide",
     title: "Nouvelle partie : un plateau nu — le Centre de colonie seul, sans route ni colon.",
   },
+  village: {
+    label: "Village vide",
+    title:
+      "Nouvelle partie : le village vide — 5 colons et le kit de départ, à toi de poser le Centre puis les maisons.",
+  },
 } as const;
 
 /** Overlay legend tooltips (states only). */

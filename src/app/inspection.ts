@@ -25,8 +25,11 @@ import {
 } from "@/domain/environment/environment.js";
 import { getStaffingOverview } from "@/application/queries/staffing.js";
 import { depositLine, woodLine } from "@/application/queries/forest.js";
-import { residenceLevelLine, residenceUpgradeLine } from "./details.js";
-import { BUILDING_DETAIL } from "./ui/copy/buildings.js";
+import { residenceLevelLine } from "./details.js";
+import { BUILDING_DETAIL, detailWithGroundLine, gatheringReachLine, woodReachLine } from "./ui/copy/buildings.js";
+import { FOOD_HUT_REACH, foodHutReachCells } from "@/domain/production/gathering.js";
+import { LUMBER_CAMP_REACH, lumberCampReachCells } from "@/domain/production/extraction.js";
+import { reachSummary } from "@/application/queries/reach.js";
 import { BUILDING_DEFINITIONS } from "@/content/buildings.js";
 import {
   buildingLabel,
@@ -56,6 +59,24 @@ const buildingAt = (state: GameState, x: number, y: number): Building | undefine
   Object.values(state.buildings).find((b) => b.x === x && b.y === y);
 
 /** Logistics state line for extraction worksites (states only, Step050). */
+/** The grounds a hut walks to, in the player's words (Step167-quater). */
+function hutGroundLine(state: GameState, building: Building): string {
+  const { grounds, units } = reachSummary(
+    state.foodDeposits,
+    foodHutReachCells(building.x, building.y),
+  );
+  return gatheringReachLine(grounds, units, FOOD_HUT_REACH);
+}
+
+/** The timber a camp can still cut from where it stands (Step167-sexies). */
+function campGroundLine(state: GameState, building: Building): string {
+  const { grounds, units } = reachSummary(
+    state.woodDeposits,
+    lumberCampReachCells(building.x, building.y),
+  );
+  return woodReachLine(grounds, units, LUMBER_CAMP_REACH);
+}
+
 function logisticsLine(state: GameState, building: Building): string | undefined {
   if (building.type !== "lumberCamp" && building.type !== "quarry") return undefined;
   const map = buildLogisticsMap(state);
@@ -130,6 +151,14 @@ export function inspectionFor(state: GameState, x: number, y: number): Inspectio
     const staffing = getStaffingOverview(state).entries.find((e) => e.id === building.id);
     const levelLine =
       building.type === "residence" ? residenceLevelLine(state, building.id) : "";
+    // Step167-quater: the inspector states the hut's reach, not just its idea
+    // of a yield — the player could not tell a good spot from a blind one.
+    const detail =
+      building.type === "gatheringHut"
+        ? detailWithGroundLine(BUILDING_DETAIL.gatheringHut, hutGroundLine(state, building))
+        : building.type === "lumberCamp"
+          ? detailWithGroundLine(BUILDING_DETAIL.lumberCamp, campGroundLine(state, building))
+          : BUILDING_DETAIL[building.type];
     const info: RemoveBuildingInfo = {
       kind: "building",
       id: building.id,
@@ -140,9 +169,7 @@ export function inspectionFor(state: GameState, x: number, y: number): Inspectio
         active: building.active,
         levelLine,
       }),
-      detail: BUILDING_DETAIL[building.type],
-      upgrade:
-        building.type === "residence" ? residenceUpgradeLine(state, building.id) : undefined,
+      detail,
       active: building.active,
       staffing: staffing?.staffingLine,
       activity: staffing?.activityLine,

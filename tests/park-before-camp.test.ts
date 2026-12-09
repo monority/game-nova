@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createInitialState } from "@/domain/simulation/state.js";
 import { planFoodReserve } from "@/domain/storage/reserve.js";
+import { housingCapacity } from "@/domain/population/population.js";
 import { growthGroups, planOrder, type GrowthDeps } from "./selfplay.growth.js";
 import {
   BENCH_MAPS,
@@ -79,7 +80,6 @@ function pendingCampAndPark(): ReturnType<typeof growthGroups> {
     build: () => false,
     buildNearDeposit: () => false,
     buildPark: () => false,
-    upgrade: () => false,
     foodGround: () => 0,
   };
   return growthGroups({
@@ -89,7 +89,9 @@ function pendingCampAndPark(): ReturnType<typeof growthGroups> {
     capNow: 24,
     reserve: planFoodReserve(state),
     campCap: 2,
-    residencePolicy: "never",
+    // Step167 P5 : hors village, l'eau vise les lits du moment (venu du noyau).
+    bedsAhead: housingCapacity(state),
+    waterBeds: housingCapacity(state),
   });
 }
 
@@ -138,7 +140,7 @@ describe("Step127 park before the second camp", () => {
     // Mesuré (2026-12-05, porte de pierre) : le second camp part au tick 4, en
     // bois, et la porte du parc exige soit la pollution (vingt-cinq), soit de
     // l'argent (`money > 200`) — qui n'existe qu'à l'âge 2. Sur cette scène le
-    // parc arrive donc APRÈS les deux camps (t45, par la pollution), et le
+    // parc arrive donc APRÈS les deux camps (t50 depuis Step167-ter, t51 avant), et le
     // hissage n'a aucune fenêtre : les deux priorités produisent la MÊME trace.
     // La politique est inerte ici, pas cassée ; c'est un fait de la ligne, et
     // le pin le rend visible — si une ouverture future rouvre la fenêtre, cette
@@ -151,7 +153,7 @@ describe("Step127 park before the second camp", () => {
       [1, 13, 4, ["12,4"]],
       [4, 4, 3, ["3,3"]],
     ]);
-    expect(parks(reference).map((p) => p.tick)).toEqual([45]);
+    expect(parks(reference).map((p) => p.tick)).toEqual([50, 51]);
     expect(camps(reference)[1]!.tick).toBeLessThan(parks(reference)[0]!.tick);
   });
 
@@ -161,13 +163,13 @@ describe("Step127 park before the second camp", () => {
     // park. What the cells do pin is that both parks border a live pile.
     const candidate = play("park-before-camp");
     const built = parks(candidate);
-    // Un seul parc sur cette fenêtre (2026-12-05, porte de pierre) : le second
-    // n'a plus de cellule libre qui borde un gisement, l'ouverture ayant posé
-    // ses deux camps et son premier parc sur les deux piles. Le pin garde ce
-    // que la scène produit, et le placement lui-même reste mesuré sur un état
-    // construit (`park-distinct.test.ts`).
+    // Deux parcs sur cette fenêtre depuis que la ligne ouvre l'âge 2 (t50 sur
+    // `12,4`, t51 sur `3,3`) : l'argent existe alors, et chaque pile reçoit sa
+    // repousse. Le pin garde ce que la scène produit, et le placement lui-même
+    // reste mesuré sur un état construit (`park-distinct.test.ts`).
     expect(built.map((p) => [p.tick, p.x, p.y, p.deposits])).toEqual([
-      [45, 12, 5, ["12,4"]],
+      [50, 12, 5, ["12,4"]],
+      [51, 3, 4, ["3,3"]],
     ]);
     for (const park of built) expect(park.regrows).toEqual([false]);
     // Le parc borde bien `12,4`, et la pile a encore du bois au moment où il
@@ -197,9 +199,9 @@ describe("Step127 park before the second camp", () => {
 
   it("keeps the trace's own budget reading honest", () => {
     // `money` is the treasury read at the START of the tick the building
-    // appears in, i.e. before any command of that tick was paid. On the stone
-    // age NOTHING is paid in money — the camps and the park all show 0, because
-    // the park is bought on its pollution door (25), in timber, before Age 2.
+    // appears in, i.e. before any command of that tick was paid. The camps are
+    // bought in the stone age, so they show 0; the parks stand after the door
+    // opened at t30 (Step167-bis), so they are paid in money — 618 and 722.
     // The field still earns its place: it is what proves the trace is read on
     // the decision tick and not after the treasury moved.
     const trace = play("park-before-camp");
@@ -207,6 +209,6 @@ describe("Step127 park before the second camp", () => {
     expect(camp1!.money).toBe(0);
     expect(camp2!.money).toBe(0);
     const [first] = parks(trace);
-    expect(first!.money).toBe(0);
+    expect(first!.money).toBe(618);
   });
 });

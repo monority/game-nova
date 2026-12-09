@@ -1,13 +1,13 @@
 import type { GameState } from "@/domain/simulation/state.js";
 import type { Building } from "@/domain/building/building.js";
-import { isAdjacentToRoad } from "@/domain/network/network.js";
+import { isAdjacentToCells } from "@/domain/network/network.js";
 import { buildLogisticsMap } from "@/domain/logistics/logistics.js";
 import {
   WOOD_PER_LUMBER_CAMP_PER_TICK,
   projectedExtraction,
   stonePerQuarry,
 } from "@/domain/production/extraction.js";
-import { staffingDecision, type StaffingDecision } from "@/domain/jobs/jobs.js";
+import { staffingDecision, villageAccessCells, type StaffingDecision } from "@/domain/jobs/jobs.js";
 import { groundInReach } from "@/domain/production/gathering.js";
 import { isRestingForTools } from "@/domain/building/tools.js";
 
@@ -56,9 +56,12 @@ export function buildingActivity(
 ): BuildingActivityReason {
   if (building.status !== "operational") return "under_construction";
   if (!building.active) return "inactive";
-  // Same predicate as isEligibleWorkplace: staffing requires road access, so a
-  // building off the network is never passed over for want of a worker.
-  if (!isAdjacentToRoad(state.roads, building.x, building.y)) return "disconnected";
+  // Same predicate as isEligibleWorkplace: staffing requires access to the
+  // network — laid roads or the Colony Center (Step167-bis) — so a building off
+  // it is never passed over for want of a worker.
+  if (!isAdjacentToCells(villageAccessCells(state), building.x, building.y)) {
+    return "disconnected";
+  }
 
   const rejection = decision.rejected.get(building.id);
   if (rejection === "no-input") return "insufficient_input";

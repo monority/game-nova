@@ -249,6 +249,50 @@ test.describe("NOVA interaction flows", () => {
     // overlays are a view: they mutate no simulation state
     expect(await page.evaluate(() => JSON.stringify(window.__nova!.getState()))).toBe(before);
 
+    // Step167: the shipped board boots empty, so the drill-down has nothing to
+    // name. Place the Center and one well + one farm around its square (the
+    // Center IS the first access network, Step167-bis), let them mature, and the
+    // panel has producers to describe.
+    await page.evaluate(() => {
+      const h = window.__nova!;
+      const s = h.getState();
+      const key = (x: number, y: number) => `${x},${y}`;
+      const free = (x: number, y: number) => {
+        if (x < 0 || y < 0 || x >= s.world.width || y >= s.world.height) return false;
+        const k = key(x, y);
+        if (s.world.blockedCells[k] || s.woodDeposits[k] || s.stoneDeposits[k]) return false;
+        if (s.foodDeposits[k]) return false;
+        if (Object.values(s.buildings).some((b) => b.x === x && b.y === y)) return false;
+        return true;
+      };
+      let center: { x: number; y: number } | null = null;
+      for (let y = 0; y < s.world.height && !center; y++) {
+        for (let x = 0; x < s.world.width && !center; x++) {
+          if (free(x, y) && h.command({ kind: "placeBuilding", type: "colonyCenter", x, y }).ok) {
+            center = { x, y };
+          }
+        }
+      }
+      if (!center) return;
+      for (const type of ["well", "farm"] as const) {
+        for (const [dx, dy] of [
+          [1, 1],
+          [-1, 1],
+          [1, -1],
+          [-1, -1],
+          [2, 1],
+          [2, 0],
+        ] as const) {
+          if (h.command({ kind: "placeBuilding", type, x: center.x + dx, y: center.y + dy }).ok) break;
+        }
+      }
+    });
+    await page.getByRole("button", { name: "1x", exact: true }).click();
+    await expect
+      .poll(async () => page.evaluate(() => window.__nova!.getState().tick), { timeout: 10_000 })
+      .toBeGreaterThan(3);
+    await pause(page);
+
     // drill-down: the forecast rows are the entry point, the panel names producers
     for (const [resource, label] of [
       ["food", "Nourriture — contributeurs"],
@@ -313,13 +357,13 @@ test.describe("NOVA interaction flows", () => {
     await page.keyboard.press("Space");
     await waitForTick(page, pausedTick + 2);
 
-    // digit 8 → 8x: many ticks in a short window (≈24 at 16 tps, ≈3 at 1x)
+    // digit 8 → 8x: many ticks in a short window (≈12 at 8 tps, ≈1 at 1x)
     await page.keyboard.press("8");
     const before8 = await page.evaluate(() => window.__nova!.getState().tick);
     await page.waitForTimeout(1500);
     await pause(page);
     const after8 = await page.evaluate(() => window.__nova!.getState().tick);
-    expect(after8 - before8).toBeGreaterThan(10);
+    expect(after8 - before8).toBeGreaterThan(6);
   });
 
   test("save/load round-trip, overlay coherence, and preference persistence", async ({ page }) => {

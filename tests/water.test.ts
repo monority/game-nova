@@ -141,8 +141,8 @@ describe("water pressure in the tick", () => {
     expect(funded.waterPressure).toBe(3);
     // the gauge never starves the colony: food and population are untouched.
     expect(funded.population).toBe(10);
-    // food follows its own law untouched: 100 +1 trickle −3 conservation −10 eaten.
-    expect(funded.resources.food).toBe(88);
+    // food follows its own law untouched: 100 +1 trickle −0,2 % (0 unit) −10 eaten.
+    expect(funded.resources.food).toBe(91);
   });
 
   it("caps at 100 in a sustained blackout and is bit-identical across two runs", () => {
@@ -175,17 +175,18 @@ describe("well productivity (option C, out of the shipped catalogue — D1)", ()
   });
 
   it("still reads a fourth mouth from a save that carries the lever", () => {
-    // The arithmetic the option exists for: 10 colonists need 4 wells at
-    // 3/tick and 3 at 4/tick (the plain well moved to 3 on 2026-12-05), so each
-    // mouth above the plain one hands a post back to industry. Measured the
-    // only way the lever can appear now — seeded the way a loaded save carries
-    // it, since nothing can buy it.
+    // The arithmetic the option exists for: 22 colonists need 3 wells at
+    // 10/tick and 2 at 11/tick (the plain well moved to 10 on 2026-12-08), so
+    // each mouth above the plain one hands a post back to industry. Measured
+    // the only way the lever can appear now — seeded the way a loaded save
+    // carries it, since nothing can buy it.
     const state = createInitialState(CONFIG);
     stripToAnchor(state);
     state.researchedTechs.push("wellShafts");
     expect(techLevel(state, "wellWater")).toBe(1);
     expect(waterPerWell(state)).toBe(WATER_PER_WELL_PER_TICK + 1);
-    expect(Math.ceil(10 / waterPerWell(state))).toBe(3);
+    expect(Math.ceil(22 / waterPerWell(state))).toBe(2);
+    expect(Math.ceil(22 / WATER_PER_WELL_PER_TICK)).toBe(3);
     // D2: the NOMINAL yield is what a build plan sizes on (capacity), and the
     // drought is what the tick and the hydric reserve read (a stock event the
     // cistern absorbs). Two questions, two numbers, both read from the law.
@@ -204,14 +205,14 @@ describe("well productivity (option C, out of the shipped catalogue — D1)", ()
   it("sizes the grave-band reserve from the yield, not from a written-down two", () => {
     const state = createInitialState(CONFIG);
     stripToAnchor(state);
-    state.population = 12;
+    state.population = 32;
     state.waterReserveLatched = false;
     expect(waterWorkerReserve(state)).toBe(0); // not latched, no reserve
     state.waterReserveLatched = true;
-    expect(waterWorkerReserve(state)).toBe(4); // ceil(12 / 3), the plain well
+    expect(waterWorkerReserve(state)).toBe(4); // ceil(32 / 10), the plain well
     state.researchedTechs.push("wellShafts");
-    expect(waterWorkerReserve(state)).toBe(3); // ceil(12 / 4), the shafted well
+    expect(waterWorkerReserve(state)).toBe(3); // ceil(32 / 11), the shafted well
     state.events = [{ kind: "drought", ticksLeft: 9 }];
-    expect(waterWorkerReserve(state)).toBe(4); // 4 -> 3 under drought
+    expect(waterWorkerReserve(state)).toBe(4); // 11 -> 10 under drought
   });
 });

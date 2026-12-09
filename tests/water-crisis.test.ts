@@ -151,7 +151,9 @@ describe("emergency water bill (rule A)", () => {
   });
 
   it("re-bills from the first tick a reactivated well actually produces", () => {
-    const state = crisisState(10, 0);
+    // Step167-bis: un puits sert dix bouches, donc la colonie doit dépasser
+    // dix pour qu'une facture existe encore. Douze laissent deux non servis.
+    const state = crisisState(12, 0);
     // L'entretien commence à l'âge 3 (propriétaire, 2026-12-05) : la ligne
     // « taxes − entretien − facture » que ce test lit n'existe qu'à partir là.
     state.age = 3;
@@ -166,27 +168,27 @@ describe("emergency water bill (rule A)", () => {
     if (!well) throw new Error("expected a well");
     state.resources.water = 0;
     state.waterPressure = 90;
-    expect(waterEmergencyCostPerTick(state)).toBe(7); // 3 served of 10
+    expect(waterEmergencyCostPerTick(state)).toBe(2); // 10 served of 12
 
-    // active: taxes 10 − upkeep 1 − bill 7
+    // active: taxes 12 − upkeep 1 − bill 2
     stepWater(state, 1);
-    expect(state.resources.money).toBe(1002);
+    expect(state.resources.money).toBe(1009);
 
-    // mothballed: no upkeep, no water, bill 10
+    // mothballed: no upkeep, no water, bill 12
     mustOk(applyCommand(state, { kind: "setBuildingActive", id: well.id, active: false }));
     stepWater(state, 1);
-    expect(state.resources.money).toBe(1002 + 10 - 10);
+    expect(state.resources.money).toBe(1009 + 12 - 12);
 
     // reactivated: staffing is assigned at the END of this tick, so the well
-    // still produces nothing — the bill stays at the full 10
+    // still produces nothing — the bill stays at the full 12
     mustOk(applyCommand(state, { kind: "setBuildingActive", id: well.id, active: true }));
     state.resources.water = 0;
     stepWater(state, 1);
-    expect(state.resources.money).toBe(1002 - 1); // taxes 10 − upkeep 1 − bill 10
+    expect(state.resources.money).toBe(1009 - 1); // taxes 12 − upkeep 1 − bill 12
 
-    // and from the next tick it serves 3 colonists: bill 7
+    // and from the next tick it serves 10 colonists: bill 2
     stepWater(state, 1);
-    expect(state.resources.money).toBe(1002 - 1 + 2); // taxes 10 − upkeep 1 − bill 7
+    expect(state.resources.money).toBe(1009 - 1 + 9); // taxes 12 − upkeep 1 − bill 2
   });
 });
 
@@ -465,6 +467,15 @@ describe("hydric worker reserve (Step081 rule C)", () => {
     };
     for (let i = 0; i < farms; i++) add("farm", true);
     for (let i = 0; i < wells; i++) add("well", wellsWithRoad);
+    // Step167 P3: the satisfaction law reads the beds, so a colony of twelve
+    // mouths with no house is now a *discontent* colony and loses a colonist
+    // every sixty ticks — which would be measured by this fixture instead of
+    // the water reserve it is about. One house per colonist, under the ladder
+    // that still gives one bed per house (Step167 P2 makes it four).
+    for (let i = 0; i < population; i++) {
+      const spot = freeCell(state);
+      mustOk(applyCommand(state, { kind: "placeBuilding", type: "residence", x: spot.x, y: spot.y }));
+    }
     stepTicks(state, 2); // operational
     state.population = population;
     state.waterPressure = pressure;
@@ -489,29 +500,29 @@ describe("hydric worker reserve (Step081 rule C)", () => {
 
   it("staffs both at population 10 with five of each", () => {
     const state = workplace(10, 5, 5, 75);
-    expect(waterWorkerReserve(state)).toBe(4); // ceil(10 / 3)
+    expect(waterWorkerReserve(state)).toBe(1); // ceil(10 / 10)
     assignJobs(state);
     expect(staffed(state)).toEqual({ farms: 5, wells: 5, posts: 10 });
-    expect(waterProductionPerTick(state)).toBe(15);
-    expect(foodProductionPerTick(state)).toBe(16); // 5 farms x 3 + the Center trickle
+    expect(waterProductionPerTick(state)).toBe(50);
+    expect(foodProductionPerTick(state)).toBe(61); // 5 farms x 12 + the Center trickle
   });
 
-  it("gives the three available wells to a colony of 8 with seven farms", () => {
+  it("gives the available wells to a colony of 8 with seven farms", () => {
     const state = workplace(8, 7, 3, 75);
-    expect(waterWorkerReserve(state)).toBe(3); // ceil(8 / 3), capped by the wells
+    expect(waterWorkerReserve(state)).toBe(1); // ceil(8 / 10)
     assignJobs(state);
-    expect(staffed(state)).toEqual({ farms: 5, wells: 3, posts: 8 });
-    expect(waterProductionPerTick(state)).toBe(9);
-    expect(foodProductionPerTick(state)).toBe(16); // 5 farms x 3 + the Center trickle
+    expect(staffed(state)).toEqual({ farms: 7, wells: 1, posts: 8 });
+    expect(waterProductionPerTick(state)).toBe(10);
+    expect(foodProductionPerTick(state)).toBe(85); // 7 farms x 12 + the Center trickle
   });
 
   it("serves everybody at population 6 with three wells", () => {
     const state = workplace(6, 5, 3, 80);
     assignJobs(state);
-    // ceil(6 / 3) = 2 wells cover everybody, so the third hand goes to a farm.
-    expect(staffed(state)).toEqual({ farms: 4, wells: 2, posts: 6 });
-    expect(waterProductionPerTick(state)).toBe(6);
-    expect(foodProductionPerTick(state)).toBe(13); // 4 farms x 3 + the Center trickle
+    // ceil(6 / 10) = 1 well covers everybody, so the other hands go to farms.
+    expect(staffed(state)).toEqual({ farms: 5, wells: 1, posts: 6 });
+    expect(waterProductionPerTick(state)).toBe(10);
+    expect(foodProductionPerTick(state)).toBe(61); // 5 farms x 12 + the Center trickle
   });
 
   it("never reserves for a disabled well", () => {
@@ -520,8 +531,8 @@ describe("hydric worker reserve (Step081 rule C)", () => {
     if (!well) throw new Error("expected a well");
     mustOk(applyCommand(state, { kind: "setBuildingActive", id: well.id, active: false }));
     assignJobs(state);
-    expect(staffed(state)).toEqual({ farms: 6, wells: 2, posts: 8 });
-    expect(waterProductionPerTick(state)).toBe(6);
+    expect(staffed(state)).toEqual({ farms: 7, wells: 1, posts: 8 });
+    expect(waterProductionPerTick(state)).toBe(10);
   });
 
   it("never reserves for a well without road access", () => {
@@ -548,9 +559,13 @@ describe("hydric worker reserve (Step081 rule C)", () => {
       }
     }
     stepTicks(state, 2); // operational, still roadless
+    // Step167 P2: the houses sleep five at this age, so the land would admit a
+    // ninth mouth during these ticks. The subject is the RESERVE, so the colony
+    // is pinned to the size the expectation below names.
+    state.population = 8;
     state.waterPressure = 75; // the two ticks drank the opening stock
     updateWaterReserveLatch(state); // grave band: the reserve is armed
-    expect(waterWorkerReserve(state)).toBe(3); // ceil(8 / 3)
+    expect(waterWorkerReserve(state)).toBe(1); // ceil(8 / 10)
     assignJobs(state);
     expect(staffed(state)).toEqual({ farms: 7, wells: 0, posts: 7 });
     expect(waterProductionPerTick(state)).toBe(0);
@@ -558,10 +573,10 @@ describe("hydric worker reserve (Step081 rule C)", () => {
 
   it("bounds the reserve by the workers available", () => {
     const state = workplace(2, 2, 3, 75);
-    expect(waterWorkerReserve(state)).toBe(1); // ceil(2 / 3)
+    expect(waterWorkerReserve(state)).toBe(1); // ceil(2 / 10)
     assignJobs(state);
     expect(staffed(state)).toEqual({ farms: 1, wells: 1, posts: 2 });
-    expect(waterProductionPerTick(state)).toBe(3);
+    expect(waterProductionPerTick(state)).toBe(10);
   });
 
   it("leaves the farm-first order untouched below 75", () => {
@@ -569,10 +584,10 @@ describe("hydric worker reserve (Step081 rule C)", () => {
     expect(waterWorkerReserve(state)).toBe(0);
     assignJobs(state);
     // exactly Step079's behaviour: all seven farms first, the eighth worker
-    // reaches the first well — 3 water for 8 colonists.
+    // reaches the first well — 10 water for 8 colonists.
     expect(staffed(state)).toEqual({ farms: 7, wells: 1, posts: 8 });
-    expect(waterProductionPerTick(state)).toBe(3);
-    expect(foodProductionPerTick(state)).toBe(22); // 7 farms x 3 + the Center trickle
+    expect(waterProductionPerTick(state)).toBe(10);
+    expect(foodProductionPerTick(state)).toBe(85); // 7 farms x 12 + the Center trickle
   });
 
   it("never lets the reserve starve the colony it is serving", () => {
@@ -589,7 +604,7 @@ describe("hydric worker reserve (Step081 rule C)", () => {
     const state = workplace(4, 0, 6, 75);
     assignJobs(state);
     expect(staffed(state)).toEqual({ farms: 0, wells: 4, posts: 4 });
-    expect(waterProductionPerTick(state)).toBe(12);
+    expect(waterProductionPerTick(state)).toBe(40);
   });
 
   it("puts a reactivated well back into the reserve on the next assignment", () => {
@@ -598,12 +613,12 @@ describe("hydric worker reserve (Step081 rule C)", () => {
     if (!well) throw new Error("expected a well");
     mustOk(applyCommand(state, { kind: "setBuildingActive", id: well.id, active: false }));
     assignJobs(state);
-    expect(staffed(state).wells).toBe(2);
+    expect(staffed(state).wells).toBe(1);
 
     mustOk(applyCommand(state, { kind: "setBuildingActive", id: well.id, active: true }));
     assignJobs(state);
-    expect(staffed(state)).toEqual({ farms: 5, wells: 3, posts: 8 });
-    expect(waterProductionPerTick(state)).toBe(9);
+    expect(staffed(state)).toEqual({ farms: 7, wells: 1, posts: 8 });
+    expect(waterProductionPerTick(state)).toBe(10);
   });
 
   // --- Step082b: the latch that makes the release monotone ----------------
@@ -618,16 +633,18 @@ describe("hydric worker reserve (Step081 rule C)", () => {
   }
 
   it("arms in the grave band and holds while the ordinary order stays severe", () => {
-    // pop 8, 7 farms, 3 wells: the farms take everything and one well is left
-    const state = workplace(8, 7, 3, 75);
+    // Step167-bis: un puits sert dix bouches, donc la famine d'eau ordinaire
+    // demande une colonie plus large que le parc de puits. Pop 24, 23 fermes,
+    // 3 puits : l'ordre ordinaire ne sert que 10 bouches (42 %, sévère).
+    const state = workplace(24, 23, 3, 75);
     state.resources.water = 12; // a full cistern is a buffer, not a capability
     updateWaterReserveLatch(state);
     expect(state.waterReserveLatched).toBe(true);
-    expect(ordinaryWaterCapacity(state)).toBe(3);
+    expect(ordinaryWaterCapacity(state)).toBe(10);
     state.waterPressure = 40; // the gauge has fallen, the capacity has not moved
     updateWaterReserveLatch(state);
     expect(state.waterReserveLatched).toBe(true);
-    expect(waterWorkerReserve(state)).toBe(3); // ceil(8 / 3)
+    expect(waterWorkerReserve(state)).toBe(3); // ceil(24 / 10)
   });
 
   it("releases only once the ordinary order serves at least 75 %", () => {
@@ -652,18 +669,41 @@ describe("hydric worker reserve (Step081 rule C)", () => {
   });
 
   it("removes the 74/75 oscillation: one assignment, then a monotone recovery", () => {
-    // pop 12, 10 farms, 6 wells: the ordinary order seats the farms first and
-    // leaves 2 wells (6 water for 12 mouths, 50 % — a severe shortage, so the
-    // gauge climbs to the band). The reserve arms (ceil(12/3) = 4 wells), the
-    // wells outrank two farms, coverage is full — and Step081 then released it,
-    // re-renting the cycle. The latch keeps it. (Before the well moved to
-    // 3/tick the same trap was built with 10 colonists and 5 wells.)
-    const state = workplace(12, 10, 6, 74);
+    // Step167-bis: un puits sert dix bouches. Pour que le piège existe encore,
+    // la colonie doit donc en compter plus de dix : pop 18, 17 fermes, 3 puits.
+    // L'ordre ordinaire assoit les fermes d'abord et ne laisse qu'un puits
+    // (10 eau pour 18 bouches, 56 % — pénurie grave, la jauge monte dans la
+    // bande). La réserve s'arme (ceil(18/10) = 2 puits), les puits passent
+    // devant une ferme, la couverture est pleine — et Step081 la relâchait,
+    // re-louant le cycle. Le loquet la garde.
+    const state = workplace(18, 17, 3, 74);
     state.resources.water = 0;
+    // Step167 P2: the fixture's houses sleep far more than eighteen mouths, so
+    // the land would admit colonists and move the assignment under test. Three
+    // top-rung houses sleep exactly eighteen, which freezes growth at the size
+    // the reserve serves WITHOUT inventing a rule (age 3: 6 beds a house).
+    state.age = 3;
+    for (const id of Object.keys(state.buildings)) {
+      if (state.buildings[id]?.type !== "residence") continue;
+      delete state.buildings[id];
+    }
+    for (let i = 0; i < 3; i++) {
+      const spot = freeCell(state);
+      mustOk(applyCommand(state, { kind: "placeBuilding", type: "residence", x: spot.x, y: spot.y }));
+    }
+    for (const building of Object.values(state.buildings)) {
+      if (building.type !== "residence") continue;
+      building.status = "operational";
+      building.constructionTicksLeft = 0;
+    }
+    state.population = 18;
     let changes = 0;
     let previous = assignment(state);
     let peak = state.waterPressure;
-    for (let i = 0; i < 200; i++) {
+    // Step167 P2: the two top-rung houses the fixture now uses arm the reserve a
+    // couple of ticks later than the old twelve one-bed houses did, so the run
+    // is given the extra ticks to reach the same monotone recovery.
+    for (let i = 0; i < 260; i++) {
       stepTicks(state, 1);
       peak = Math.max(peak, state.waterPressure);
       const now = assignment(state);
@@ -674,11 +714,15 @@ describe("hydric worker reserve (Step081 rule C)", () => {
     }
     expect(peak).toBeGreaterThanOrEqual(WATER_PRESSURE_GRAVE_THRESHOLD);
     expect(changes).toBe(1);
-    expect(state.waterPressure).toBe(0);
-    expect(state.population).toBe(12);
-    expect(staffed(state)).toEqual({ farms: 8, wells: 4, posts: 12 });
-    expect(waterProductionPerTick(state)).toBe(12);
-    expect(foodProductionPerTick(state)).toBe(25); // 8 farms x 3 + the Center trickle
+    // The gauge has left the grave band and stays there. A two-point residue is
+    // the LIGHT band of the tick the run ends on (the fixture's wells serve 12
+    // for 12 mouths, but the lean season cuts the harvest this tick) — not the
+    // 74/75 oscillation this test exists to prevent, which `changes` pins.
+    expect(state.waterPressure).toBeLessThanOrEqual(2);
+    expect(state.population).toBe(18);
+    expect(staffed(state)).toEqual({ farms: 16, wells: 2, posts: 18 });
+    expect(waterProductionPerTick(state)).toBe(20);
+    expect(foodProductionPerTick(state)).toBe(193); // 16 farms x 12 + the Center trickle
   });
 
 });

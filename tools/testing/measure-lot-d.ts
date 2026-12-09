@@ -6,8 +6,9 @@
  *
  *   1. LAND — how many cells are still free at the gate, and how many of them
  *      can hold a workplace (road-adjacent). Sprawl is a land question.
- *   2. THE LADDER — what +1 bed costs as a new house vs a level-2 upgrade, in
- *      materials and in ticks of the colony's own income at the gate.
+ *   2. THE HOUSE — what a bed costs now that the ladder is not bought: one
+ *      house, 3 wood (or its planks), four beds (Step167 P4 removed the
+ *      purchase; `residenceLevelDefinition` still gives the bed count per rung).
  *   3. WINTER — the conservation bill of the 15 lean ticks at the three rates
  *      this feature has known: 3% (no surcharge), 4% (+1, the Step154 trial)
  *      and 5% (+2, shipped). Plus the real winter run from the same state.
@@ -38,7 +39,6 @@ import {
   BEST_MEASURED_TUNING,
   SHIPPED_TUNING,
   type GovernorTuning,
-  type ResidenceUpgradePolicy,
 } from "../../tests/selfplay.governor.js";
 
 const GATE_SEARCH_TICKS = 120;
@@ -48,7 +48,6 @@ const WINTER_TICKS = 15;
 
 interface GateRun {
   label: string;
-  policy: ResidenceUpgradePolicy;
   reachedGate: boolean;
   tick: number;
   population: number;
@@ -60,11 +59,7 @@ interface GateRun {
   techs: string[];
 }
 
-function gateRun(
-  label: string,
-  policy: ResidenceUpgradePolicy,
-  tuning: GovernorTuning,
-): { gate?: GameState; run: GateRun } {
+function gateRun(label: string, tuning: GovernorTuning): { gate?: GameState; run: GateRun } {
   const gate: { state?: GameState } = {};
   const result = playGame({
     stopEarly: false,
@@ -73,7 +68,6 @@ function gateRun(
     config: SHIPPED_WORLD_CONFIG,
     tickBudget: GATE_SEARCH_TICKS,
     tuning,
-    residencePolicy: policy,
     onTick: (state) => {
       if (!gate.state && canAdvanceAge(state)) gate.state = structuredClone(state);
     },
@@ -91,7 +85,6 @@ function gateRun(
     gate: gate.state,
     run: {
       label,
-      policy,
       reachedGate: Boolean(gate.state),
       tick: state.tick,
       population: state.population,
@@ -306,8 +299,6 @@ function harvestWinter(
 export interface LotDReport {
   gate: GateRun;
   gateControl: GateRun;
-  gateWithLadder: GateRun;
-  naiveLadder: GateRun;
   land: ReturnType<typeof landAt>;
   income: { wood: number; stone: number };
   house: {
@@ -316,14 +307,6 @@ export interface LotDReport {
     cells: number;
     affordable: number;
     ticksOfIncome: number | null;
-  };
-  level2: {
-    materials: { wood: number; planks: number; stone: number };
-    slot: number;
-    cells: number;
-    affordable: number;
-    ticksOfIncome: number | null;
-    housesThatCouldUpgrade: number;
   };
   winter: {
     startFood: number;
@@ -336,10 +319,10 @@ export interface LotDReport {
 }
 
 export function measureLotD(): LotDReport {
-  const never = gateRun("shipped order, no ladder", "never", SHIPPED_TUNING);
-  const control = gateRun("food-first order, no ladder", "never", BEST_MEASURED_TUNING);
-  const ladder = gateRun("food-first order, ladder first", "prefer", BEST_MEASURED_TUNING);
-  const naive = gateRun("shipped order, ladder first", "prefer", SHIPPED_TUNING);
+  // Step167 P2: the ladder is no longer a posture, so the two "ladder first"
+  // players this bench used to compare are gone with the purchase.
+  const never = gateRun("shipped order", SHIPPED_TUNING);
+  const control = gateRun("food-first order", BEST_MEASURED_TUNING);
   const state = never.gate;
   if (!state) throw new Error("the shipped player never opened the gate");
   const land = landAt(state);
@@ -348,17 +331,11 @@ export function measureLotD(): LotDReport {
   const housePrice = buildingMaterialCost("residence", state.age);
   const houseDefinition = BUILDING_DEFINITIONS.residence as (typeof BUILDING_DEFINITIONS)["residence"];
   const houseSlot = residenceLevelDefinition(1)?.housing ?? houseDefinition.housingCapacity;
-  const level2 = residenceLevelDefinition(2);
-  if (!level2) throw new Error("the residence ladder has no level 2");
 
   // A house is paid in one material at this age; the L2 rung in stone, always.
   const houseMaterial = housePrice.planks > 0 ? state.resources.planks : state.resources.wood;
   const houseCost = housePrice.planks > 0 ? housePrice.planks : housePrice.wood;
   const houseAffordable = Math.floor(houseMaterial / houseCost);
-  const level2Affordable = Math.floor(state.resources.stone / level2.stoneCost);
-  const housesAtLevel1 = Object.values(state.buildings).filter(
-    (building) => building.type === "residence" && building.level === 1,
-  ).length;
 
   const shifted = structuredClone(state);
   while (shifted.tick < WINTER_FIRST_TICK - 1) stepTicks(shifted, 1);
@@ -402,8 +379,6 @@ export function measureLotD(): LotDReport {
   return {
     gate: never.run,
     gateControl: control.run,
-    gateWithLadder: ladder.run,
-    naiveLadder: naive.run,
     land,
     income,
     house: {
@@ -413,15 +388,6 @@ export function measureLotD(): LotDReport {
       affordable: houseAffordable,
       ticksOfIncome:
         income.wood > 0 ? Math.round((houseCost / income.wood) * 10) / 10 : null,
-    },
-    level2: {
-      materials: { wood: 0, planks: 0, stone: level2.stoneCost },
-      slot: level2.housing - houseSlot,
-      cells: 0,
-      affordable: level2Affordable,
-      ticksOfIncome:
-        income.stone > 0 ? Math.round((level2.stoneCost / income.stone) * 10) / 10 : null,
-      housesThatCouldUpgrade: housesAtLevel1,
     },
     winter: {
       startFood: winterStartFood,
@@ -453,7 +419,7 @@ function levelsLine(levels: number[]): string {
 }
 
 export function printReport(report: LotDReport): void {
-  const { gate, gateControl, gateWithLadder, naiveLadder, land, income, house, level2, winter, realWinter, harvestVariants } =
+  const { gate, gateControl, land, income, house, winter, realWinter, harvestVariants } =
     report;
   console.log(`lot D — Age-1 gate at t${gate.tick} (shipped player, ${SHIPPED_WORLD_CONFIG.seed})`);
   console.log(
@@ -477,14 +443,9 @@ export function printReport(report: LotDReport): void {
       `${house.cells} cell · ${house.slot} bed · affordable now ${house.affordable} · ` +
       `${house.ticksOfIncome ?? "n/a"} ticks of wood income (${income.wood}/tick)`,
   );
-  console.log(
-    `    level 2    ${level2.materials.stone} stone · ${level2.cells} cell · +${level2.slot} bed · ` +
-      `affordable now ${level2.affordable} · ${level2.ticksOfIncome ?? "n/a"} ticks of stone income ` +
-      `(${income.stone}/tick) · ${level2.housesThatCouldUpgrade} level-1 houses to upgrade`,
-  );
   console.log("");
   console.log("  the same gate, four players");
-  for (const run of [gate, gateControl, gateWithLadder, naiveLadder]) {
+  for (const run of [gate, gateControl]) {
     console.log(
       `    ${run.label.padEnd(30)} ${run.reachedGate ? `gate t${run.tick}` : `NO GATE at t${run.tick}`} · ` +
         `${run.population}/${run.housing} beds · ${run.buildings} buildings · houses ${levelsLine(run.levels) || "none"} · ` +

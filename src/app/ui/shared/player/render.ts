@@ -19,6 +19,9 @@ export function renderClock(clock: string, target: HTMLDivElement): void {
 
 export function renderPeople(view: PeopleView, parts: People): void {
   applyFact(parts.population, view.population);
+  applyFact(parts.satisfaction, view.satisfaction);
+  parts.satisfactionFill.style.width = `${view.satisfactionBar}%`;
+  parts.satisfactionFill.dataset.band = view.satisfactionBand;
   applyFact(parts.workers, view.workers);
 }
 

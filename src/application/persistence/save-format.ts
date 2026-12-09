@@ -77,6 +77,16 @@ interface SaveDocument {
   nextEventTick: number;
   /** v23: whether tools wear out. Absent in older saves: the shipped law. */
   wearEnabled?: boolean;
+  /**
+   * Step167 P3: the satisfaction bar — the percentage (0–100), the ticks
+   * spent in its current band, and the consecutive ticks under the discontent
+   * threshold (0–60). Absent in older saves: the loader reads the values a
+   * colony saved before the bar existed could honestly claim (100, 0, 0) —
+   * nobody was ever punished by a law that did not run.
+   */
+  satisfaction?: number;
+  satisfactionPalierTicks?: number;
+  mecontentementTicks?: number;
 }
 
 /**
@@ -130,6 +140,9 @@ export function serialize(state: GameState): SaveDocument {
     eventsDrawn: state.eventsDrawn,
     nextEventTick: state.nextEventTick,
     wearEnabled: state.wearEnabled,
+    satisfaction: state.satisfaction,
+    satisfactionPalierTicks: state.satisfactionPalierTicks,
+    mecontentementTicks: state.mecontentementTicks,
   };
 }
 

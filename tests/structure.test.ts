@@ -216,6 +216,19 @@ describe("structure", () => {
     expect(oversized).toEqual([]);
   });
 
+  it("keeps the application layer's files small: 300 lines", () => {
+    // Step168: `stats.ts` and `save-sections.ts` were 486 lines each — one
+    // file, four jobs. They are split (stats/types + stats/readers, and the
+    // three section readers) and the ceiling now covers the layer, not just a
+    // recorded exception.
+    const oversized: string[] = [];
+    for (const file of filesUnder("src/application")) {
+      const lines = source(file).replace(/\n$/, "").split("\n").length;
+      if (lines > 300) oversized.push(`${id(file)}: ${lines} lines`);
+    }
+    expect(oversized).toEqual([]);
+  });
+
   it("keeps player copy in one house: no new sentence outside ui/copy/", () => {
     // Ratchet across `src/app` (Step147 C3: see below), re-measured
     // 2026-12-05: 126 → 120 after Step153 P1/P5 (the inspection sentences left

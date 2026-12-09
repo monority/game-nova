@@ -1,10 +1,12 @@
 import type { ColonyStats } from "@/application/queries/stats.js";
 import type { ResourceForecast, SurvivalResource } from "@/application/queries/analysis.js";
 import { ENV_QUALITY_ALERT_THRESHOLD } from "@/domain/environment/environment.js";
+import type { SatisfactionPalier } from "@/domain/population/satisfaction.js";
 import { idleDetail, idleLine } from "../../copy/workforce.js";
 import {
   PLAYER_TITLE,
   RESERVE_DETAIL,
+  SATISFACTION_PALIER_LABEL,
   airDetailLine,
   airValueLine,
   clockLine,
@@ -15,6 +17,8 @@ import {
   moneyDetailLine,
   moneyTitleLine,
   ratioLine,
+  satisfactionDetailLine,
+  satisfactionValueLine,
   spareHandsLine,
   staffedLine,
   tankEmptyLine,
@@ -43,6 +47,10 @@ export interface FactView {
 
 export interface PeopleView {
   population: FactView;
+  satisfaction: FactView;
+  /** Width of the bar's fill, 0–100, and the band that colours it. */
+  satisfactionBar: number;
+  satisfactionBand: SatisfactionPalier;
   workers: FactView;
 }
 
@@ -94,9 +102,18 @@ function peopleView(stats: ColonyStats): PeopleView {
     population: {
       value: ratioLine(stats.population, stats.housingCapacity),
       valueModifier: "",
-      detail: stats.population >= stats.housingCapacity ? housingFullLine() : null,
+      // Step167 : un village neuf n'a aucun lit — « couchages pleins » y serait
+      // faux (0 lit plein) et illisible. La ligne n'existe que si des lits
+      // existent et qu'ils sont tous pris.
+      detail:
+        stats.housingCapacity > 0 && stats.population >= stats.housingCapacity
+          ? housingFullLine()
+          : null,
       detailModifier: "nova-value--warn",
     },
+    satisfaction: satisfactionView(stats),
+    satisfactionBar: stats.satisfaction,
+    satisfactionBand: stats.satisfactionPalier,
     workers: {
       value: staffedLine(stats.staffedWorkplaces, stats.eligibleWorkplaces),
       valueModifier: "",
@@ -104,6 +121,31 @@ function peopleView(stats: ColonyStats): PeopleView {
       detailModifier: idleText !== "" ? "nova-value--danger" : "nova-value--warn",
       title: idleDetail(stats) || PLAYER_TITLE.workers,
     },
+  };
+}
+
+/**
+ * The percentage, the band under it, and the two causes a player can act on:
+ * the countdown before a colonist leaves, and how many have no roof. The bar
+ * and the words read the SAME numbers the tick wrote (Step167 P3).
+ */
+function satisfactionView(stats: ColonyStats): FactView {
+  const palier = stats.satisfactionPalier;
+  const departure = stats.discontentTicksAway;
+  return {
+    value: satisfactionValueLine(stats.satisfaction, SATISFACTION_PALIER_LABEL[palier]),
+    valueModifier:
+      palier === "precaire" ? "nova-value--danger" : palier === "fragile" ? "nova-value--warn" : "",
+    detail: satisfactionDetailLine({
+      departure,
+      homeless: Math.max(0, stats.population - stats.housingCapacity),
+    }),
+    detailModifier:
+      palier === "precaire"
+        ? "nova-value--danger"
+        : palier === "fragile"
+          ? "nova-value--warn"
+          : "nova-muted",
   };
 }
 

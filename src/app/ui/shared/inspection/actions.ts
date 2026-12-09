@@ -12,7 +12,6 @@ import type { InspectionInfo } from "../../inspectionPanel.js";
 interface InspectionActions {
   mothball: HTMLButtonElement;
   reactivate: HTMLButtonElement;
-  upgrade: HTMLButtonElement;
   removeBuilding: HTMLButtonElement;
   removeRoad: HTMLButtonElement;
 }
@@ -23,7 +22,6 @@ interface ActionTargets {
   onRemoveBuilding(id: string): void;
   onRemoveRoadCell(cell: string): void;
   onSetBuildingActive(id: string, active: boolean): void;
-  onUpgradeResidence(id: string): void;
 }
 
 function buildingId(info: InspectionInfo): string | null {
@@ -39,10 +37,6 @@ export function createInspectionActions(targets: ActionTargets): InspectionActio
     const id = buildingId(targets.current());
     if (id !== null) targets.onSetBuildingActive(id, true);
   });
-  const upgrade = textButton(INSPECTION_ACTION.upgrade, "upgrade-residence", () => {
-    const id = buildingId(targets.current());
-    if (id !== null) targets.onUpgradeResidence(id);
-  });
   const removeBuilding = textButton(INSPECTION_ACTION.remove, "remove-building", () => {
     const id = buildingId(targets.current());
     if (id !== null) targets.onRemoveBuilding(id);
@@ -54,5 +48,5 @@ export function createInspectionActions(targets: ActionTargets): InspectionActio
     targets.clear();
   });
 
-  return { mothball, reactivate, upgrade, removeBuilding, removeRoad };
+  return { mothball, reactivate, removeBuilding, removeRoad };
 }

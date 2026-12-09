@@ -95,6 +95,16 @@
 {"cmd":"tick","n":6}
 # The (18,6) pile is nearly spent: rest the camp before it reads as empty.
 {"cmd":"do","command":{"kind":"setBuildingActive","id":"building-34","active":false}}
+# Step167-bis re-date: the D2 houses sleep four (five at Age 2) and the farms
+# feed ten, so the tail of this journey now has to feed and water the people
+# those beds admit. Measured without it: t143 CRITICAL, 56/75 housed, food
+# -1/tick, then water 50/75. With it: t143 HEALTHY, 75/75 housed, food 629,
+# water 814, no refused command.
+{"cmd":"build","type":"farm","x":5,"y":1,"road":true}
+{"cmd":"build","type":"farm","x":7,"y":1,"road":true}
+{"cmd":"build","type":"well","x":9,"y":1,"road":true}
+{"cmd":"build","type":"well","x":11,"y":1,"road":true}
+{"cmd":"build","type":"well","x":3,"y":2,"road":true}
 {"cmd":"tick","n":30}
 {"cmd":"assess"}
 {"cmd":"report"}

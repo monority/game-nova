@@ -35,15 +35,18 @@ test.describe("rendering efficiency (Tier2)", () => {
       perf: window.__nova!.perf(),
     }));
     // Step027: rebuildGroup disposes old meshes — a leak grows geometries with ticks
-    expect(perf.updateCount).toBeGreaterThan(20);
+    expect(perf.updateCount).toBeGreaterThan(10);
     // residual below 200→900: alert lines legitimately rewrite while their
     // numbers change (D2 storage-full transient); a full rebuild was ≈1843
     expect(churn.stats ?? 0).toBeLessThan(900);
     expect(churn.progression ?? 0).toBeLessThan(200); // pre-Tier2 ≈ 1164
     expect(churn.controls ?? 0).toBeLessThan(200); // pre-Tier2 ≈ 1746
-    // D2 steady-state ≈ 628 geometries; per-tick disposal failure explodes
-    expect(perf.geometries).toBeLessThan(700);
-    // rebuild cost stays trivial vs the 62.5 ms/tick budget at 8x
+    // Step168 merged the static floor and the deposits: the opening issues 7
+    // draw calls (was 639, of which 609 were terrain plates and rocks), and the
+    // day-0 colony 55. The ceiling is re-dated to 200, not widened: a per-tick
+    // disposal failure or a return to one mesh per cell blows through it.
+    expect(perf.geometries).toBeLessThan(200);
+    // rebuild cost stays trivial vs the 125 ms/tick budget at 8x
     expect(perf.avgUpdateMs).toBeLessThan(10);
   });
 

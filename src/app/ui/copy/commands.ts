@@ -53,14 +53,6 @@ export function cannotChangeStateLine(sentence: string): string {
   return `Changement d'état impossible — ${sentence}.`;
 }
 
-export function houseUpgradedLine(level: number): string {
-  return `Maison montée au niveau ${level} — le couchage ouvre au prochain tick.`;
-}
-
-export function cannotUpgradeLine(sentence: string): string {
-  return `Montée impossible — ${sentence}.`;
-}
-
 export function researchedLine(techId: string): string {
   return `Recherché : ${techId}.`;
 }

@@ -37,7 +37,6 @@ export function createPanels(
     onRemoveBuilding: callbacks.onRemoveBuilding,
     onRemoveRoadCell: callbacks.onRemoveRoadCell,
     onSetBuildingActive: callbacks.onSetBuildingActive,
-    onUpgradeResidence: callbacks.onUpgradeResidence,
   });
   const progression = createProgressionPanel({
     onResearchTech: callbacks.onResearchTech,

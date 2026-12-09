@@ -15,13 +15,21 @@ import { stockedState, mustOk, stripToAnchor, freeCell, adjacentFree } from "./h
 import type { WorldConfig } from "@/domain/world/world.js";
 
 /**
- * Step068 food reserve doctrine (src/domain/storage/reserve.ts).
+ * Step068 food reserve doctrine (src/domain/storage/reserve.ts), re-measured
+ * for Step167-bis (conservation 0,2 %/tick, base granary 2 400, farm 10).
  *
- * Step056 sized farms to the exact balance; with the 3%/tick conservation of
- * Step067 that law's fixed point is zero, so the colony starves at the
- * boundary (measured on the shipped journeys, 2026-11-13). These tests pin the
- * replacement: production must cover consumption PLUS conservation PLUS a
- * reserve, and the real tick must actually reach it.
+ * Step056 sized farms to the exact balance; with the old 3 %/tick conservation
+ * that law's fixed point is zero, so the colony starved at the boundary. These
+ * tests pin the replacement: production must cover consumption PLUS
+ * conservation PLUS a reserve.
+ *
+ * The rate change moved the ladder, not the doctrine: one farm moves the
+ * equilibrium by `yield / r` units, i.e. ~5 000 instead of ~100, so the count
+ * that FEEDS a village already heaps its granary to the cap. The plan therefore
+ * reads the equilibrium CLAMPED at the cap (where the colony really lives) and
+ * accepts a count that overflows, instead of rejecting every candidate and
+ * answering "zero farms" (measured: the village governor mothballed its farms
+ * and starved on that answer).
  */
 
 const CONFIG: WorldConfig = {
@@ -34,24 +42,27 @@ const CONFIG: WorldConfig = {
 
 /**
  * A colony stripped to the anchor, with exactly `farms` staffed farms and the
- * population pinned by the caller (housing stays 0, so admission cannot grow
- * it — the question here is food, not growth).
+ * population pinned by the caller. `houses` beds keep the satisfaction bar off
+ * the discontent floor (Step167: a roofless colony walks out of the test), and
+ * two wells keep it from dying of thirst — the question here is food.
  */
-function colony(population: number, farms: number, techs: string[] = []): GameState {
+function colony(population: number, farms: number, techs: string[] = [], houses = 0): GameState {
   const state = stockedState(CONFIG);
   stripToAnchor(state);
   state.researchedTechs = [...techs];
   state.resources.money = 1000;
   state.resources.water = 200;
   state.resources.food = 60;
-  for (let i = 0; i < farms; i++) {
+  const place = (type: "farm" | "residence" | "well"): void => {
     const spot = freeCell(state);
     const road = adjacentFree(state, spot.x, spot.y);
     mustOk(applyCommand(state, { kind: "placeRoads", cells: [`${road.x},${road.y}`] }));
-    mustOk(applyCommand(state, { kind: "placeBuilding", type: "farm", x: spot.x, y: spot.y }));
-  }
-  // construction takes 2 ticks; the population is set after they exist so the
-  // first ticks do not starve it
+    mustOk(applyCommand(state, { kind: "placeBuilding", type, x: spot.x, y: spot.y }));
+  };
+  for (let i = 0; i < farms; i++) place("farm");
+  stepTicks(state, 3);
+  for (let i = 0; i < houses; i++) place("residence");
+  for (let i = 0; i < 2; i++) place("well");
   stepTicks(state, 3);
   state.population = population;
   return state;
@@ -70,9 +81,9 @@ function withResidences(state: GameState, count: number): void {
 
 /**
  * The farm count the doctrine must pick: the SMALLEST equilibrium that reaches
- * the target without overflowing the granary ("over-reserve is the safe side,
- * but the first count that reaches the target wins"). Null when no count
- * inside the cap reaches it — the plan then stays below, on purpose.
+ * the target, read the same way the plan reads it — the fixed point clamped at
+ * the granary. Null when no count inside `plan.farms + 8` reaches it (the plan
+ * then stays on the cap-filling fallback).
  */
 function smallestAtOrAbove(
   state: GameState,
@@ -83,13 +94,11 @@ function smallestAtOrAbove(
   for (let farms = 0; farms <= plan.farms + 8; farms++) {
     const production = FOOD_PER_COLONY_CENTER_PER_TICK + farms * yieldPerFarm;
     // Same rate the plan reads (Step153): the test's own arithmetic must not
-    // stay on the 3% base while the plan quotes the season.
-    const equilibrium = foodEquilibriumStock(
-      state.population,
-      production,
-      foodSpoilageRate(state.tick),
+    // stay on a different season's rate.
+    const equilibrium = Math.min(
+      foodEquilibriumStock(state.population, production, foodSpoilageRate(state.tick)),
+      ceiling,
     );
-    if (equilibrium > ceiling) break; // monotone: nothing higher fits either
     if (equilibrium >= plan.target) return farms;
   }
   return null;
@@ -114,11 +123,11 @@ describe("lean-season truth (Step153)", () => {
     const winter = stockedState(CONFIG);
     winter.population = 10;
     winter.resources.food = 50;
-    winter.tick = 45; // winter: 3% + 2%
-    expect(foodSpoilageRate(winter.tick)).toBeCloseTo(0.05, 10);
+    winter.tick = 90; // winter: 0,2 % + 0,2 % (Step167-quater: 30-tick seasons)
+    expect(foodSpoilageRate(winter.tick)).toBeCloseTo(0.004, 10);
 
     // The DOCTRINE does not chase the season (Step153): a farm target that
-    // moves every fifteen ticks made the governor pull workers off the wells
+    // moved every fifteen ticks made the governor pull workers off the wells
     // and stalled a pop-20 line at 18. Same plan in winter and in spring.
     const winterPlan = planFoodReserve(winter);
     winter.tick = 0;
@@ -126,21 +135,22 @@ describe("lean-season truth (Step153)", () => {
     expect(winterPlan.farms).toBe(springPlan.farms);
     expect(winterPlan.equilibrium).toBeCloseTo(springPlan.equilibrium, 6);
 
-    // The LAW still knows the difference: four farms (13/tick) settle at
-    // (13·0.95 − 10)/0.05 = 47 in winter against 87 at the 3% base.
-    expect(foodEquilibriumStock(10, 13, 0.05)).toBeCloseTo(47, 6);
-    expect(foodEquilibriumStock(10, 13, 0.03)).toBeCloseTo(87, 6);
+    // The LAW still knows the difference: two farms (13/tick) settle at
+    // (13·0,996 − 10)/0,004 = 737 in winter against 1 487 at the base rate.
+    // (At the old 3 % the same line was 87 — the rate, not the doctrine, moved.)
+    expect(foodEquilibriumStock(10, 13, 0.004)).toBeCloseTo(737, 6);
+    expect(foodEquilibriumStock(10, 13, 0.002)).toBeCloseTo(1487, 6);
   });
 
   it("quotes the season's real cost, tech included", () => {
     const winter = stockedState(CONFIG);
     winter.population = 10;
     winter.resources.food = 50;
-    winter.tick = 45;
-    // 50 → 50·0.95¹⁵ − 10·(1 − 0.95¹⁵) ≈ 17.8: the season costs 33, not 23.
-    // The old outlook quoted the 3% base and promised 23 — it was the one
-    // screen meant to warn about winter that lied about it.
-    expect(forecastLeanSeason(winter).shortfall).toBe(33);
+    winter.tick = 90;
+    // 50 → 50·0,996³⁰ − 10·(1 − 0,996³⁰) ≈ 43: the season costs 7 units. The
+    // window doubled on 2026-12-09 (15 → 30 ticks), so the same rate now costs
+    // twice as much per season — the number to re-read, not the law.
+    expect(forecastLeanSeason(winter).shortfall).toBe(7);
     expect(forecastLeanSeason(winter).covered).toBe(true);
   });
 });
@@ -168,19 +178,14 @@ describe("food reserve doctrine", () => {
         // far side of the target — survived the whole suite before this.)
         const expectedFarms = smallestAtOrAbove(state, plan);
         const where = `${population} pop · ${techs.join("+") || "no tech"}`;
-        if (expectedFarms !== null) {
-          expect(plan.farms, where).toBe(expectedFarms);
-          expect(plan.equilibrium, where).toBeGreaterThanOrEqual(plan.target);
-        } else {
-          expect(plan.equilibrium, where).toBeLessThan(plan.target);
-        }
+        expect(expectedFarms, where).not.toBeNull();
+        expect(plan.farms, where).toBe(expectedFarms);
+        expect(plan.equilibrium, where).toBeGreaterThanOrEqual(plan.target);
       }
     }
 
     // The requested production holds the target EXACTLY at equilibrium: that
     // is what the spoilage denominator buys (P(R) = (pop + r·R) / (1 − r)).
-    // Dropping it — a 3 % error, easy to miss — lands the steady stock at 62
-    // where the doctrine promised 80, so the check is on the law, not on P.
     const spring = colony(16, 0);
     const forecast = forecastFoodReserve(spring);
     expect(forecast.target).toBe(80);
@@ -190,33 +195,34 @@ describe("food reserve doctrine", () => {
   });
 
   it("holds the target reserve in the real tick (pop 16, cropRotation)", () => {
-    const state = colony(16, 6, ["cropRotation"]);
+    // Two farms is what the plan asks for at pop 16 on this law; four houses
+    // and two wells keep the colony alive to measure the granary at all.
+    const state = colony(16, 2, ["cropRotation"], 4);
     const plan = planFoodReserve(state);
-    expect(plan.farms).toBe(5);
-    expect(plan.equilibrium).toBeCloseTo(145.67, 1);
+    expect(plan.farms).toBe(2);
+    expect(plan.equilibrium).toBe(plan.capacity - 1);
     const { min, max } = minFood(state, 600);
-    // Step070: six hundred ticks span ten seasons, so the stock is a sawtooth —
-    // winter parks the surplus farms and conservation takes its share, spring
-    // refills toward the predicted equilibrium. What the season may not do is
-    // starve the colony or keep it out of the reserve band: the peak stays close
-    // to the 80-unit target and the trough never comes near zero.
+    // Six hundred ticks span ten seasons: the stock is a sawtooth — winter
+    // parks the surplus farms and conservation takes its share, the growing
+    // season refills toward the cap. What the season may not do is starve the
+    // colony or keep it out of the reserve band.
     expect(max).toBeGreaterThan(plan.target * 0.8);
     expect(min).toBeGreaterThan(20);
+    expect(state.population).toBe(20); // four houses at four beds
   });
 
   it("asks for storage when the target reserve cannot fit", () => {
-    // pop 42 needs a 210-unit reserve; the base granary is 180 (Step070, three
-    // day-0 stocks), so the target genuinely does not fit. No yield tech: one
-    // farm is 3 food/tick, a 100-unit step, and the single warehouse step
-    // is wide enough to buy the next count.
+    // pop 480 needs a 2 400-unit reserve — exactly the base granary, and the
+    // plan keeps one unit of headroom, so the target genuinely does not fit.
+    // No yield tech: 49 farms fill the cap, 48 leave the stock short of it.
     const state = stockedState(CONFIG);
-    state.population = 42;
+    state.population = 480;
     const tight = planFoodReserve(state);
     expect(tight.capacityShort).toBe(true);
-    // the granary can only hold the low branch: the target is out of reach
+    // the granary can only hold the cap: 2 399 / 480 is under five ticks
     expect(tight.autonomy).toBeLessThan(FOOD_RESERVE_TICKS);
 
-    // a warehouse (+50/50) opens the high branch, which the doctrine then takes
+    // a warehouse (+600) opens the target, which the doctrine then holds
     state.resources.planks = 5; // the warehouse is industry-gated (Step031)
     const spot = freeCell(state);
     mustOk(
@@ -231,19 +237,16 @@ describe("food reserve doctrine", () => {
     const roomy = planFoodReserve(state);
     expect(roomy.capacityShort).toBe(false);
     expect(roomy.autonomy).toBeGreaterThan(tight.autonomy);
-    expect(roomy.equilibrium).toBeGreaterThan(60);
+    expect(roomy.equilibrium).toBeGreaterThan(tight.equilibrium);
   });
 
   it("takes the first count that reaches the target, not the largest one it could hold", () => {
-    // pop 16 with cropRotation: one farm moves the equilibrium by 100 units
-    // (yield / spoilage rate = 3 / 0.03), so a warehouse makes TWO counts
-    // reach the 80-unit target — 81 at 6 farms, 178 at 7. Over-reserve is the
-    // safe side, but the doctrine takes the first: the seventh farm's surplus
-    // is destroyed at the cap for nothing. (Mutation F7 measured this as
-    // unobserved: with the base granary only one candidate fits, so the tie
-    // never showed.)
-    const state = colony(16, 6, ["cropRotation"]);
-    expect(planFoodReserve(state).farms).toBe(5); // base granary: one candidate
+    // pop 16 with cropRotation: the first count that reaches the 80-unit target
+    // is 2 farms (25/tick, Step167-ter). At 0,2 % a third farm would also reach
+    // it — the first one wins, because the surplus past the cap is destroyed
+    // for nothing.
+    const state = colony(16, 6, ["cropRotation"], 4);
+    expect(planFoodReserve(state).farms).toBe(2);
 
     state.resources.planks = 5; // the warehouse is industry-gated (Step031)
     const spot = freeCell(state);
@@ -251,75 +254,72 @@ describe("food reserve doctrine", () => {
     stepTicks(state, 3);
 
     const plan = planFoodReserve(state);
-    expect(plan.capacity).toBe(240); // base 180 + one warehouse
-    expect(plan.farms).toBe(5);
-    expect(plan.equilibrium).toBeCloseTo(145.67, 1);
+    expect(plan.capacity).toBe(3000); // base 2 400 + one warehouse
+    expect(plan.farms).toBe(2);
+    // The house admits a twentieth colonist meanwhile; with 12 food per farm the
+    // two farms' fixed point is now far ABOVE the warehouse's cap, so the plan
+    // reports the clamped stock (3 000 − 1). Two farms still reach the target
+    // and a third would only fill headroom the clamp eats.
+    expect(plan.equilibrium).toBeCloseTo(2999, 0);
     expect(plan.autonomy).toBeGreaterThanOrEqual(FOOD_RESERVE_TICKS);
   });
 
-  it("never plans a reserve sitting on the granary's cap", () => {
-    // pop 42 on the base granary (180, three day-0 stocks since Step070): no
-    // farm count reaches the 210-unit target, so the plan reports the largest
-    // equilibrium that fits — 87.33 with 15 farms. The next count (16) reaches
-    // 184.33: 5 units over the ceiling, and the first tick that rounds up
-    // destroys it. That is what the plan's `capacity - 1` ceiling is for; a
-    // plan that stops at `capacity` buys a reserve it cannot keep.
+  it("clamps the planned reserve at the granary's cap", () => {
+    // pop 42 on the base granary: 4 farms (49/tick, Step167-ter) are the first
+    // count that feeds it, and their fixed point sits far above the 2 400-unit
+    // cap. The
+    // plan reports the CLAMPED stock — 2 399 — because that is where the colony
+    // lives; a number above the cap would promise units the clamp eats.
     const state = colony(42, 0);
     const plan = planFoodReserve(state);
-    expect(plan.capacity).toBe(180);
-    expect(plan.capacityShort).toBe(true); // the target itself does not fit
-    expect(plan.farms).toBe(15);
-    expect(plan.equilibrium).toBeCloseTo(87.33, 1);
+    expect(plan.capacity).toBe(2400);
+    expect(plan.capacityShort).toBe(false);
+    expect(plan.farms).toBe(4);
+    expect(plan.equilibrium).toBe(2399);
     expect(plan.equilibrium).toBeLessThanOrEqual(plan.capacity - 1);
+    expect(plan.equilibrium).toBeGreaterThanOrEqual(plan.target);
   });
 
   it("calls the cap short when the target sits exactly on it", () => {
-    // pop 36 × the five-tick target = 180 = the whole base granary. The ceiling
-    // is `capacity - 1`, so a target of exactly `capacity` cannot be held: the
-    // plan must say so instead of promising a stock the clamp eats.
-    //
-    // This flag is the ONE place mutation F6 (`capacity - 1` -> `capacity`) is
-    // visible. The farm choice never discriminates: measured over pop 1..40 ×
-    // 0..12 warehouses × yields 2..5, the first equilibrium that reaches the
-    // target never lands in the last unit below the cap (0 cases) — the ladder steps by
-    // yield / spoilage rate, i.e. 67 units or more, across a one-unit window.
+    // pop 480 × the five-tick target = 2 400 = the whole base granary. The
+    // ceiling is `capacity - 1`, so a target of exactly `capacity` cannot be
+    // held: the plan must say so instead of promising a stock the clamp eats.
     const state = stockedState(CONFIG);
-    state.population = 36;
+    state.population = 480;
     const plan = planFoodReserve(state);
-    expect(plan.target).toBe(180);
-    expect(plan.capacity).toBe(180);
+    expect(plan.target).toBe(2400);
+    expect(plan.capacity).toBe(2400);
     expect(plan.capacityShort).toBe(true);
   });
 
-  it("keeps the whole last unit below the cap out of the fallback too", () => {
-    // pop 79 on the base granary: the 395-unit target is far above the cap, so
-    // the plan reports its largest fitting equilibrium instead. 28 farms reach
-    // 115; 29 reach 212 — well over the cap, and the first tick destroys it.
-    // Mutation E2 (`ceiling` -> `capacity` in the candidate scan) only shows
-    // here, not in the choice above the target: measured over pop 1..40 × 0..12
-    // warehouses × yields 2..5, the first equilibrium that reaches the target
-    // never lands in the last unit below the cap.
-    const state = stockedState(CONFIG);
-    state.population = 79;
-    const plan = planFoodReserve(state);
-    expect(plan.farms).toBe(28);
-    expect(plan.equilibrium).toBeCloseTo(115, 0);
+  it("falls back to the smallest count that fills the cap when the target does not fit", () => {
+    // pop 79 on the base granary: the 395-unit target fits, so the plan reaches
+    // it with 7 farms (Step167-ter). When the target is above the cap (pop 480,
+    // 41 farms), the fallback is still the SMALLEST count that fills the
+    // granary — more farms past the cap buy only waste.
+    const fits = stockedState(CONFIG);
+    fits.population = 79;
+    const plan = planFoodReserve(fits);
+    expect(plan.farms).toBe(7);
+    expect(plan.equilibrium).toBeCloseTo(2399, 0);
     expect(plan.equilibrium).toBeLessThanOrEqual(plan.capacity - 1);
+
+    const over = stockedState(CONFIG);
+    over.population = 480;
+    const capped = planFoodReserve(over);
+    expect(capped.capacityShort).toBe(true);
+    expect(capped.farms).toBe(41);
+    expect(capped.equilibrium).toBe(capped.capacity - 1);
   });
 
   it("feeds the growth it allows (population, needs and reserve)", () => {
     // Two residences on a fed colony: admission adds colonists, the need rises,
     // and the reserve must still hold — a plan that only fits the current
     // population would starve the next arrival.
-    // 5 farms = 16 food: enough for the 12 colonists the housing admits, with
-    // a reserve to spare (equilibrium ~117 = 9.8 ticks).
     const state = colony(6, 5, ["cropRotation"]);
     withResidences(state, 12);
-    // Step079 fixture fix (assertions unchanged): this colony owned no well and
-    // lived on its opening stock, so under the hydric consequences it now spends
-    // the run losing colonists to thirst — the food reserve would be measured on
-    // a dying colony. Six wells produce the 12 water/tick its full population
-    // drinks, which is what the doctrine test always assumed.
+    // Six wells produce the 60 water/tick the full population drinks; the
+    // families sit in twelve four-bed houses, so the bar stays high.
     for (let i = 0; i < 6; i++) {
       const spot = freeCell(state);
       const road = adjacentFree(state, spot.x, spot.y);
@@ -332,12 +332,11 @@ describe("food reserve doctrine", () => {
       stepTicks(state, 1);
       minFoodDuringGrowth = Math.min(minFoodDuringGrowth, state.resources.food);
     }
-    expect(state.population).toBe(12);
+    expect(state.population).toBe(60);
     expect(minFoodDuringGrowth).toBeGreaterThan(20);
     const plan = planFoodReserve(state);
-    // the reserve is rebuilt at the new population (needs rose by 6)
+    // the reserve is rebuilt at the new population (needs rose by 50)
     expect(state.resources.food).toBeGreaterThan(plan.target);
     expect(plan.production).toBeGreaterThan(state.population);
   });
-
 });

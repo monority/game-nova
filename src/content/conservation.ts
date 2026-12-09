@@ -12,7 +12,13 @@
  * (Step056 §7); it remains an experimental value to be re-measured, not a
  * settled balance constant.
  */
-export const FOOD_SPOILAGE_RATE_PER_TICK = 0.03;
+// Step167-bis (propriétaire, 2026-12-08) : « les ressources descendent
+// beaucoup trop vite, c'est un jeu de gestion, donc c'est assez lent ». À 3 %
+// par tick, un grenier de 180 perdait 5,4 unités par tick — plus que les cinq
+// colons qui le mangeaient — et tout stock un peu gros fondait en une minute,
+// sans que le joueur puisse rien y lire. 0,2 %/tick garde la conservation
+// visible sans jamais être la première cause d'une famine au démarrage.
+export const FOOD_SPOILAGE_RATE_PER_TICK = 0.002;
 
 /**
  * Step152 (owner 2026-12-04): « les fruits se détériorent plus vite à cause du
@@ -36,4 +42,4 @@ export const FOOD_SPOILAGE_RATE_PER_TICK = 0.03;
  * doctrine, the season outlook and the alert) rather than adding or removing
  * the cost — winter is not harder than before, it is only no longer hidden.
  */
-export const LEAN_SEASON_SPOILAGE_SURCHARGE = 0.02;
+export const LEAN_SEASON_SPOILAGE_SURCHARGE = 0.002;

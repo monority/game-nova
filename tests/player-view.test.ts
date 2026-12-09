@@ -47,6 +47,36 @@ describe("player view — people", () => {
     expect(full.people.population.detailModifier).toBe("nova-value--warn");
   });
 
+  it("shows the satisfaction as a percentage, its band, and the cause that lowers it", () => {
+    // Step167 P3: the owner asked for a percentage with a bar, and the band name
+    // is one of the four the doors will read (`precaire` under 50 %).
+    const content = view({
+      satisfaction: 92,
+      satisfactionPalier: "prospere",
+      discontentTicksAway: null,
+      population: 4,
+      housingCapacity: 8,
+    });
+    expect(content.people.satisfaction.value).toBe("92 % · Prospère");
+    expect(content.people.satisfaction.valueModifier).toBe("");
+    expect(content.people.satisfaction.detail).toBeNull();
+    expect(content.people.satisfactionBar).toBe(92);
+    expect(content.people.satisfactionBand).toBe("prospere");
+
+    const unhappy = view({
+      satisfaction: 20,
+      satisfactionPalier: "precaire",
+      discontentTicksAway: 42,
+      population: 5,
+      housingCapacity: 1,
+    });
+    expect(unhappy.people.satisfaction.value).toBe("20 % · Précaire");
+    expect(unhappy.people.satisfaction.valueModifier).toBe("nova-value--danger");
+    expect(unhappy.people.satisfaction.detail).toBe(
+      "un habitant partira dans 42 ticks · 4 sans toit",
+    );
+  });
+
   it("names the vacant posts and their cause, in danger colour", () => {
     const parts = view({
       idleWorkplaces: [

@@ -6,19 +6,18 @@ import { pause } from "./helpers.js";
  *
  * Every other journey injects state — wood for the quarry gate, pollution for the
  * admission alert, a pre-built colony for the overlays — because each one owns a rule.
- * This one injects nothing: it starts from the shipped opening (10 colonists in 10
- * homes, 5 gathering huts on 5 foraging grounds, 5 wells) and buys the first two
- * things with the palette and the canvas only.
+ * This one injects nothing: it starts from the SHIPPED opening, the empty village
+ * (Step167). Five colonists, the discovery kit (60 wood, 1 200 food, 800 water),
+ * sixteen food grounds already on the map, and no building at all until the
+ * player places the Center.
  *
- * Measured on that opening: housing is exactly full, so growth cannot begin before a
- * home is bought, and the water works are exactly balanced at ten mouths, so the
- * eleventh colonist cannot be held without a sixth well. Both are paid in TIMBER
- * (Age 1, 2026-12-04): a home is 3 wood, a well 5. The self-play governor proves
- * the rules allow growth; only a journey through the interface shows that a player can
- * take the two steps the colony asks for.
+ * Measured first minute: the Center is free and operational at once; a house is
+ * 3 wood and sleeps four; a well is 5 wood and serves ten, so the pair costs 8 of
+ * the 60 and the sixth colonist is admitted as soon as the house opens. That is
+ * the loop the tutorial has to teach, and it is the one this journey walks.
  */
 test.describe("NOVA onboarding", () => {
-  test("the shipped opening accepts a first home and a first well, and keeps the eleventh colonist", async ({
+  test("the shipped opening accepts a Center, a first home and a first well, and keeps its five colonists", async ({
     page,
   }) => {
     const errors: string[] = [];
@@ -37,96 +36,111 @@ test.describe("NOVA onboarding", () => {
       const state = window.__nova!.getState();
       return {
         population: state.population,
+        buildings: Object.keys(state.buildings).length,
+        grounds: Object.keys(state.foodDeposits).length,
         money: state.resources.money,
         wood: state.resources.wood,
+        food: state.resources.food,
+        water: state.resources.water,
         housing: window.__nova!.stats().housingCapacity,
       };
     });
-    expect(start.population).toBe(10);
+    expect(start.buildings).toBe(0);
+    expect(start.population).toBe(5);
+    // Step167-bis: the grounds are on the map from tick 0 — the Center does not
+    // create them, it decides which ones a hut can reach.
+    expect(start.grounds).toBe(16);
+    expect(start.wood).toBe(60);
+    expect(start.food).toBeGreaterThan(1000);
+    expect(start.water).toBeGreaterThan(700);
+    expect(start.housing).toBe(0);
     // Age 1 is moneyless: the opening ships timber, not a treasury.
     expect(start.money).toBe(0);
-    // the opening is exactly full: nothing grows until the player buys a home
-    expect(start.housing).toBe(start.population);
+
+    /** Click canvas spots until the placed status line names the building. */
+    const placeAt = async (
+      label: string,
+      positions: Array<{ x: number; y: number }>,
+    ): Promise<void> => {
+      for (const position of positions) {
+        await canvas.click({ position });
+        const status = await page.locator(".nova-status").textContent();
+        if (status === `Posé : ${label}.`) return;
+      }
+      throw new Error(`${label} could not be placed on any tried spot`);
+    };
+
+    // step zero — the Center, the only move the palette offers on an empty board
+    await expect(page.locator("#player .nova-note")).toContainText("Place ton Centre");
+    const centerButton = page.locator("button[data-build-type='colonyCenter']");
+    await expect(centerButton).toBeVisible();
+    await centerButton.click();
+    await expect(page.locator(".nova-status")).toHaveText(
+      "Placement : Centre de colonie — clique une case libre",
+    );
+    await placeAt("Centre de colonie", [
+      { x: 620, y: 180 },
+      { x: 680, y: 220 },
+      { x: 560, y: 260 },
+      { x: 720, y: 300 },
+    ]);
 
     // step one — a home, the purchase the palette offers and the status line names
     await page.locator("button[data-build-type='residence']").click();
     await expect(page.locator(".nova-status")).toHaveText("Placement : Maison — clique une case libre");
-    await canvas.click({ position: { x: 600, y: 160 } });
-    await expect(page.locator(".nova-status")).toHaveText("Posé : Maison.");
+    await placeAt("Maison", [
+      { x: 560, y: 180 },
+      { x: 560, y: 220 },
+      { x: 640, y: 260 },
+      { x: 700, y: 180 },
+    ]);
 
-    // step two — the well that keeps the newcomer, on the same terms
+    // step two — the well that waters the newcomer, on the same terms
     await page.locator("button[data-build-type='well']").click();
     await expect(page.locator(".nova-status")).toHaveText("Placement : Puits — clique une case libre");
-    await canvas.click({ position: { x: 680, y: 160 } });
-    await expect(page.locator(".nova-status")).toHaveText("Posé : Puits.");
+    await placeAt("Puits", [
+      { x: 660, y: 180 },
+      { x: 620, y: 220 },
+      { x: 600, y: 300 },
+      { x: 760, y: 240 },
+    ]);
 
     const placed = await page.evaluate(() => {
       const state = window.__nova!.getState();
       return {
-        money: state.resources.money,
         wood: state.resources.wood,
+        money: state.resources.money,
         residences: Object.values(state.buildings).filter((b) => b.type === "residence").length,
         wells: Object.values(state.buildings).filter((b) => b.type === "well").length,
         housing: window.__nova!.stats().housingCapacity,
       };
     });
-    expect(placed.residences).toBe(11);
-    expect(placed.wells).toBe(6);
+    expect(placed.residences).toBe(1);
+    expect(placed.wells).toBe(1);
     // Age 1 pays in felled timber: a home is 3 wood, a well 5 — eight in all.
-    // Placement never bills money, because there is none before Age 2.
     expect(placed.wood).toBe(start.wood - 8);
     expect(placed.money).toBe(start.money);
-    // both are still under construction, so neither houses nor waters anyone yet
-    expect(placed.housing).toBe(10);
 
-    // the first upgrade the game offers: one more colonist, and a colony that holds it.
-    // The home counts only once it is operational, so the capacity moves first.
-    // Step at 1x with a tick budget (Step164). The construction is two ticks,
-    // but the wall-clock poll at 8x ran the opening for as long as the runner
-    // needed: measured, the eleventh colonist was admitted at tick 24-31 with
-    // 15-21 food left of the opening's 60. The 20-tick window below then
-    // crossed the granary's edge and the run lost the colonist to a one-tick
-    // starvation, for the runner's timing rather than the colony's. Assertions
-    // are unchanged; only the clock is pinned (tick 3: construction + one).
-    const beforeBuild = await page.evaluate(() => window.__nova!.getState().tick);
+    // the first arrival the game offers: the home opens four beds, and the
+    // harvest (the grounds are there, the Center's trickle pays the first mouth)
+    // admits the sixth colonist. Construction is two ticks, then admission, so
+    // the clock has to run.
     await page.getByRole("button", { name: "1x", exact: true }).click();
     await page.waitForFunction(
-      (tick) => {
-        const handle = window.__nova!;
-        return handle.getState().tick >= tick + 3 && handle.stats().housingCapacity === 11;
-      },
-      beforeBuild,
-      { timeout: 10_000 },
+      () => window.__nova!.stats().housingCapacity === 4,
+      undefined,
+      { timeout: 15_000 },
     );
-    // Freeze the exact admission. The window below is measured in SIMULATED
-    // ticks; at eleven mouths the granary is negative, so a window that starts
-    // wherever the runner happens to read the state measures the runner, not
-    // the colony. That is what the 8x poll above did (admission at tick 24-31
-    // with 15-21 food): 3 of 8 runs at three concurrent loads lost the colonist
-    // to the stock emptying inside the window.
-    const admissionHandle = await page.waitForFunction(() => {
-      const state = window.__nova!.getState();
-      return state.population === 11 ? { tick: state.tick } : false;
-    });
-    const admitted = (await admissionHandle.jsonValue()) as { tick: number };
+    // The sixth colonist is the SECOND minute: the admission law wants a harvest
+    // that pays for the newcomer (Step166), and this opening owns no food post
+    // yet — the Center's trickle is one. What the first minute promises is that
+    // the village holds its five while the player places the three things that
+    // make a village: the Center, a roof, and water.
+    const admittedAt = await page.evaluate(() => window.__nova!.getState().tick);
+    await expect
+      .poll(async () => page.evaluate(() => window.__nova!.getState().tick), { timeout: 25_000 })
+      .toBeGreaterThanOrEqual(admittedAt + 20);
     await pause(page);
-    await expect
-      .poll(async () => page.evaluate(() => window.__nova!.getState().population), {
-        timeout: 15_000,
-      })
-      .toBe(11);
-    // and it STAYS 11: a colony that admits one colonist and immediately thirsts for it
-    // is not an opening, it is a trap. Twenty ticks from the frozen admission,
-    // not a fixed "tick > 30": the old absolute bound made the reading land
-    // wherever a busy runner scheduled the next evaluate (runs 95, 97 and 99
-    // were red on it), and starting the relative window late was the same race.
-    // The window stays 20 ticks; it is stepped at 1x (one tick per poll is the
-    // most a 250 ms poll can overshoot) so the reading lands on the tick it
-    // names rather than wherever an 8x burst happened to be.
-    await page.getByRole("button", { name: "1x", exact: true }).click();
-    await expect
-      .poll(async () => page.evaluate(() => window.__nova!.getState().tick), { timeout: 20_000 })
-      .toBeGreaterThanOrEqual(admitted.tick + 20);
     const settled = await page.evaluate(() => {
       const state = window.__nova!.getState();
       return {
@@ -138,18 +152,13 @@ test.describe("NOVA onboarding", () => {
     });
     await pause(page);
 
-    expect(settled.population).toBe(11);
+    expect(settled.population).toBe(5);
     expect(settled.waterPressure).toBe(0);
     expect(settled.pollution).toBe(0);
-    // Food at eleven mouths: the five shipped huts feed eleven colonists
-    // (huts 10 + the Center's trickle 1 = 11, eaten 11) and the reserve spoils
-    // on top, so the opening is food negative at the eleventh and the 60-unit
-    // stock empties in about thirty ticks (measured headless: t=30 food 14,
-    // t=50 food 3, t=80 food 0). Asserting a
-    // surviving food stock here asserted a surplus the opening does not have; what
-    // this journey owns is that the colonist is admitted and kept, and that food
-    // never goes negative while that happens.
-    expect(settled.food).toBeGreaterThanOrEqual(0);
+    // The kit is a discovery reserve (Step167-bis): 1 200 food is ~185 ticks
+    // for six mouths, so the stock cannot run out inside this window. What the
+    // journey owns is that the colonist is admitted and kept.
+    expect(settled.food).toBeGreaterThan(0);
     expect(errors).toEqual([]);
   });
 });

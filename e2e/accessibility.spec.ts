@@ -37,24 +37,38 @@ test.describe("accessibility (Tier2)", () => {
     await page.goto("/?view=full"); // the visual alert block is the cockpit's
     // Scenario: a persistent alert whose NUMBERS change while its kind AND
     // severity stay stable. Since Step152 that is the granary: the shipped band
-    // loses 3% of its stock to damp and rodents every tick, so the spoilage
-    // rate is recomputed from a falling stock (it reads 2/tick, then 1/tick)
-    // while the line itself never changes kind. Re-pinned 2026-12-04 (Step153):
-    // the previous scenario injected a rising pollution, which the stone-age
-    // opening cannot sustain — it owns no emitter (the workshop is Age 2) and
-    // ships the park that absorbs 2/tick, so the value decayed to zero before
-    // the alert could be read.
+    // loses a share of its stock to damp and rodents every tick, so the spoilage
+    // rate is recomputed from a falling stock (Step167-bis: 0,2%/tick, so the
+    // 1 200 the village ships read 2/tick and drop to 1/tick under 1 000) while
+    // the line itself never changes kind.
+    //
+    // Step167: the village boots with no Center, and the alert block is silent
+    // without an anchor — so the scenario places it first, as the player does.
+    await page.evaluate(() => {
+      const h = window.__nova!;
+      const s = h.getState();
+      const free = (x: number, y: number) => {
+        if (x < 0 || y < 0 || x >= s.world.width || y >= s.world.height) return false;
+        const k = `${x},${y}`;
+        if (s.world.blockedCells[k] || s.woodDeposits[k] || s.stoneDeposits[k]) return false;
+        if (s.foodDeposits[k]) return false;
+        return !Object.values(s.buildings).some((b) => b.x === x && b.y === y);
+      };
+      for (let y = 0; y < s.world.height; y++) {
+        for (let x = 0; x < s.world.width; x++) {
+          if (free(x, y) && h.command({ kind: "placeBuilding", type: "colonyCenter", x, y }).ok) return;
+        }
+      }
+    });
     await page.getByRole("button", { name: "8x", exact: true }).click();
     const announcer = page.locator("[data-announcer='alerts']");
     const visual = page.locator("#stats [data-section='alerts']");
-    // Wait for the COMPLETE kind set before capturing. The water tank reaches
-    // its cap in the same early ticks as the granary rate change, and that
-    // arrival is itself a legitimate kind change (Step157): capturing before
-    // it made the test race the tank, not the announcement rule. Measured
-    // timeline (8x): granary alone at tick 4, then "Water storage full" from
-    // tick 11 on, which re-announces once and then leaves both kinds stable.
+    // Wait for the COMPLETE kind set before capturing: the two persistent kinds
+    // of a bare village are the spoiling granary and the discontent of a colony
+    // with no beds (satisfaction 0). Capturing before both settled made the test
+    // race the second announcement, not the rule.
     await expect(announcer).toContainText("Grenier :");
-    await expect(announcer).toContainText("Citerne pleine");
+    await expect(announcer).toContainText("Village mécontent");
     const [first, seen] = await page.evaluate(() => {
       const a = document.querySelector("[data-announcer='alerts']")?.textContent ?? "";
       const v = document.querySelector("#stats [data-section='alerts']")?.textContent ?? "";

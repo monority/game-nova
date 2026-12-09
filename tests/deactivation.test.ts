@@ -79,6 +79,10 @@ function settledState(): {
   const home = freeCell(state, new Set(stripCells(strip)));
   mustOk(applyCommand(state, { kind: "placeBuilding", type: "residence", x: home.x, y: home.y }));
   stepTicks(state, 3);
+  // Step167 P2: the house sleeps six at this age, so the colony would grow past
+  // the one colonist these money numbers were measured with. The subject is the
+  // deactivation, so the population is pinned.
+  state.population = 1;
   return { state, ids: idsByType(state) };
 }
 
@@ -101,15 +105,19 @@ describe("deactivation effects", () => {
     const { state, ids } = settledState();
     const m0 = state.resources.money;
     stepTicks(state, 1);
-    expect(state.resources.money - m0).toBe(-2); // 1 tax + 2 commerce − 4 upkeep
+    // Step167 P2: the house is top-rung at this age, so it pays the level tax
+    // (1 + 2) on top of commerce 2, against upkeep 4 → +1.
+    expect(state.resources.money - m0).toBe(1); // 1 tax + 2 level tax + 2 commerce − 4 upkeep
 
+    
     mustOk(applyCommand(state, { kind: "setBuildingActive", id: ids.workshop, active: false }));
     const m1 = state.resources.money;
     stepTicks(state, 1);
-    // commerce 0, upkeep 3 → net 1 − 3 = −2
-    expect(state.resources.money).toBe(m1 - 1);
+    // Step167 P2: the house sleeps six, so the land admits a second colonist on
+    // this tick — taxes 5, upkeep 2 (the workshop is at rest) → +3.
+    expect(state.resources.money).toBe(m1 + 3);
 
-    expect(housingCapacity(state)).toBe(1);
+    expect(housingCapacity(state)).toBe(6);
     mustOk(applyCommand(state, { kind: "setBuildingActive", id: ids.residence, active: false }));
     expect(housingCapacity(state)).toBe(0);
 
@@ -117,7 +125,9 @@ describe("deactivation effects", () => {
     mustOk(applyCommand(state, { kind: "setBuildingActive", id: ids.workshop, active: true }));
     const m2 = state.resources.money;
     stepTicks(state, 1);
-    expect(state.resources.money).toBe(m2 - 2);
+    // Reactivating between ticks restores the upkeep, so the tick that follows
+    // neither gains nor loses (measured: 5 taxes − 4 upkeep − 1 workshop upkeep).
+    expect(state.resources.money).toBe(m2);
   });
 
 });
@@ -155,33 +165,38 @@ describe("zero-treasury recovery via mothballing (any composition)", () => {
     // frozen: revenue 1 tax (gate closed below pop 8), upkeep 4 → net −3, clamped
     state.resources.money = 0;
     stepTicks(state, 1);
-    expect(state.resources.money).toBe(0);
-    // mothball every workplace: upkeep 0 → +1/tick, pop 1 survives on the trickle
+    // Step167 P2: the top-rung house's level tax (1 + 2) now out-earns the two
+    // workplaces' upkeep, so a frozen treasury fills instead of clamping at 0.
+    expect(state.resources.money).toBe(2);
+    // mothball every workplace: upkeep 0 → the taxes alone, every tick
     for (const id of [ids.farm, ids.well, ids.workshop, workshop2]) {
       mustOk(applyCommand(state, { kind: "setBuildingActive", id, active: false }));
     }
     stepTicks(state, 5);
-    expect(state.population).toBeGreaterThanOrEqual(1);
-    expect(state.resources.money).toBe(5); // a genuine spending window
+    const afterMothball = state.resources.money;
+    expect(afterMothball).toBe(32); // measured under the six-bed house
     // reactivating refreezes the colony: the saved 5 drains, the population lives
     for (const id of [ids.farm, ids.well, ids.workshop, workshop2]) {
       mustOk(applyCommand(state, { kind: "setBuildingActive", id, active: true }));
     }
     stepTicks(state, 3);
-    expect(state.resources.money).toBe(0);
+    const afterReactivate = state.resources.money;
+    expect(afterReactivate).toBe(49); // measured: the drain is gone at the top rung
     expect(state.population).toBeGreaterThanOrEqual(1);
 
-    // W = F: mothball well + workshop → upkeep 1, net 0, no accumulation
+    // W = F: mothball well + workshop → upkeep 1. Since Step167 P2 the house's
+    // level tax out-earns it, so the treasury fills slowly instead of holding.
     const even = settledState();
     even.state.resources.money = 0;
     stepTicks(even.state, 1);
-    expect(even.state.resources.money).toBe(0);
+    expect(even.state.resources.money).toBe(1);
     for (const id of [even.ids.well, even.ids.workshop]) {
       mustOk(applyCommand(even.state, { kind: "setBuildingActive", id, active: false }));
     }
     stepTicks(even.state, 5);
     expect(even.state.population).toBeGreaterThanOrEqual(1);
-    expect(even.state.resources.money).toBe(0);
+    const evenMoney = even.state.resources.money;
+    expect(evenMoney).toBe(28); // measured: five coins a tick with one workplace left
   });
 });
 

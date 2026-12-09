@@ -8,7 +8,7 @@ import { getStaffingOverview } from "@/application/queries/staffing.js";
 import { getResourceSummaries, getAlerts } from "@/application/queries/analysis.js";
 import { evaluateMilestones, canAdvanceAge, hasTech } from "@/domain/progression/progression.js";
 import { maxAge } from "@/content/progression.js";
-import { emptyOpeningHint } from "./ui/copy/session.js";
+import { emptyOpeningHint, villageOpeningHint } from "./ui/copy/session.js";
 import { TECH_DEFINITIONS } from "@/content/techs.js";
 import { BUILDING_DEFINITIONS } from "@/content/buildings.js";
 import { AGE_NAMES } from "@/content/progression.js";
@@ -52,17 +52,27 @@ export function createSession(
     renderer: createRenderer(root, state),
     ui: null,
     input: null,
-    ticksPerSecond: 2, // 1x
+    ticksPerSecond: 1, // 1x
     paused: false,
     lastSpeedId: "1x",
     overlayMode: "none",
-    scenario: options.opening ?? "d2",
+    // Step167 : le village vide est le départ livré (main.ts le passe) ; le
+    // défaut du domaine reste `d2` pour les fixtures datées.
+    scenario: options.opening ?? "village",
   };
 }
 
 /** The empty board has no colony to read, so its first move is named: the kit
  * that was measured to hold (2 colonists, food plateau, water covered). */
 export const EMPTY_HINT = emptyOpeningHint();
+
+/** The village start names its first move too — and it is one act: the Center. */
+const VILLAGE_HINT = villageOpeningHint();
+
+/** One anchor per colony: the palette offers the Center exactly while none stands. */
+function hasColonyCenter(state: GameState): boolean {
+  return Object.values(state.buildings).some((b) => b.type === "colonyCenter");
+}
 
 /** Pixels of chrome the control bar takes at the bottom of the canvas: the
  * camera frames the board into what is left, so the near edge of the map is
@@ -104,16 +114,27 @@ export function refreshStats(session: GameSession): void {
   // The palette prints the price of the current age (stone-age timber, Age-2
   // planks), so the age must reach it before the availability reconciliation.
   ui.setAge(state.age);
+  // The anchor is hidden — from BOTH lists, so it does not read as merely
+  // "locked until the next age" — once it stands (Step167).
+  const palette = PALETTE_TYPES.filter(
+    (t) => t !== "colonyCenter" || !hasColonyCenter(state),
+  );
   ui.setAvailableBuildings(
-    PALETTE_TYPES.filter((t) => (BUILDING_DEFINITIONS[t].requiredAge ?? 1) <= state.age),
+    palette.filter((t) => (BUILDING_DEFINITIONS[t].requiredAge ?? 1) <= state.age),
   );
   ui.setAgeLocked(
-    PALETTE_TYPES.filter((t) => (BUILDING_DEFINITIONS[t].requiredAge ?? 1) > state.age),
+    palette.filter((t) => (BUILDING_DEFINITIONS[t].requiredAge ?? 1) > state.age),
   );
   const summaries = getResourceSummaries(state);
   ui.updateForecast(Object.values(summaries));
   ui.setAlerts(getAlerts(state, summaries, staffing));
-  ui.setStartHint(session.scenario === "empty" && state.population === 0 ? EMPTY_HINT : null);
+  ui.setStartHint(
+    session.scenario === "village" && !hasColonyCenter(state)
+      ? VILLAGE_HINT
+      : session.scenario === "empty" && state.population === 0
+        ? EMPTY_HINT
+        : null,
+  );
   ui.setEventsConfig(state.eventsEnabled, state.eventFrequency);
   const milestones = evaluateMilestones(state, state.age);
   const canAdvance = canAdvanceAge(state);

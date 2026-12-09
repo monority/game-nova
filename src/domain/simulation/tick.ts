@@ -1,6 +1,7 @@
 import type { GameState } from "./state.js";
 import { produceFood, produceWater, consumeFood, consumeWater } from "@/domain/production/production.js";
 import { updatePopulation, updateWaterCrisis } from "@/domain/population/population.js";
+import { updateSatisfaction } from "@/domain/population/satisfaction.js";
 import {
   assignJobs,
   updateWaterReserveLatch,
@@ -19,7 +20,7 @@ import { produceGatheredFood, regrowFoodGrounds } from "@/domain/production/gath
 import { producePlanks } from "@/domain/production/transformation.js";
 import { updateWaterPressure } from "@/domain/water/water.js";
 import { maintainWorkplaces } from "@/domain/building/tools.js";
-import { payResidenceUpkeep } from "@/domain/building/residence.js";
+import { payResidenceUpkeep, writeResidenceLevels } from "@/domain/building/residence.js";
 import { clampStorage } from "@/domain/storage/storage.js";
 import { applyFoodSpoilage } from "@/domain/storage/spoilage.js";
 
@@ -201,6 +202,9 @@ export function stepSimulation(
   state.tick += 1;
 
   advanceConstruction(state);
+  // Step167 P2: the houses follow the age. Written before the bills, so the
+  // top rung's material bill charges the level this tick just granted.
+  writeResidenceLevels(state);
   // Wear bill (D7): settled before any production, so a workplace that cannot
   // pay for its tool is already resting when the phases read it.
   maintainWorkplaces(state);
@@ -209,6 +213,12 @@ export function stepSimulation(
   payResidenceUpkeep(state);
 
   const harvest = runHarvest(state, flows);
+
+  // Step167 P3: the satisfaction is measured on the colony that ATE and DRANK
+  // this tick, so it runs before admission — an admitted colonist eats next
+  // tick and must not dilute this tick's percentage. The disappointment can
+  // cost one colonist; the admission below then reads the smaller colony.
+  updateSatisfaction(state, harvest.fedColonists, harvest.waterServed);
 
   updatePopulation(
     state,

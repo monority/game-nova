@@ -187,7 +187,6 @@ function playPass(
     config: SHIPPED_WORLD_CONFIG,
     tickBudget,
     tuning,
-    residencePolicy: "prefer",
     flows,
     onTick: (state) => {
       // Counterfactual only: the flag the game already reads, off from tick 1.

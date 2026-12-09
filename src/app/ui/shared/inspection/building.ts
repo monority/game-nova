@@ -5,14 +5,14 @@ import type { RemoveBuildingInfo } from "../../inspectionPanel.js";
 /**
  * The building half of the inspection panel (Step163): the label, then the
  * state lines the query produced, then the actions that apply — never an
- * offer the simulation would refuse (the upgrade line is absent, not
- * disabled, when `validateResidenceUpgrade` says no).
+ * offer the simulation would refuse. The residence upgrade line left with the
+ * ladder's price (Step167 P2): a house follows the age, so there is nothing
+ * left to sell.
  */
 
 interface BuildingActions {
   mothball: HTMLButtonElement;
   reactivate: HTMLButtonElement;
-  upgrade: HTMLButtonElement;
   removeBuilding: HTMLButtonElement;
 }
 
@@ -45,10 +45,6 @@ export function renderBuilding(
     const wood = staticNote(info.wood, "nova-note--mb");
     wood.dataset.wood = info.id;
     element.appendChild(wood);
-  }
-  if (info.upgrade) {
-    element.appendChild(staticNote(info.upgrade, "nova-note--mb"));
-    element.appendChild(actions.upgrade);
   }
   if (info.id === "colony-center") {
     element.appendChild(staticNote(colonyCenterNote()));

@@ -10,6 +10,7 @@ import {
   readBuildings,
   readCounters,
   readEnvironment,
+  readSatisfaction,
   readEvents,
   readResources,
   readRoads,
@@ -70,6 +71,7 @@ export function parseSave(input: unknown): GameState {
   const { population, ageStartPopulation, tick, buildingCounter, roadCounter } = readCounters(doc);
   const { pollution, waterPressure, waterCrisisTicks, waterReserveLatched, age } =
     readEnvironment(doc);
+  const { satisfaction, satisfactionPalierTicks, mecontentementTicks } = readSatisfaction(doc);
   const researchedTechs = readTechs(doc);
   const { events, eventsEnabled, eventFrequency, eventsDrawn, nextEventTick } = readEvents(doc);
 
@@ -90,6 +92,9 @@ export function parseSave(input: unknown): GameState {
     waterPressure,
     waterCrisisTicks,
     waterReserveLatched,
+    satisfaction,
+    satisfactionPalierTicks,
+    mecontentementTicks,
     age,
     researchedTechs,
     buildingCounter,

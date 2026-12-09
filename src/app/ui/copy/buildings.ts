@@ -8,20 +8,21 @@ import type { BuildingType } from "@/content/buildings.js";
 
 export const BUILDING_DETAIL: Record<BuildingType, string> = {
   residence:
-    "Loge 1 colon à la construction, jusqu'à 3 avec pierre et outils · 1 nourriture et 1 eau/tick chacun",
-  // The full story — staffed, 2/tick, a finite ground — is on the board: red
-  // berries whose patch thins, and the "insufficient input" activity reason
-  // once the ground is empty.
-  gatheringHut: "2 nourriture/tick depuis un gisement",
-  farm: "+3 nourriture/tick avec un ouvrier (la technologie ajoute) · ne s'épuise jamais",
-  well: "+3 eau/tick avec un ouvrier",
+    "4 lits en âge 1, 5 en âge 2, 6 en âge 3 · 1 nourriture et 1 eau/tick par habitant",
+  // The full story — staffed, 8/tick (Step167-ter), a finite ground — is on
+  // the board: red berries whose patch thins, and the "insufficient input"
+  // activity reason once the ground is empty.
+  gatheringHut:
+    "8 nourriture/tick depuis les terrains à portée (ils s'épuisent, puis repoussent)",
+  farm: "+12 nourriture/tick avec un ouvrier (la technologie ajoute) · ne s'épuise jamais",
+  well: "+10 eau/tick avec un ouvrier",
   workshop:
     "+2 commerce/tick s'il est relié (fonctionne sans ouvriers) · +2/tick en produisant des planches · 2 bois → 2 planches · émet 1 pollution/tick",
-  lumberCamp: "+2 bois/tick depuis les gisements adjacents (avec un ouvrier)",
+  lumberCamp: "+2 bois/tick depuis les gisements à portée (avec un ouvrier)",
   quarry:
     "+2 pierre/tick depuis les gisements adjacents (avec un ouvrier ; la technologie ajoute) · émet de la pollution",
   park: "Absorbe 2 pollution/tick, régénère 1 bois adjacent/tick",
-  warehouse: "+60 nourriture / +40 eau de stockage (base 180/80) · sans ouvrier",
+  warehouse: "+600 nourriture / +400 eau de stockage (base 2 400 / 1 600) · sans ouvrier",
   colonyCenter: "+1 bois/tick · toujours actif · ne peut être retiré ni mis au repos",
 };
 
@@ -43,6 +44,35 @@ export function buildingPriceLabel(input: {
     input.stone > 0 ? `${input.stone} pierre` : "",
   ].filter((part) => part !== "");
   return parts.length > 0 ? parts.join(" + ") : "gratuit";
+}
+
+/**
+ * What a gathering hut would work from where the pointer stands
+ * (Step167-quater). The reach used to be invisible: the player placed a hut,
+ * saw 0/tick, and learned the rule from the inspector's refusal.
+ */
+export function gatheringReachLine(grounds: number, units: number, reach: number): string {
+  if (grounds === 0) return `aucun terrain à ${reach} cases`;
+  const label = grounds > 1 ? `${grounds} terrains` : "1 terrain";
+  return `${label} à portée · ${units} nourriture`;
+}
+
+/**
+ * What a lumber camp would work from where the pointer stands
+ * (Step167-sexies). Same promise as the hut's line: the cells it drains are on
+ * the board before the click, not discovered after.
+ */
+export function woodReachLine(grounds: number, units: number, reach: number): string {
+  if (grounds === 0) {
+    return `aucun gisement à ${reach} case${reach > 1 ? "s" : ""}`;
+  }
+  const label = grounds > 1 ? `${grounds} gisements` : "1 gisement";
+  return `${label} à portée · ${units} bois`;
+}
+
+/** The hut's inspector line: what it pays per tick, and what it can walk to. */
+export function detailWithGroundLine(detail: string, ground: string): string {
+  return `${detail} · ${ground}`;
 }
 
 /**
@@ -72,10 +102,6 @@ export function ageLockedLabel(baseLabel: string, requiredAge: number): string {
 
 export function ageLockedTitle(requiredAge: number): string {
   return `Débloqué à l'âge ${requiredAge}`;
-}
-
-export function residenceUpgradeText(level: number, housing: number, price: string): string {
-  return `Niveau ${level} : ${housing} couchages (${price})`;
 }
 
 export function residenceLevelText(level: number, housing: number): string {

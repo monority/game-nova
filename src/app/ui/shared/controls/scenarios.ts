@@ -8,7 +8,7 @@ import { SCENARIO_COPY } from "../../copy/controls.js";
  * colony you are leaving.
  */
 
-export type ScenarioId = "d2" | "empty";
+export type ScenarioId = "d2" | "empty" | "village";
 
 interface ScenarioRow {
   row: HTMLDivElement;
@@ -24,7 +24,7 @@ export function createScenarioRow(onSelect: (id: ScenarioId) => void): ScenarioR
     if (active) setActive(element, active);
   }
 
-  for (const id of ["d2", "empty"] as const) {
+  for (const id of ["d2", "empty", "village"] as const) {
     const button = textButton(SCENARIO_COPY[id].label, `scenario-${id}`, () => {
       onSelect(id);
       setScenario(id);

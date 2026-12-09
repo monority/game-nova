@@ -51,6 +51,16 @@
 {"cmd":"tick","n":3}
 {"cmd":"build","type":"residence","x":21,"y":1,"road":false}
 # The fourth arrival is the fourteenth colonist: the door is open at t=37.
-{"cmd":"tick","n":10}
+# Step167-bis re-date: a D2 house sleeps four and a farm feeds ten, so the
+# beds this arc builds are filled only if the tail also pays for them. Measured
+# without it: t=37, pop 44/56, food 474, HEALTHY but the housing promise fails.
+# With it: t=57, pop 56/56, food 822, HEALTHY, no refused command.
+{"cmd":"build","type":"farm","x":5,"y":1,"road":true}
+{"cmd":"build","type":"farm","x":7,"y":1,"road":true}
+{"cmd":"build","type":"farm","x":11,"y":1,"road":true}
+{"cmd":"tick","n":6}
+{"cmd":"build","type":"well","x":9,"y":1,"road":true}
+{"cmd":"build","type":"well","x":15,"y":1,"road":true}
+{"cmd":"tick","n":30}
 {"cmd":"assess"}
 {"cmd":"report"}

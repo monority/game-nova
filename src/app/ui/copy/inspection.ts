@@ -21,7 +21,6 @@ export function roadHoverLine(): string {
 export const INSPECTION_ACTION = {
   mothball: "Mettre au repos",
   reactivate: "Réactiver",
-  upgrade: "Monter",
   remove: "Retirer",
   removeRoad: "Retirer la case de route",
 } as const;

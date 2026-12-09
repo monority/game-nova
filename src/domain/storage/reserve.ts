@@ -38,11 +38,18 @@ export { foodEquilibriumStock };
  *   R      = C · T                     T ticks of autonomy
  *
  * `planFoodReserve` turns that into an integer farm count: the achievable
- * equilibrium `S*(k)` is computed for every farm count and the closest one to
- * the target is chosen, NEVER one that overflows the granary. Granularity is
- * real (one farm is 2-4 food/tick, which moves the equilibrium by 32-65 units
- * at 3%) and is reported, not hidden: `autonomy` is the reserve the chosen
- * count actually reaches.
+ * equilibrium `S*(k)` is computed for every farm count and the first one that
+ * reaches the target is chosen. Granularity is real (one farm moves the
+ * equilibrium by `yield / r` units) and is reported, not hidden: `autonomy` is
+ * the reserve the chosen count actually reaches.
+ *
+ * Since Step167-bis the rate is 0,2 %/tick, so that step is thousands of units:
+ * the count that feeds the colony already fills the granary. The equilibrium is
+ * therefore read CLAMPED at the cap (surplus is destroyed at the cap and the
+ * colony lives at the cap, not at a number above it), and a count that
+ * overflows is a legitimate candidate instead of a rejected one — rejecting
+ * them all left the plan with no candidate and made it answer "zero farms" to
+ * a starving village.
  *
  * Nothing here re-implements conservation: the rate is the content constant
  * the tick phase uses, the yields are the production module's own functions,
@@ -143,31 +150,39 @@ export function planFoodReserve(
   const maxFarms = Math.max(1, Math.ceil((required * 2 + center) / yieldPerFarm) + 2);
 
   let atOrAbove: { farms: number; production: number; equilibrium: number } | null = null;
-  let largestBelow: { farms: number; production: number; equilibrium: number } | null = null;
+  let firstAtCap: { farms: number; production: number; equilibrium: number } | null = null;
   let famineFloor: { farms: number; production: number; equilibrium: number } | null = null;
 
   for (let farms = 0; farms <= maxFarms; farms++) {
     const production = center + farms * yieldPerFarm;
-    const equilibrium = foodEquilibriumStock(population, production, rate);
+    const steady = foodEquilibriumStock(population, production, rate);
+    // Step167-bis: at 0,2 %/tick the ladder is 5 000 units wide, so the count
+    // that FEEDS the colony is already far above the granary. The held stock is
+    // therefore the fixed point CLAMPED at the cap, and that clamped value is
+    // what the plan reports — it is where the colony really lives. Refusing
+    // every overflowing count (the 3 % reading) left the plan with no candidate
+    // at all and answered "zero farms" to a village that was starving.
+    const equilibrium = Math.min(steady, ceiling);
     const candidate = { farms, production, equilibrium };
     // The colony must at least feed itself at equilibrium, otherwise the plan
     // simply starves (kept only as the last-resort fallback below).
-    if (equilibrium <= 0) {
+    if (steady <= 0) {
       if (!famineFloor && production >= population) famineFloor = candidate;
       continue;
     }
-    if (equilibrium > ceiling) continue;
+    // The smallest count that fills the granary. It is the fallback when the
+    // target itself does not fit (`capacityShort`): a plan past the cap buys
+    // only waste, and the count below it cannot feed the colony.
+    if (!firstAtCap && equilibrium >= ceiling) firstAtCap = candidate;
     if (equilibrium >= target) {
       // Over-reserve is the safe side: the first count that reaches the target
       // wins, never a nearer-but-under-target one. Under-target is the
       // starvation band the doctrine exists to remove.
       if (!atOrAbove || equilibrium < atOrAbove.equilibrium) atOrAbove = candidate;
-    } else if (!largestBelow || equilibrium > largestBelow.equilibrium) {
-      largestBelow = candidate;
     }
   }
 
-  const chosen = atOrAbove ?? largestBelow ?? famineFloor ?? { farms: 0, production: center, equilibrium: 0 };
+  const chosen = atOrAbove ?? firstAtCap ?? famineFloor ?? { farms: 0, production: center, equilibrium: 0 };
   return {
     targetTicks: ticks,
     target,

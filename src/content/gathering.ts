@@ -41,7 +41,15 @@
  * surplus, so nothing new can be built until a farm feeds three mouths per hand
  * instead of two.
  */
-export const FOOD_GROUND_AMOUNT_PER_CELL = 250;
+// Step167-bis (propriétaire, 2026-12-08) : la hutte passe de 2 à 5/tick, donc
+// un terrain de 250 ne tient plus que 50 ticks au lieu de 125 — la colonie D2
+// mourait de faim à t60 sur une carte pourtant plus riche. 1 000 par cellule
+// tient 200 ticks à plein régime (et bien plus avec la repousse), ce qui place
+// la fin de la cueillette après la porte de l'âge 1 au lieu d'avant elle.
+//
+// Step167-ter : la hutte passe à 8/tick, donc 1 000 par cellule tient 125 ticks
+// à plein régime — encore au-delà de la porte et de la deuxième hutte.
+export const FOOD_GROUND_AMOUNT_PER_CELL = 1000;
 
 /** Grounds the day-0 colony is seeded with (one hut each). */
 export const D2_FOOD_GROUNDS = 5;

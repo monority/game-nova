@@ -44,10 +44,12 @@ describe("scene signature (rebuild cache)", () => {
     expect(sceneSignatures(state, "none").buildings).toBe(before);
   });
 
-  it("changes when a house gains a level", () => {
+  it("changes when a house gains a level (Step167 P2: written by the tick, not bought)", () => {
     const state = opening();
     const id = firstHouse(state);
-    mustOk(applyCommand(state, { kind: "upgradeResidence", id }));
+    const house = state.buildings[id];
+    if (!house) throw new Error("no house");
+    house.level = 3;
 
     expect(sceneSignatures(state, "none").buildings).not.toBe(sceneSignatures(opening(), "none").buildings);
   });

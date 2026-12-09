@@ -4,12 +4,15 @@
  * suspension never fast-forwards on resume.
  */
 
-/** One simulation tick at 1× — 500 ms, i.e. 2 ticks/s. */
-export const BASE_TICK_MS = 500;
+/** One simulation tick at 1× — 1 000 ms, i.e. 1 tick/s (Step167-quater,
+ * pacing: NOVA is a slow city builder and a year must not pass in 30 seconds).
+ * Halved once already from 2 ticks/s, and the whole app read twice as fast as
+ * it looked. */
+export const BASE_TICK_MS = 1000;
 
 /**
  * Milliseconds between simulation ticks at an ABSOLUTE rate.
- * `SPEED_SETTINGS` carries ticks per second (2 at 1×, 16 at 8×), so the
+ * `SPEED_SETTINGS` carries ticks per second (1 at 1×, 8 at 8×), so the
  * interval is the reciprocal. The old `BASE_TICK_MS / ticksPerSecond`
  * halved the interval again at 1× (250 ms) and ran every speed at twice the
  * labelled pace.

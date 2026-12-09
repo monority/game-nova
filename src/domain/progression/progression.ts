@@ -56,7 +56,22 @@ function milestoneValue(state: GameState, definition: MilestoneDefinition): numb
       return definition.resource === undefined ? 0 : state.resources[definition.resource];
     case "techs":
       return state.researchedTechs.length;
+    case "satisfaction":
+      // Step167 P4 : le pourcentage de la barre, écrit par le tick lui-même
+      // (`updateSatisfaction`) — aucune seconde formule ici.
+      return state.satisfaction;
   }
+}
+
+/**
+ * How long the reading has HELD. For every other dimension the question is a
+ * stock, so the hold is unlimited; a `satisfaction` milestone asks the village
+ * to stay in its band, and `satisfactionPalierTicks` is the counter the tick
+ * already keeps (it restarts whenever the band changes, so a bar that falls and
+ * climbs again has to earn the door again).
+ */
+function milestoneHeldTicks(state: GameState, definition: MilestoneDefinition): number {
+  return definition.dimension === "satisfaction" ? state.satisfactionPalierTicks : Infinity;
 }
 
 export interface MilestoneStatus {
@@ -76,7 +91,9 @@ export function evaluateMilestones(state: GameState, age: number): MilestoneStat
       label: definition.label,
       threshold: definition.threshold,
       value,
-      done: value >= definition.threshold,
+      done:
+        value >= definition.threshold &&
+        milestoneHeldTicks(state, definition) >= (definition.ticks ?? 0),
     };
   });
 }

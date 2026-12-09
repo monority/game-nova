@@ -117,7 +117,7 @@ describe("empty opening (?empty=1)", () => {
     expect(state.population).toBe(1);
   });
 
-  it("holds at two colonists with one farm and one well", () => {
+  it("holds at eight colonists with two houses, one farm and one well", () => {
     const state = createInitialState(CONFIG, { opening: "empty" });
     const build = (command: Parameters<typeof applyCommand>[1]) => {
       expect(applyCommand(state, command).ok).toBe(true);
@@ -130,7 +130,9 @@ describe("empty opening (?empty=1)", () => {
     build({ kind: "placeBuilding", type: "well", x: 4, y: 0 });
 
     stepTicks(state, 60);
-    expect(state.population).toBe(2);
+    // Step167-bis : une ferme nourrit 10 bouches et un puits en abreuve 10 ;
+    // deux maisons dorment huit. Le plafond est le lit, pas la survie.
+    expect(state.population).toBe(8);
     const settledFood = state.resources.food;
     const settledWater = state.resources.water;
     expect(settledFood).toBeGreaterThan(10);
@@ -139,7 +141,7 @@ describe("empty opening (?empty=1)", () => {
     // The start is a plateau, not a slow death: two more minutes of play
     // neither starve nor dehydrate the colony that kit was built on.
     stepTicks(state, 240);
-    expect(state.population).toBe(2);
+    expect(state.population).toBe(8);
     expect(state.resources.food).toBeGreaterThanOrEqual(settledFood - 10);
     expect(state.resources.water).toBeGreaterThan(0);
   });

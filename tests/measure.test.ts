@@ -2,7 +2,8 @@ import { expect, it } from "vitest";
 import type { GameState } from "@/domain/simulation/state.js";
 import { evaluateMilestones } from "@/domain/progression/progression.js";
 import type { EventFrequency } from "@/domain/events/events.js";
-import { playGame, SELFPLAY_CONFIG } from "./selfplay.governor.js";
+import { SHIPPED_WORLD_CONFIG } from "@/content/world.js";
+import { playGame } from "./selfplay.governor.js";
 
 /**
  * Step048 measurement harness (volet A). Replays the proven governor over
@@ -10,6 +11,14 @@ import { playGame, SELFPLAY_CONFIG } from "./selfplay.governor.js";
  * seed) with the age-3 pacing parameters and prints the metrics table plus
  * a JSON blob (test output, not a committed artifact). Same seed → same
  * curves, so the report numbers are reproducible.
+ *
+ * Step167 re-dated the board: the game ships the EMPTY VILLAGE, not the D2
+ * colony. The D2 bench (14 houses × 4 beds, five wells) grew to 56 mouths and
+ * then sat in Age 1 for 1 500 ticks — its door needs water for the beds the
+ * next age opens, and five wells never cover them. Measuring a board nobody
+ * plays was the only thing that grid still proved, so the grid now runs the
+ * shipped board (`SHIPPED_WORLD_CONFIG`, `opening: "village"`) with a shorter
+ * budget: the village opens the Age-1 door at t35 (measured, §15.4).
  */
 
 interface Sample {
@@ -47,7 +56,7 @@ function runGrid(
   seed: string,
   events: false | EventFrequency,
 ): { metrics: RunMetrics; samples: Sample[] } {
-  const config = { ...SELFPLAY_CONFIG, seed };
+  const config = { ...SHIPPED_WORLD_CONFIG, seed };
   const samples: Sample[] = [];
   let lastEventKinds = "";
   let ticksWithActiveEvent = 0;
@@ -55,8 +64,10 @@ function runGrid(
   const minMoney = { value: Infinity };
 
   const { state, phases } = playGame({
+    opening: "village",
     stopEarly: false,
-    housingCap: 14,
+    tickBudget: 150,
+    housingCap: 20,
     growthCap: 24,
     events,
     onTick: (s: GameState) => {
@@ -127,14 +138,14 @@ function runGrid(
 it("Step048 volet A: events grid pacing measurement", () => {
   const runs: Array<{ metrics: RunMetrics; samples: Sample[] }> = [];
   for (const freq of [false, "rare", "normal", "frequent"] as const) {
-    runs.push(runGrid(`selfplay/${String(freq)}`, SELFPLAY_CONFIG.seed, freq));
+    runs.push(runGrid(`village/${String(freq)}`, SHIPPED_WORLD_CONFIG.seed, freq));
   }
   for (const freq of [false, "frequent"] as const) {
     runs.push(runGrid(`robustness/${String(freq)}`, "measure-2", freq));
   }
 
   const report = {
-    note: "same seed -> same curves (ADR-007); params: playGame(-1, false, 14, 24)",
+    note: "same seed -> same curves (ADR-007); params: playGame(village, -1, false, 20, 24, 150)",
     runs: runs.map((r) => r.metrics),
   };
   console.log("Step048 report JSON:\n" + JSON.stringify(report));

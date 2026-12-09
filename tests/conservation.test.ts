@@ -44,45 +44,53 @@ function anchoredState(): GameState {
 
 describe("conservation law (Step067)", () => {
   it("is the approved experimental rate, owned by content", () => {
-    expect(FOOD_SPOILAGE_RATE_PER_TICK).toBe(0.03);
+    // Step167-bis: 0,2 %/tick. À 3 %, un grenier de découverte perdait plus
+    // que ce que ses colons mangeaient ; la conservation reste visible sans
+    // jamais être la première cause d'une famine au démarrage.
+    expect(FOOD_SPOILAGE_RATE_PER_TICK).toBe(0.002);
   });
 
   it("rots faster in the lean season — the weather, not the soil (Step152)", () => {
     // The surcharge is unchanged: Step153 made the RATE visible everywhere,
     // it did not make winter harder. (Lowering it to 1 point was measured and
     // rejected — see conservation.ts.)
-    expect(LEAN_SEASON_SPOILAGE_SURCHARGE).toBe(0.02);
-    // spring (0-14) and autumn (30-44) keep the base rate; winter (45-59) adds
+    expect(LEAN_SEASON_SPOILAGE_SURCHARGE).toBe(0.002);
+    // Step167-quater: thirty-tick seasons, so spring is 0-29, autumn 60-89 and
+    // winter 90-119. The RATE per tick is untouched; the window doubled.
     expect(foodSpoilageRate(0)).toBe(FOOD_SPOILAGE_RATE_PER_TICK);
-    expect(foodSpoilageRate(30)).toBe(FOOD_SPOILAGE_RATE_PER_TICK);
-    expect(foodSpoilageRate(45)).toBeCloseTo(FOOD_SPOILAGE_RATE_PER_TICK + 0.02, 10);
+    expect(foodSpoilageRate(60)).toBe(FOOD_SPOILAGE_RATE_PER_TICK);
+    expect(foodSpoilageRate(90)).toBeCloseTo(
+      FOOD_SPOILAGE_RATE_PER_TICK + LEAN_SEASON_SPOILAGE_SURCHARGE,
+      10,
+    );
     // and the rate is really the one the phase applies: same stock, more lost
-    const winter = spoilFood(100, 0, foodSpoilageRate(45));
-    const spring = spoilFood(100, 0, FOOD_SPOILAGE_RATE_PER_TICK);
+    // (a 1 000-unit granary makes the whole units visible at 0,2 %)
+    const winter = spoilFood(1000, 0, foodSpoilageRate(90));
+    const spring = spoilFood(1000, 0, FOOD_SPOILAGE_RATE_PER_TICK);
     expect(winter.spoiled).toBeGreaterThan(spring.spoiled);
-    expect(spring.spoiled).toBe(3);
-    expect(winter.spoiled).toBe(5);
+    expect(spring.spoiled).toBe(2);
+    expect(winter.spoiled).toBe(4);
   });
 
   it("takes whole units and carries the fraction, so no stock is spared", () => {
-    // 60 × 3% = 1.8 → one unit leaves, 0.8 is carried (binary floats, hence
+    // 600 × 0,2 % = 1.2 → one unit leaves, 0.2 is carried (binary floats, hence
     // the closeness assertion rather than equality)
-    const first = spoilFood(60, 0);
+    const first = spoilFood(600, 0);
     expect(first.spoiled).toBe(1);
-    expect(first.carry).toBeCloseTo(0.8, 10);
-    // 60 × 3% + 0.8 = 2.6 → two units leave, 0.6 is carried
-    const second = spoilFood(60, 0.8);
-    expect(second.spoiled).toBe(2);
-    expect(second.carry).toBeCloseTo(0.6, 10);
+    expect(first.carry).toBeCloseTo(0.2, 10);
+    // 600 × 0,2 % + 0.2 = 1.4 → one more unit leaves, 0.4 is carried
+    const second = spoilFood(600, 0.2);
+    expect(second.spoiled).toBe(1);
+    expect(second.carry).toBeCloseTo(0.4, 10);
 
-    // Without the carry, 3% of 30 (0.9) would round to nothing forever; with
-    // it, the second tick takes the unit the first one could not.
-    const thirty = spoilFood(30, 0);
-    expect(thirty.spoiled).toBe(0);
-    expect(spoilFood(30, thirty.carry).spoiled).toBe(1);
+    // Without the carry, 0,2 % of 300 (0.6) would round to nothing forever;
+    // with it, the second tick takes the unit the first one could not.
+    const three_hundred = spoilFood(300, 0);
+    expect(three_hundred.spoiled).toBe(0);
+    expect(spoilFood(300, three_hundred.carry).spoiled).toBe(1);
     // the remainder is always a proper fraction: no unit is lost twice
-    expect(thirty.carry).toBeGreaterThanOrEqual(0);
-    expect(thirty.carry).toBeLessThan(1);
+    expect(three_hundred.carry).toBeGreaterThanOrEqual(0);
+    expect(three_hundred.carry).toBeLessThan(1);
   });
 
   it("spoils the produced stock, never the pre-production one", () => {
@@ -94,11 +102,12 @@ describe("conservation law (Step067)", () => {
     // the loss is the only thing that moves the stock down.
     const state = anchoredState();
     state.population = 1;
-    state.resources.food = 33;
+    state.resources.food = 1000;
     const flows = emptyTickFlows();
     stepSimulation(state, flows);
-    expect(flows.foodSpoiled).toBe(1);
-    expect(state.resources.food).toBe(32); // 34 − 1 spoiled − 1 eaten
+    // 1 000 + 1 trickle = 1 001 → 0,2 % = 2,002 → two units leave
+    expect(flows.foodSpoiled).toBe(2);
+    expect(state.resources.food).toBe(998); // 1 001 − 2 spoiled − 1 eaten
 
     // the law spends food only: with nobody drinking, a colony with no wells
     // keeps its water for 50 ticks
@@ -126,8 +135,10 @@ describe("conservation law (Step067)", () => {
     expect(projection.spoiled).toBe(0);
     expect(foodTicksRemaining(state)).toBeNull();
 
-    // The first colonist turns the law back on.
+    // The first colonist turns the law back on (the 60-unit opening stock is
+    // below one whole unit at 0,2 %, so the test states the keeper's stock).
     state.population = 1;
+    state.resources.food = 1000;
     stepSimulation(state, flows);
     expect(flows.foodSpoiled).toBeGreaterThan(0);
   });

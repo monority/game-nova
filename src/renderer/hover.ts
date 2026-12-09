@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { FOOD_HUT_REACH } from "@/domain/production/gathering.js";
 import { TILE } from "./scene/grid.js";
 
 /**
@@ -9,9 +10,21 @@ import { TILE } from "./scene/grid.js";
  */
 export interface Hover {
   mesh: THREE.Mesh;
+  /** Reach markers of the selected post (Step167-quater): the cells it will
+   * work. Empty array clears them. */
+  reachGroup: THREE.Group;
   set(cell: { x: number; y: number } | null, valid: boolean): void;
+  setReach(cells: ReadonlyArray<{ x: number; y: number; distance?: number }> | null): void;
   dispose(): void;
 }
+
+/**
+ * Enough markers for the widest reach the game ships. It is DERIVED from the
+ * hut's walk (Step167-quinquies): the reach is a diamond of Manhattan radius r,
+ * so 2r(r+1) cells — 12 for r = 2. A hard-coded 12 would have silently clipped
+ * the markers the day the reach grows.
+ */
+const REACH_POOL = 2 * FOOD_HUT_REACH * (FOOD_HUT_REACH + 1);
 
 export function createHover(): Hover {
   const material = new THREE.MeshBasicMaterial({
@@ -26,8 +39,39 @@ export function createHover(): Hover {
   );
   mesh.visible = false;
 
+  // Reach markers: one thin translucent quad per cell, allocated once and
+  // shown/hidden — a hover must never allocate geometry per pointer move.
+  const reachMaterial = new THREE.MeshBasicMaterial({
+    color: 0xffe066,
+    transparent: true,
+    opacity: 0.28,
+    depthWrite: false,
+  });
+  const reachGeometry = new THREE.BoxGeometry(TILE * 0.9, 0.04, TILE * 0.9);
+  const reachGroup = new THREE.Group();
+  const markers: THREE.Mesh[] = [];
+  for (let i = 0; i < REACH_POOL; i += 1) {
+    const marker = new THREE.Mesh(reachGeometry, reachMaterial);
+    marker.visible = false;
+    markers.push(marker);
+    reachGroup.add(marker);
+  }
+
   return {
     mesh,
+    reachGroup,
+    setReach(cells) {
+      const list = cells ?? [];
+      markers.forEach((marker, index) => {
+        const cell = list[index];
+        if (!cell) {
+          marker.visible = false;
+          return;
+        }
+        marker.position.set((cell.x + 0.5) * TILE, 0.02, (cell.y + 0.5) * TILE);
+        marker.visible = true;
+      });
+    },
     set(cell: { x: number; y: number } | null, valid: boolean): void {
       if (!cell) {
         mesh.visible = false;
@@ -40,6 +84,8 @@ export function createHover(): Hover {
     dispose(): void {
       mesh.geometry.dispose();
       material.dispose();
+      reachGeometry.dispose();
+      reachMaterial.dispose();
     },
   };
 }

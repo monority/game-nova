@@ -189,7 +189,8 @@ describe("Step128 park placement", () => {
     // Step128 measured its difference on a board where `A` had a free
     // orthogonal cell left after the camp. The stone-age opening (2026-12-05,
     // porte de pierre) fills the board differently: the camps take `(13,4)` and
-    // `(4,3)`, the only park goes to `(12,5)` at t45, and no second park has a
+    // `(4,3)`, the parks go to `(12,5)` at t50 and `(3,4)` at t51 (t45 before
+    // the Step167-bis yields), and no second park has a
     // free edge on a pile in the 400-tick window — the `distinct` tiers all
     // fall through to the canonical order and the two placements produce the
     // same trace. The preference itself is pinned above, on boards it can
@@ -200,7 +201,8 @@ describe("Step128 park placement", () => {
     const candidateParks = parksOf(candidate).slice(0, 2);
 
     expect(referenceParks.map((p) => [p.tick, p.x, p.y, p.deposits])).toEqual([
-      [45, 12, 5, ["12,4"]],
+      [50, 12, 5, ["12,4"]],
+      [51, 3, 4, ["3,3"]],
     ]);
     expect(candidateParks).toEqual(referenceParks);
     // The first camp is decided before any park and cannot move.

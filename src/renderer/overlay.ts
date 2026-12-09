@@ -14,8 +14,7 @@ import {
 import { housingCapacity } from "@/domain/population/population.js";
 import { waterBalancePerTick } from "@/domain/water/water.js";
 import { buildLogisticsMap, logisticsEfficiencyPercent } from "@/domain/logistics/logistics.js";
-import { allRoadCells } from "@/domain/road/road.js";
-import { isEligibleWorkplace } from "@/domain/jobs/jobs.js";
+import { isEligibleWorkplace, villageAccessCells } from "@/domain/jobs/jobs.js";
 import { buildingActivity } from "@/domain/building/activity.js";
 import { BUILDING_DEFINITIONS } from "@/content/buildings.js";
 
@@ -99,7 +98,7 @@ export function computeCauseWarnings(state: GameState): CauseWarning[] {
 }
 
 export function computeAccessWarnings(state: GameState): string[] {
-  const roadCells = allRoadCells(state.roads);
+  const roadCells = villageAccessCells(state);
   return Object.values(state.buildings)
     .filter(
       (building) =>

@@ -37,15 +37,26 @@ import { gatheringYieldForTick } from "@/domain/production/gathering.js";
  * flow instead of half — recorded here because it is a real softening of the
  * event, not an accident.
  */
-export const FOOD_PER_FARM_PER_TICK = 3;
-export const WATER_PER_WELL_PER_TICK = 3;
+// Step167-bis (propriétaire, 2026-12-08) : « un puits devrait au moins
+// sustenter deux maisons, voire plus » et « ça ne doit pas être aussi
+// compliqué au début ». Une maison loge 4 colons : les trois postes de survie
+// sont donc dimensionnés en MAISONS, pas en colons isolés.
+//
+// Mesuré avant : le puits donnait 3 eau/tick pour 4 bouches par maison, donc
+// UN puits ne suffisait même pas à UNE maison — c'est exactement la partie
+// perdue du propriétaire (« un puits, deux cueillettes et un camp et je n'ai
+// pas d'eau »). Maintenant : un puits = deux maisons (8 colons), une ferme =
+// trois maisons (12 bouches) et une hutte de cueillette = deux maisons
+// (8 bouches, Step167-ter) : le premier village tient sur UNE hutte.
+export const FOOD_PER_FARM_PER_TICK = 12;
+export const WATER_PER_WELL_PER_TICK = 10;
 export const FOOD_PER_COLONIST_PER_TICK = 1;
 export const WATER_PER_SERVED_COLONIST_PER_TICK = 1;
 /**
  * Primitive food trickle of the always-active Colony Center (Step015,
  * audit D4 completion): re-seeds admission after total starvation so the
  * documented terminal state (pop 0 + food 0) becomes recoverable.
- * Deliberately low-rate: a staffed farm (3/tick) always out-produces it,
+ * Deliberately low-rate: a staffed farm (12/tick) always out-produces it,
  * and the trickle alone can never sustain growth (housing + farms are
  * still required).
  */

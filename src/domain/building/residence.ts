@@ -1,8 +1,8 @@
 import {
   BUILDING_DEFINITIONS,
   maxResidenceLevel,
+  RESIDENCE_STARTING_LEVEL,
   residenceLevelDefinition,
-  type ResidenceLevelDefinition,
 } from "@/content/buildings.js";
 import { isActive, type Building } from "./building.js";
 import { compareCellsWithId } from "@/domain/shared/cells.js";
@@ -10,16 +10,35 @@ import { deductStone, deductTools } from "@/domain/resource/resource.js";
 import type { GameState } from "@/domain/simulation/state.js";
 
 /**
- * The residence ladder (Step104). One law, read by three callers: the command
- * that buys the upgrade, the population phase that counts the slots, and the
- * inspection panel that offers the button. Keeping the query here means the
- * panel can never offer an upgrade the command would refuse.
+ * The residence ladder (Step104, reworked Step167 P2). One law, read by two
+ * callers: the tick that raises every house to its age's rung, and the
+ * population phase that counts the beds. The player no longer buys a rung:
+ * houses follow the age, which is what the age doors already gate.
  */
 
-/** The level after the current one, or undefined at the top of the ladder. */
-function nextResidenceLevel(level: number): ResidenceLevelDefinition | undefined {
-  if (level >= maxResidenceLevel()) return undefined;
-  return residenceLevelDefinition(level + 1);
+/**
+ * The rung a house stands at in a given age: one level per age, capped at the
+ * top of the ladder. Age 1 → 4 beds, Age 2 → 5, Age 3 → 6 (owner decision D4).
+ */
+export function residenceLevelForAge(age: number): number {
+  return Math.min(Math.max(age, RESIDENCE_STARTING_LEVEL), maxResidenceLevel());
+}
+
+/**
+ * Tick phase: every house rises to the rung of the current age, and NEVER comes
+ * back down. A house is not improved by the player any more, so a reload cannot
+ * lose a rung and a colony that crosses an age does not have to rebuild.
+ *
+ * It runs before the material bills: the tool bill of the top rung
+ * (`payResidenceUpkeep`) must charge the level the tick just wrote, not the one
+ * the house had yesterday.
+ */
+export function writeResidenceLevels(state: GameState): void {
+  const level = residenceLevelForAge(state.age);
+  for (const building of Object.values(state.buildings)) {
+    if (building.type !== "residence") continue;
+    if (building.level < level) building.level = level;
+  }
 }
 
 /**
@@ -31,20 +50,6 @@ export function housingOf(building: Building): number {
   if (building.type !== "residence") return catalogCapacity;
   return residenceLevelDefinition(building.level)?.housing ?? catalogCapacity;
 }
-
-type ResidenceUpgradeValidation =
-  | { ok: true; next: ResidenceLevelDefinition }
-  | {
-      ok: false;
-      reason:
-        | "unknownBuilding"
-        | "notAResidence"
-        | "alreadyMaxLevel"
-        | "ageTooLow"
-        | "insufficientPlanks"
-        | "insufficientStone"
-        | "insufficientTools";
-    };
 
 /**
  * Material upkeep of the top rung (Step112, owner decision 2026-11-26: "l'entretien
@@ -109,23 +114,3 @@ export function payResidenceUpkeep(state: GameState): number {
   return unpaid;
 }
 
-/**
- * Can this house be upgraded right now? Checks, in the order the player would
- * hit them: the building exists and is a house, the ladder has a rung left, the
- * age allows that rung, and the stores can pay for it exactly.
- */
-export function validateResidenceUpgrade(
-  state: GameState,
-  id: string,
-): ResidenceUpgradeValidation {
-  const building = state.buildings[id];
-  if (!building) return { ok: false, reason: "unknownBuilding" };
-  if (building.type !== "residence") return { ok: false, reason: "notAResidence" };
-  const next = nextResidenceLevel(building.level);
-  if (!next) return { ok: false, reason: "alreadyMaxLevel" };
-  if (state.age < next.requiredAge) return { ok: false, reason: "ageTooLow" };
-  if (state.resources.planks < next.plankCost) return { ok: false, reason: "insufficientPlanks" };
-  if (state.resources.stone < next.stoneCost) return { ok: false, reason: "insufficientStone" };
-  if (state.resources.tools < next.toolCost) return { ok: false, reason: "insufficientTools" };
-  return { ok: true, next };
-}

@@ -47,6 +47,8 @@ export interface Renderer {
   pickCell(clientX: number, clientY: number): { x: number; y: number } | null;
   /** Hover feedback: highlight a cell green/red per placement validity. */
   setHover(cell: { x: number; y: number } | null, valid: boolean): void;
+  /** Trace the cells a selected post will work (hut reach). */
+  setReach(cells: ReadonlyArray<{ x: number; y: number }> | null): void;
   /** Profiling counters (Step027): render cost + allocation steady-state. */
   perfStats(): PerfStats;
   /** Re-frame the whole board above `bottomInset` px of chrome (control bar). */
@@ -67,6 +69,7 @@ export function createRenderer(container: HTMLElement, state: GameState): Render
 
   const hover = createHover();
   scene.add(hover.mesh);
+  scene.add(hover.reachGroup);
 
   const pickCell = createPicker(camera, renderer.domElement, () => state.world);
   const perf = createPerfCounters();
@@ -121,6 +124,7 @@ export function createRenderer(container: HTMLElement, state: GameState): Render
     currentOverlay: () => overlayMode,
     pickCell,
     setHover: hover.set,
+    setReach: hover.setReach,
     dispose,
     perfStats: () => perf.stats(renderer.info),
     cameraView,

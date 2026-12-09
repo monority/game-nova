@@ -12,11 +12,10 @@ import {
   deductMoney,
   deductPlanks,
   deductStone,
-  deductTools,
   deductWater,
   deductWood,
 } from "@/domain/resource/resource.js";
-import { validateResidenceUpgrade } from "@/domain/building/residence.js";
+import { placeColonyCenter } from "./opening.js";
 import { canAdvanceAge, hasTech } from "@/domain/progression/progression.js";
 import { TECH_DEFINITIONS } from "@/content/techs.js";
 import { maxAge } from "@/content/progression.js";
@@ -36,7 +35,6 @@ export type Command =
   | { kind: "removeBuilding"; id: string }
   | { kind: "removeRoads"; cells: readonly string[] }
   | { kind: "setBuildingActive"; id: string; active: boolean }
-  | { kind: "upgradeResidence"; id: string }
   | { kind: "researchTech"; techId: string }
   | { kind: "advanceAge" }
   | { kind: "configureEvents"; enabled: boolean; frequency: EventFrequency };
@@ -57,8 +55,6 @@ export function applyCommand(state: GameState, command: Command): CommandResult 
       return applyRemoveRoads(state, command.cells);
     case "setBuildingActive":
       return applySetBuildingActive(state, command.id, command.active);
-    case "upgradeResidence":
-      return applyUpgradeResidence(state, command.id);
     case "researchTech":
       return applyResearchTech(state, command.techId);
     case "advanceAge":
@@ -77,6 +73,13 @@ function applyPlaceBuilding(
   const validation: PlacementValidation = validatePlacement(state, type, x, y);
   if (!validation.ok) return validation;
 
+  // The anchor (Step167): free, fixed id, no construction wait, and the
+  // placement itself seeds the grounds — none of the priced path applies.
+  if (type === "colonyCenter") {
+    placeColonyCenter(state, x, y);
+    return { ok: true };
+  }
+
   const definition = BUILDING_DEFINITIONS[type];
   // The material price of the CURRENT age (Age 1 timber, Age 2 planks for the
   // light buildings): the same helper validation checked, so the two cannot
@@ -94,25 +97,6 @@ function applyPlaceBuilding(
   const id = `building-${state.buildingCounter}`;
   state.buildingCounter += 1;
   state.buildings[id] = createBuilding(id, type, x, y);
-  return { ok: true };
-}
-
-/**
- * Buy the next rung of a house (Step104). Same contract as placement: the
- * validation runs first, then the stores are deducted atomically, then the
- * level moves. An upgrade is instant — the two-tick wait belongs to the
- * building, not to the materials already on site.
- */
-function applyUpgradeResidence(state: GameState, id: string): CommandResult {
-  const building = state.buildings[id];
-  if (!building) return { ok: false, reason: "unknownBuilding" };
-  const validation = validateResidenceUpgrade(state, id);
-  if (!validation.ok) return validation;
-  const { next } = validation;
-  deductPlanks(state.resources, next.plankCost);
-  deductStone(state.resources, next.stoneCost);
-  deductTools(state.resources, next.toolCost);
-  building.level = next.level;
   return { ok: true };
 }
 

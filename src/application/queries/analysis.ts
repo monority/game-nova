@@ -25,7 +25,7 @@ import { toolBillAlert } from "./alerts/tools.js";
 import { isAlert, type Alert } from "./alerts/types.js";
 import { waterPressureAlert, waterServedAlert, waterStorageAlert } from "./alerts/water.js";
 import { woodAlerts } from "./alerts/wood.js";
-import { workforceAlerts } from "./alerts/workforce.js";
+import { discontentAlert, workforceAlerts } from "./alerts/workforce.js";
 
 /**
  * Derived analysis views (docs/DATA-CONTRACTS.md §5, docs/game/09-UI-UX.md).
@@ -218,6 +218,13 @@ export function getAlerts(
   summaries: Record<SurvivalResource, ResourceForecast> = getResourceSummaries(state),
   staffing?: StaffingOverview,
 ): Alert[] {
+  // Step167 : sans Centre, il n'y a pas de colonie à avertir. Le village de
+  // départ est VIDE et le joueur n'a pas encore posé son ancre : les alertes
+  // de famine et de grenier décrivent alors un village qui n'existe pas (mesuré
+  // sur le premier écran : trois lignes rouges avant le premier geste). La note
+  // de départ nomme l'action, et les alertes reviennent au tick qui suit la pose.
+  const hasAnchor = Object.values(state.buildings).some((b) => b.type === "colonyCenter");
+  if (!hasAnchor) return [];
   return [
     ...eventAlerts(state),
     foodCountdownAlert(state, summaries),
@@ -232,5 +239,9 @@ export function getAlerts(
     moneyAlert(state),
     ...environmentAlerts(state),
     ...workforceAlerts(state, staffing),
+    // Step167 P3: the mood last, after the causes that lower it: by the time
+    // the player reads "a colonist leaves in 12 ticks", the missing bed, food
+    // or water is already named above.
+    discontentAlert(state),
   ].filter(isAlert);
 }

@@ -12,8 +12,11 @@ export const PLAYER_SECTION = {
   money: "Argent",
 } as const;
 
+import type { SatisfactionPalier } from "@/domain/population/satisfaction.js";
+
 export const PLAYER_LABEL = {
   population: "Population",
+  satisfaction: "Satisfaction",
   workers: "Ouvriers",
   food: "Nourriture",
   lean: "Saison maigre",
@@ -31,6 +34,8 @@ export const PLAYER_TITLE = {
   clock: "Saison et ticks restants avant la suivante.",
   population:
     "Colons / couchages. Un nouveau colon n'arrive que si un lit, de la nourriture et de l'eau sont disponibles.",
+  satisfaction:
+    "Part des habitants dont les besoins sont couverts : manger, boire et un lit. Sous 50 % pendant 60 ticks, un habitant part.",
   workers:
     "Postes couverts par un ouvrier / postes de la colonie. Chaque colon peut tenir un poste.",
   food: "Nourriture stockée / capacité du grenier. Un colon mange 1 nourriture par tick.",
@@ -47,6 +52,14 @@ export const PLAYER_TITLE = {
 } as const;
 
 /** Reserve status in the player's words, not the doctrine's. */
+export const SATISFACTION_PALIER_LABEL: Record<SatisfactionPalier, string> = {
+  precaire: "Précaire",
+  fragile: "Fragile",
+  correct: "Correct",
+  prospere: "Prospère",
+};
+
+/** The reserve status in the player's words, not the doctrine's. */
 export const RESERVE_DETAIL = {
   deficit: "réserve en déficit",
   thin: "réserve mince",
@@ -78,6 +91,36 @@ export function staffedLine(staffed: number, eligible: number): string {
 
 export function housingFullLine(): string {
   return "couchages pleins — aucun nouveau colon";
+}
+
+/**
+ * The bar's own line: the percentage the player asked for, and the band its
+ * name gives to the age doors. One line, because the panel has no height to
+ * spend — the band is part of the value, not a second sentence.
+ */
+export function satisfactionValueLine(percent: number, palier: string): string {
+  return `${percent} % · ${palier}`;
+}
+
+/**
+ * WHY the bar is where it is, when there is a cause to act on this tick: the
+ * countdown before a departure, and how many have no roof. `null` while the
+ * village is content — a line that always speaks becomes furniture.
+ */
+export function satisfactionDetailLine(input: {
+  departure: number | null;
+  homeless: number;
+}): string | null {
+  const pieces: string[] = [];
+  if (input.departure !== null) {
+    pieces.push(
+      input.departure === 0
+        ? "un habitant part maintenant"
+        : `un habitant partira dans ${input.departure} ticks`,
+    );
+  }
+  if (input.homeless > 0) pieces.push(`${input.homeless} sans toit`);
+  return pieces.length > 0 ? pieces.join(" · ") : null;
 }
 
 export function spareHandsLine(count: number): string {

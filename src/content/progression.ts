@@ -13,7 +13,8 @@ export type MilestoneDimension =
   | "housing"
   | "treasury"
   | "techs"
-  | "stock";
+  | "stock"
+  | "satisfaction";
 
 export interface MilestoneDefinition {
   id: string;
@@ -24,6 +25,13 @@ export interface MilestoneDefinition {
   buildingType?: BuildingType;
   /** Required by the `stock` dimension: which stored good the age asks for. */
   resource?: "food" | "water" | "wood" | "stone" | "planks";
+  /**
+   * Required by the `satisfaction` dimension (Step167 P4): how many ticks the
+   * reading must HOLD at the threshold before the row turns. A percentage read
+   * on one tick is a photograph; an age door asks that the village can stay in
+   * the band, which is what `state.satisfactionPalierTicks` counts.
+   */
+  ticks?: number;
 }
 
 export const STARTING_AGE = 1;
@@ -59,47 +67,39 @@ export const AGE_NAMES: Record<number, string> = {
  */
 export const AGE_MILESTONES: Record<number, MilestoneDefinition[]> = {
   1: [
-    // Step154 lot 2 : la porte de pierre demandait huit habitants, huit
-    // bâtiments, trente nourritures et trois technologies — trois conditions
-    // déjà vraies à l'ouverture (dix colons, vingt-deux bâtiments, soixante
-    // nourritures), donc l'âge ne tenait qu'à une course au bois. La porte
-    // demande maintenant ce que l'âge de pierre doit PRODUIRE : doubler le
-    // hameau (14 habitants), un vrai village (24 bâtiments), un grenier qui
-    // passe la saison maigre (100) et deux découvertes sur les trois du
-    // catalogue — la troisième, `tradeRoutes`, attend l'âge 2, où l'argent
-    // existe et où son effet (+1 commerce par atelier connecté) mord enfin.
+    // Step167 P4 (propriétaire, 2026-12-08) : la porte de l'âge 1 demande ce
+    // que le village VIDE doit devenir — vingt habitants, et un palier de
+    // satisfaction tenu assez longtemps pour que ce ne soit pas une
+    // photographie. Les quatre jalons de Step154 (14 habitants, 24 bâtiments,
+    // grenier 100, 2 technologies) mesuraient le plateau D2 de vingt-deux
+    // bâtiments livrés ; mesuré sur la carte vide du jeu (24 × 24, 240 bois),
+    // le village atteint 56 bouches à 100 % de satisfaction au tick 90 et ne
+    // tient JAMAIS un grenier de 100 — il mange 56/tick. La porte du grenier
+    // n'était pas difficile, elle était impossible : c'est le cas que P5
+    // annonçait ("si le gouverneur ne peut pas y arriver, c'est la porte qui
+    // est fausse").
     //
-    // Le seuil du grenier est mesuré, pas rond : cent unités est ce que cinq
-    // fermes (le compte que la porte demande à 14 bouches) tiennent à
-    // l'équilibre d'HIVER — `(21 × 0,95 − 14) / 0,05 = 119` — là où 120
-    // frôlait ce plafond et se refermait dès la première saison maigre
-    // (mesuré : `far` plafonne à 113 avec sept fermes, porte jamais franchie
-    // en 400 ticks). Un seuil que la loi de conservation ne peut pas tenir en
-    // hiver n'est pas une porte, c'est un piège.
-    { id: "pop14", label: "Population 14", dimension: "population", threshold: 14 },
-    { id: "bld24", label: "24 bâtiments opérationnels", dimension: "buildings", threshold: 24 },
-    { id: "food100", label: "Nourriture 100", dimension: "stock", threshold: 100, resource: "food" },
-    { id: "tech2", label: "2 technologies recherchées", dimension: "techs", threshold: 2 },
+    // Les seuils 70 et 85 sont les planchers des paliers `correct` et
+    // `prospere` ; `progression.test` les compare à `satisfactionPalier`, pour
+    // que la porte ne puisse pas dériver de la barre qu'elle lit.
+    { id: "pop20", label: "20 habitants", dimension: "population", threshold: 20 },
+    {
+      id: "satCorrect",
+      label: "Satisfaction 70 % tenue 30 ticks",
+      dimension: "satisfaction",
+      threshold: 70,
+      ticks: 30,
+    },
   ],
   2: [
-    { id: "pop15", label: "Population 15", dimension: "population", threshold: 15 },
-    { id: "bld14", label: "14 bâtiments opérationnels", dimension: "buildings", threshold: 14 },
-    // Step070/071: the gate must sit UNDER the lean season's trough, not on it.
-    // A granary of 180-240 peaks at 169 and bottoms at 120 at pop 24, and the
-    // smaller Age-2 colony bottoms around 83 — a 90-unit gate passed or failed
-    // depending on which tick the player looked (measured: 83 at the moment the
-    // run asked, having held 120 the month before).
-    // Step076: 60 was challenged as "true at boot, false a tick later" — the
-    // D2 opening holds exactly 60. Measured, it is not knife-edge in play: with
-    // its five farms the opening settles at 23 food (production 11 against 10
-    // eaten and ~1.5 spoiled per tick), with six at 72, with seven at 122. So
-    // the gate asks ONE extra farm, and any threshold between 24 and 71 asks
-    // the very same farm — lowering it to 45 would remove no work, only move
-    // the tick at which the row turns red again. 60 is kept, mid-range.
-    { id: "food60", label: "Nourriture 60", dimension: "stock", threshold: 60, resource: "food" },
-    { id: "tech5", label: "5 technologies recherchées", dimension: "techs", threshold: 5 },
-    // Step065: the market milestone went with the market itself. Age 2 is
-    // again the four Step021 dimensions (pop / buildings / food / techs).
+    { id: "pop50", label: "50 habitants", dimension: "population", threshold: 50 },
+    {
+      id: "satProspere",
+      label: "Satisfaction 85 % tenue 60 ticks",
+      dimension: "satisfaction",
+      threshold: 85,
+      ticks: 60,
+    },
   ],
   // Step035: Age-3 prosperity, thresholds from the measured sustained
   // endgame (pop24, 56 buildings, stable from t400). The set today is

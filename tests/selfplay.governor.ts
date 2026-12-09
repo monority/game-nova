@@ -21,8 +21,9 @@ import { canAdvanceAge } from "@/domain/progression/progression.js";
 import { moneyExists } from "@/domain/economy/economy.js";
 import { foodCapacity, waterCapacity } from "@/domain/storage/storage.js";
 import { housingCapacity } from "@/domain/population/population.js";
-import { validateResidenceUpgrade } from "@/domain/building/residence.js";
+import { COMFORT_POPULATION_PER_PARK } from "@/domain/population/satisfaction.js";
 import { isActive } from "@/domain/building/building.js";
+import { maxResidenceLevel, residenceLevelDefinition } from "@/content/buildings.js";
 import { canPay, retireDeadHuts } from "./selfplay.stoneage.js";
 import { applyMothballBands, type MothballReport } from "./selfplay.mothballs.js";
 import { growthGroups, groupOf, planOrder, type GrowthDeps } from "./selfplay.growth.js";
@@ -117,9 +118,6 @@ export const SELFPLAY_CONFIG = {
 
 export const SELFPLAY_TICK_BUDGET = 1500;
 
-/** Step106: how the scripted player regards the residence ladder. */
-export type ResidenceUpgradePolicy = "never" | "prefer" | "planksShort" | "depth";
-
 /**
  * Step107: the postures the learner is allowed to try. Each field is a
  * decision the shipped governor takes once, in a rule that can never revisit
@@ -191,6 +189,14 @@ export type BuildGroup = "housing" | "farm" | "well" | "industry" | "park";
  *    tools and planks are the binding constraint.
  */
 export const BUILD_ORDERS: Record<FixedBuildOrder, BuildGroup[]> = {
+  // Step167 P5 : l'ordre du village — toit, puis PUITS, puis ferme. Une maison
+  // apporte quatre ou cinq bouches d'un coup ; l'eau doit arriver avant la
+  // nourriture, sinon la colonie boit son stock et se vide (mesuré : eau 0,
+  // satisfaction 0, 35 → 31 bouches).
+
+  // Step167 P5 : le toit d'abord, puis la ferme, puis le puits. Les puits
+  // passaient devant dans un premier essai : mesuré, douze puits (36) pour sept
+  // fermes, bois zéro, **nourriture zéro** et colonie figée à 29 bouches.
   shipped: ["housing", "farm", "well", "industry", "park"],
   foodFirst: ["farm", "well", "housing", "industry", "park"],
   industryFirst: ["industry", "housing", "farm", "well", "park"],
@@ -340,7 +346,12 @@ function readGroups(state: GameState): {
     ratio(countType(state, "farm"), reserve.farms),
   );
   const waterTicks = pop === 0 ? 0 : state.resources.water / pop;
-  const wellsWanted = Math.ceil(pop / nominalWaterPerWell(state)) + 1;
+  // Step167 P5 : l'eau se mesure sur les LITS en plus des bouches. Une maison
+  // ouvre quatre ou cinq bouches d'un coup : compter les puits sur la
+  // population seule laissait la colonie « à l'équilibre » à 27 bouches et
+  // 27 eau servie, avec trente-deux lits à remplir et un stock à zéro.
+  const wellsWanted =
+    Math.ceil(Math.max(pop, housingCapacity(state)) / nominalWaterPerWell(state)) + 1;
   const waterDeficit = Math.max(
     ratio(waterTicks, 2),
     ratio(countType(state, "well"), wellsWanted),
@@ -566,9 +577,6 @@ export const BEST_MEASURED_TUNING: GovernorTuning = {
   ordering: "foodFirst",
 };
 
-/** The ladder order that best posture carries (`prefer`, not `depth`). */
-export const BEST_MEASURED_RESIDENCE: ResidenceUpgradePolicy = "prefer";
-
 /**
  * Step114: the player that reads its own colony every tick instead of carrying
  * a sequence in its head. Same three switches Step113 elected, and the only
@@ -586,9 +594,6 @@ export const ADAPTIVE_TUNING: GovernorTuning = {
   ordering: "urgency",
 };
 
-/** The ladder order the adaptive player carries (the one Step113 elected). */
-export const ADAPTIVE_RESIDENCE: ResidenceUpgradePolicy = "prefer";
-
 /**
  * Step115: the same player with the reference hierarchy (see `layeredOrder`).
  * Named rather than made the default for the same reason as every posture
@@ -600,9 +605,6 @@ export const LAYERED_TUNING: GovernorTuning = {
   advance: "opportunist",
   ordering: "layered",
 };
-
-/** The ladder order the layered player carries (unchanged, `prefer`). */
-export const LAYERED_RESIDENCE: ResidenceUpgradePolicy = "prefer";
 
 /**
  * Step114: the three measuring maps, exported so a guard and the learner play
@@ -652,52 +654,6 @@ export const BENCH_MAPS: { name: string; config: WorldConfig }[] = [
   },
 ];
 
-/**
- * Step106: pay for one slot by raising a house instead of sprawling. Cheapest
- * rung first, so stone is spread over the settlement rather than hoisted into
- * one tower, and only operational houses — an unfinished house has no slots
- * yet, so upgrading it would buy capacity nobody can sleep in. The command
- * validates the rung, the age and the stores: the governor proposes, the game
- * law decides (age 3 gates the tools rung, which is why this is exported: the
- * bench replays it after a directed age transition).
- *
- * Step111: `depth` hoists the HIGHEST house first instead, so one house reaches
- * the last rung before the next one starts climbing. Step110 measured that the
- * breadth-first order never reaches it at all (37-39 slots, every one level 2),
- * so the ladder mark needs this order to find out whether the rung is reachable
- * by playing well or is out of reach whatever the player does. Still the
- * harness's player policy, not a game rule: nothing in `src/` calls it.
- */
-export function upgradeCheapestResidence(
-  state: GameState,
-  depth = false,
-  // Step120: the secondary-spend half of the tool policy. A rung paid in tools
-  // competes with the bill that keeps every post working, so a player that
-  // reads the bill buys the rung only when the stock still covers the bill
-  // afterwards. Off by default: every caller written before Step120 keeps the
-  // player it described.
-  protectReserve = false,
-): boolean {
-  const houses = Object.values(state.buildings)
-    .filter((b) => b.type === "residence" && isActive(b))
-    .sort((a, b) =>
-      depth
-        ? b.level - a.level || a.y - b.y || a.x - b.x
-        : a.level - b.level || a.y - b.y || a.x - b.x,
-    );
-  for (const house of houses) {
-    const verdict = validateResidenceUpgrade(state, house.id);
-    if (!verdict.ok) continue;
-    if (protectReserve && verdict.next.toolCost > 0) {
-      // The rung is deferred, not cancelled: once the reserve covers the bill
-      // again the same call buys it (the condition is re-read every tick).
-      const bill = readToolReserve(state).bill;
-      if (state.resources.tools - verdict.next.toolCost < bill) continue;
-    }
-    return applyCommand(state, { kind: "upgradeResidence", id: house.id }).ok;
-  }
-  return false;
-}
 /**
  * Research order for the automated player (Step071). The three Age-1 techs
  * come first because the Age-1 gate needs three, then the rest of the catalog
@@ -1379,6 +1335,63 @@ interface PlayResult {
 }
 
 /**
+ * Step167 P5 : où le gouverneur pose son Centre sur une carte vide.
+ *
+ * One deterministic site, so every measurement of the village start plays the
+ * same board: the free, non-deposit cell that minimises the distance to the
+ * nearest foraging ground PLUS the pattern to the nearest wood deposit, ties
+ * broken by row then column. The Center is free and operational from the pose
+ * (Step167 P1), and placing it also seeds the grounds the player will eat from.
+ *
+ * "Stratégique" is the owner's word for this: the village must reach food
+ * before anything else, because the five offered colonists eat from tick 1.
+ */
+/**
+ * Step167 P5 : les lits que la colonie aura quand l'âge monte d'un cran.
+ *
+ * `writeResidenceLevels` écrit le niveau de l'âge sur chaque maison, donc la
+ * montée n'ajoute rien : elle transforme tous les lits existants d'un coup
+ * (4 → 5 à l'âge 2, 5 → 6 à l'âge 3). C'est ce nombre-là que les puits doivent
+ * couvrir AVANT la porte, pas les bouches du moment.
+ */
+function bedsAfterRise(state: GameState): number {
+  const level = Math.min(state.age + 1, maxResidenceLevel());
+  const housing = residenceLevelDefinition(level)?.housing ?? 0;
+  return Object.values(state.buildings).filter((b) => b.type === "residence" && isActive(b)).length * housing;
+}
+
+function placeStartingCenter(state: GameState): void {
+  const grounds = Object.keys(state.foodDeposits);
+  const wood = Object.keys(state.woodDeposits);
+  let best: { x: number; y: number; score: number } | null = null;
+  for (let y = 0; y < state.world.height; y++) {
+    for (let x = 0; x < state.world.width; x++) {
+      const key = `${x},${y}`;
+      if (state.world.blockedCells[key]) continue;
+      if (state.woodDeposits[key] || state.stoneDeposits[key] || state.foodDeposits[key]) continue;
+      const toFood = nearestDistance(grounds, x, y);
+      const toWood = nearestDistance(wood, x, y);
+      const score = toFood + toWood;
+      if (!best || score < best.score || (score === best.score && (y < best.y || (y === best.y && x < best.x)))) {
+        best = { x, y, score };
+      }
+    }
+  }
+  if (!best) throw new Error("the village board has no free cell for the Center");
+  const result = applyCommand(state, { kind: "placeBuilding", type: "colonyCenter", x: best.x, y: best.y });
+  if (!result.ok) throw new Error("the Center was refused: " + result.reason);
+}
+
+function nearestDistance(cells: string[], x: number, y: number): number {
+  let nearest = Number.POSITIVE_INFINITY;
+  for (const cell of cells) {
+    const [cx, cy] = cell.split(",").map(Number);
+    nearest = Math.min(nearest, Math.abs((cx ?? 0) - x) + Math.abs((cy ?? 0) - y));
+  }
+  return nearest === Number.POSITIVE_INFINITY ? 0 : nearest;
+}
+
+/**
  * Les réglages d'une partie jouée par le banc : 24 valeurs NOMMÉES en un objet.
  *
  * Elles étaient 24 paramètres POSITIONNELS, appelés ainsi trente-cinq fois dans
@@ -1412,8 +1425,6 @@ export interface PlayOptions {
   policy?: IndustryAllocationPolicy;
   /** W1-C1 : enregistrement des flux par tick (lecture seule). */
   flows?: TickFlows;
-  /** Step106 : le joueur connaît-il l'échelle des logements ? `never` = livré. */
-  residencePolicy?: ResidenceUpgradePolicy;
   /** Step107 : la posture du joueur (ateliers, extracteurs, ordre, avance). */
   tuning?: GovernorTuning;
   /** Step120 : le joueur lit-il la facture d'outils qui arrive ? */
@@ -1436,6 +1447,12 @@ export interface PlayOptions {
   bankingRule?: "shipped" | "grow";
   /** P0 : le joueur déménage son camp quand sa pile est morte. */
   relocateCamp?: boolean;
+  /**
+   * Step167 P5 : le plateau de départ. `d2` = la colonie livrée depuis Step021
+   * (le banc historique) ; `village` = la carte vide de Step167, où le joueur
+   * pose lui-même son Centre. Défaut `d2`, donc aucun appelant existant ne bouge.
+   */
+  opening?: "d2" | "village";
 }
 
 export function playGame({
@@ -1461,17 +1478,6 @@ export function playGame({
   // moves, and the three reference assertions keep their baseline.
   policy = "conditional-wood" as IndustryAllocationPolicy,
   flows,
-  // Step106: does the scripted player know the residence ladder at all? The
-  // shipped value stays `never`, so every guard above keeps describing the
-  // colony it described before Step104. The two other postures measure what
-  // the ladder is worth (docs/roadmap/Step106-governor-residence-ladder.md)
-  // instead of taking the claim on faith:
-  //  - `prefer`  buys the rung before the parcel whenever slots are short;
-  //  - `planksShort` keeps the parcel first and treats the rung as insurance,
-  //    buying it only when a house cannot be paid for in planks;
-  //  - `depth` (Step111) is `prefer` that hoists the tallest house first, so a
-  //    house can reach the top rung instead of the whole quarter reaching 2.
-  residencePolicy = "never" as ResidenceUpgradePolicy,
   // Step107: the postures the learner may try. Default = the shipped player,
   // so this parameter cannot move a guard that does not ask for it.
   tuning = SHIPPED_TUNING,
@@ -1519,8 +1525,14 @@ export function playGame({
   //    est le joueur « la colonie d'abord ». C'est la seule façon de mesurer
   //    P2 sans toucher à un rendement dans `src/`.
   //
-  // Défaut `shipped`, donc aucun appelant existant ne bouge.
-  bankingRule = "shipped" as "shipped" | "grow",
+  // Défaut `shipped`, donc aucun appelant existant ne bouge — sauf le village
+  // de Step167, qui n'a plus rien à banquer : ses portes d'âge (P4) ne
+  // demandent plus une seule technologie, donc la course à la recherche ne
+  // mène nulle part. Mesuré sur la carte vide : avec `shipped`, le banc monte
+  // quatre ateliers pour la banque, la pollution atteint 64 et le village meurt
+  // d'air ; avec `grow`, il tient 70 bouches à 100 % (plan §14.3).
+  opening = "d2" as "d2" | "village",
+  bankingRule = (opening === "village" ? "grow" : "shipped") as "shipped" | "grow",
   // P0 (2026-12-04) : le joueur déménage-t-il son camp quand sa pile est morte ?
   // Défaut FAUX, donc aucun pin des Steps 032–151 ne bouge : c'est le banc qui
   // mesure la compétence, pas le jeu. Le geste est celui d'un joueur de pierre :
@@ -1528,7 +1540,8 @@ export function playGame({
   // grosse pile vivante, sur une route.
   relocateCamp = true,
 }: PlayOptions = {}): PlayResult {
-  const state = createInitialState(config);
+  const state = createInitialState(config, opening === "village" ? { opening } : {});
+  if (opening === "village") placeStartingCenter(state);
   const seenBuilds = new Set<string>();
   if (events) {
     // Step047 guard: the documented governor doctrine must survive the
@@ -1548,12 +1561,6 @@ export function playGame({
     }
   };
 
-  const tryUpgradeResidence = (): boolean =>
-    upgradeCheapestResidence(
-      state,
-      residencePolicy === "depth",
-      toolPolicy === "guardAndRung" || toolPolicy === "rungOnly",
-    );
   // Les cinq groupes de croissance ont besoin de ces gestes, pas de la boucle :
   // ils les reçoivent (voir `selfplay.growth.ts`).
   const growthDeps: GrowthDeps = {
@@ -1562,7 +1569,6 @@ export function playGame({
     buildNearDeposit: (type, deposits, road, reserve) =>
       tryBuildNearDeposit(state, type, deposits, road, reserve, depositPolicy),
     buildPark: () => tryBuildPark(state, parkPlacement),
-    upgrade: tryUpgradeResidence,
     foodGround: () => foodGround(state),
   };
 
@@ -1650,14 +1656,30 @@ export function playGame({
     // Les cinq groupes de croissance, leurs conditions et la porte du parc
     // vivent dans `selfplay.growth.ts` ; la boucle ne garde que l'ordre des
     // groupes et le noyau fixe ci-dessous.
+    // Step167 P5 : le village a besoin d'une chaîne de bois qui grandit avec
+    // lui. Mesuré sur la carte vide avec `campCap: 1` (le plancher du plateau
+    // D2) : la forêt tombe à zéro dès le tick 100, plus un puits ne se paie, la
+    // colonie se fige à 35 bouches puis se vide. Un camp par dizaine de bouches
+    // la tenait debout ; le plancher du banc reste le même pour D2.
+    const campCapNow =
+      opening === "village" ? Math.max(campCap, Math.ceil(state.population / 10)) : campCap;
     const growth = growthGroups({
       deps: growthDeps,
       state,
       banking,
       capNow,
       reserve,
-      campCap,
-      residencePolicy,
+      campCap: campCapNow,
+      // Step167 P5 : le village prépare l'eau de la marche que la porte d'âge
+      // va ouvrir. Hors village, `bedsAhead` reste la capacité du moment :
+      // c'est la porte du PARC, et la changer achèterait quatre parcs au tick
+      // 11 sur D2 (mesuré). L'eau, elle, lit `waterBeds` sur les deux plateaux
+      // depuis Step167-bis : les maisons dorment quatre lits (puis cinq à
+      // l'âge 2), donc une ligne qui vise la capacité du moment s'arrête à 7
+      // puits quand la porte en exige 8 (`wells × 10 > 70`) et reste en âge 1
+      // pour toujours (mesuré : 56 bouches, 100 %, 600 ticks, aucune porte).
+      bedsAhead: opening === "village" ? bedsAfterRise(state) : housingCapacity(state),
+      waterBeds: bedsAfterRise(state),
     });
     const group = (name: BuildGroup) => groupOf(growth, name);
 
@@ -1735,15 +1757,25 @@ export function playGame({
       // parc passe devant le second camp, rien d'autre ne bouge. OÙ il se
       // présente est `planOrder` (selfplay.growth.ts), pour que la décision se
       // pin sur un état construit au lieu d'une partie entière.
-      ...planOrder(buildOrderFor(state, tuning.ordering), {
-        parkPriority,
-        parkGate: growth.parkGate,
-        secondCampNext: growth.secondCampNext,
-      }).flatMap((entry) =>
-        entry === "parkHoist"
-          ? [[true, () => tryBuildPark(state, parkPlacement)] as [boolean, () => boolean]]
-          : group(entry),
-      ),
+      ...planOrder(
+        buildOrderFor(state, tuning.ordering),
+        {
+          parkPriority,
+          parkGate: growth.parkGate,
+          secondCampNext: growth.secondCampNext,
+        },
+        // Step167 P5 : le village hisse le puits quand ses puits ne couvrent
+        // plus ses bouches. Hors village, la ligne est fausse et les pins des
+        // Steps032–166 gardent leur ordre daté.
+        opening === "village" &&
+          countType(state, "well") * nominalWaterPerWell(state) < state.population,
+      ).flatMap((entry) => {
+        if (entry === "parkHoist") {
+          return [[true, () => tryBuildPark(state, parkPlacement)] as [boolean, () => boolean]];
+        }
+        if (entry === "wellHoist") return group("well");
+        return group(entry);
+      }),
     ];
     for (const [cond, fn] of options) {
       if (cond && fn()) break;
@@ -1768,9 +1800,29 @@ export function playGame({
     // ceiling, and Age 3's milestones stay satisfied, so an unguarded loop
     // walked the colony into an Age 4 the catalog does not describe — a
     // harness question (where does the AI stop?), not a game rule to change.
+    // Step167 P5 : le village joue les trois âges (la porte 2 → 3 est mesurée,
+    // et `advance: "shipped"` s'arrête à l'âge 2 par construction). Mesuré sur
+    // la carte vide : sans cette ligne, le village tient 70 bouches à 100 % de
+    // satisfaction et ne franchit jamais l'âge 3 — le banc s'arrête sur sa
+    // propre posture, pas sur une loi du jeu.
     const mayAdvance =
-      tuning.advance === "opportunist" ? state.age < 3 : state.age === 1;
-    if (canAdvanceAge(state) && mayAdvance) {
+      opening === "village" || tuning.advance === "opportunist" ? state.age < 3 : state.age === 1;
+    // Step167 P5 : on ne franchit pas une porte qu'on ne tiendra pas. L'âge
+    // suivant écrit un niveau de plus sur TOUTES les maisons (4 → 5 lits à
+    // l'âge 2), donc les bouches gagnées arrivent d'un coup : le joueur attend
+    // que les puits couvrent les lits qui vont s'ouvrir.
+    const nextAgeBeds = bedsAfterRise(state);
+    const waterHoldsNextAge =
+      countType(state, "well") * nominalWaterPerWell(state) > nextAgeBeds;
+    // Step167 P5 : la même règle vaut pour le CONFORT. L'âge 3 demande un parc
+    // par dix habitants ; sans ce garde-fou, mesuré sur la carte vide, le
+    // village franchit la porte au tick 79 avec trois parcs pour 84 bouches et
+    // sa barre tombe à 0 % au tick suivant. On ne franchit pas une porte qu'on
+    // ne tiendra pas — c'est la règle de l'eau, étendue au besoin neuf.
+    const parks = countType(state, "park");
+    const parksHoldNextAge =
+      state.age + 1 < 3 || parks * COMFORT_POPULATION_PER_PARK >= nextAgeBeds;
+    if (canAdvanceAge(state) && mayAdvance && waterHoldsNextAge && parksHoldNextAge) {
       mark("ready");
       mustOk(applyCommand(state, { kind: "advanceAge" }));
       mark("age2");
@@ -1787,6 +1839,15 @@ export function playGame({
     // six des douze bois et pop 12 tombe au tick 10), et le banc se coupait
     // avant la boucle qu'il existe pour prouver. C'est le commentaire
     // ci-dessus qui est la règle ; la ligne l'applique enfin.
+    // Step167 (propriétaire, 2026-12-08) : « on se concentre uniquement sur
+    // l'âge 1 ». Le village mesure donc SA porte — `ready`, la porte de l'âge 1
+    // tenue — et s'arrête là : la suite (âge 2, confort) est un autre chantier,
+    // et la mélanger à cette mesure cacherait la seule chose qu'on regarde.
+    if (stopEarly && opening === "village" && seen.has("ready")) {
+      expectLosslessIncludingTransient(state);
+      mark("save-mid");
+      break;
+    }
     if (stopEarly && seen.has("pop12") && seen.has("age2")) {
       expectLosslessIncludingTransient(state);
       mark("save-mid");

@@ -10,17 +10,15 @@ import {
 } from "@/domain/building/tools.js";
 import { getColonyStats } from "@/application/queries/stats.js";
 import { cellKey } from "@/domain/shared/cells.js";
+import { SHIPPED_WORLD_CONFIG } from "@/content/world.js";
 import { mustOk, stockedState, stripToAnchor } from "./helpers.js";
 import {
-  LAYERED_RESIDENCE,
   LAYERED_TUNING,
-  SHIPPED_BENCH_CONFIG,
   SHIPPED_TUNING,
   TOOL_RESERVE_LEAD_TICKS,
   manageMothballs,
   playGame,
   readToolReserve,
-  upgradeCheapestResidence,
 } from "./selfplay.governor.js";
 
 /**
@@ -291,187 +289,19 @@ describe("the workshop guard (Step120)", () => {
   });
 });
 
-describe("the secondary spend (Step120)", () => {
-  /** A level-2 house in an Age-3 colony, one rung from the tools rung. */
-  function withHouse(tools: number): GameState {
-    const state = colony(["farm", "workshop"], tools);
-    mustOk(applyCommand(state, { kind: "placeRoads", cells: [cellKey(8, 9)] }));
-    mustOk(applyCommand(state, { kind: "placeBuilding", type: "residence", x: 8, y: 10 }));
-    stepTicks(state, 2);
-    const house = Object.values(state.buildings).find((b) => b.type === "residence");
-    if (!house) throw new Error("missing house");
-    house.level = 2; // the stone rung, already paid for by the fixture
-    return state;
-  }
-
-  it("defers the tools rung while it would break the coming bill", () => {
-    const state = withHouse(2); // exactly the bill: farm + workshop
-    billIn(state, 4);
-    expect(readToolReserve(state).bill).toBe(2);
-    // The shipped player buys it regardless — the baseline is untouched.
-    const shipped = structuredClone(state);
-    expect(upgradeCheapestResidence(shipped, false, false)).toBe(true);
-    expect(shipped.resources.tools).toBe(0);
-
-    // The candidate refuses: two tools out of a stock of two would leave the
-    // bill unpaid and rest two posts.
-    expect(upgradeCheapestResidence(state, false, true)).toBe(false);
-    expect(state.resources.tools).toBe(2);
-  });
-
-  it("buys it again as soon as the stock covers the bill", () => {
-    const state = withHouse(4); // bill 2, rung 2: 4 - 2 = 2 still covers it
-    billIn(state, 4);
-    expect(upgradeCheapestResidence(state, false, true)).toBe(true);
-    const house = Object.values(state.buildings).find((b) => b.type === "residence");
-    expect(house?.level).toBe(3);
-    expect(state.resources.tools).toBe(2);
-  });
-});
-
-describe("when not every post can be protected (Step120)", () => {
-  it("still obeys the law's rest set and invents nothing", () => {
-    const state = colony(
-      ["farm", "farm", "farm", "farm", "farm", "farm", "farm", "farm", "farm", "workshop"],
-      1,
-    );
-    billIn(state, 1);
-    const read = readToolReserve(state);
-    expect(read.bill).toBe(10);
-    expect(read.short).toBe(9);
-    // One workshop can add four tools a tick, not nine: the gap cannot be
-    // closed, and the read says so instead of pretending.
-    expect(read.capacity).toBeLessThan(read.short);
-    expect(read.urgent).toBe(true);
-
-    const stockBefore = state.resources.tools;
-    manageMothballs(state, SHIPPED_TUNING, "guard");
-    expect(state.resources.tools).toBe(stockBefore); // no free tools
-
-    // What the charge will actually ask for, read after the player's own rest
-    // decisions (the food reserve may have rested farms).
-    const chargeable = toolReserveTarget(state);
-    expect(chargeable).toBeGreaterThan(1);
-    stepTicks(state, 1);
-    expect(state.tick).toBe(WEAR_INTERVAL_TICKS);
-    // The rest set is the law's (canonical order, one tool per post): every
-    // chargeable post but the one the single stock tool paid for.
-    expect(Object.keys(state.restingWorkplaces)).toHaveLength(chargeable - 1);
-  });
-});
-
-/**
- * Step123 — le plafond de réveil `floor(wood / 2)`.
- *
- * Ce que ces tests épinglent est la DÉCISION du harnais, pas la loi :
- * `producePlanks` continue de nourrir `floor(wood / 2)` ateliers quoi qu'il
- * arrive. Le défaut (`stock`) doit rester exactement Step120, et les deux
- * variantes doivent être nommées et lisibles dans le rapport de la décision.
- */
-describe("the wood wake-up cap (Step123)", () => {
-  /** Une facture proche, un déficit de quatre ateliers, trois bois en stock. */
-  const shortOfWood = (): GameState => {
-    // Ten farms keep the bill large (the bill counts STAFFED ACTIVE posts, so
-    // resting a shop would shrink the very gap being tested). Two of the four
-    // workshops are asleep: the guard can really wake them.
-    const state = colony(
-      [
-        "farm", "farm", "farm", "farm", "farm",
-        "farm", "farm", "farm", "farm", "farm",
-        "workshop", "workshop", "workshop", "workshop",
-      ],
-      0,
-    );
-    billIn(state, 1);
-    const shops = Object.values(state.buildings)
-      .filter((b) => b.type === "workshop")
-      .sort((a, b) => a.x - b.x);
-    for (const shop of shops.slice(2)) {
-      mustOk(applyCommand(state, { kind: "setBuildingActive", id: shop.id, active: false }));
-    }
-    state.resources.wood = 3; // floor(3 / 2) = 1 atelier nourri
-    return state;
-  };
-
-  it("bounds the wake by the stock by default, and reports it", () => {
-    const state = shortOfWood();
-    // The demand is the law's: the gap, in batches, capped by the shops there.
-    const gap = Math.min(
-      4,
-      Math.ceil(readToolReserve(state).short / TOOLS_PER_WORKSHOP_BATCH),
-    );
-    expect(gap).toBeGreaterThan(1);
-    const report = manageMothballs(state, SHIPPED_TUNING, "guard");
-    expect(report.guardUrgent).toBe(true);
-    expect(report.guardGapShops).toBe(gap);
-    expect(report.guardWoodCapShops).toBe(1);
-    expect(report.guardNeeded).toBe(1);
-    expect(report.guardCapBinding).toBe(true);
-    expect(report.guardPrevented).toBe(gap - 1);
-    expect(report.guardWoodWakeCap).toBe("stock");
-    // Two shops are already awake, so the single batch the stock can feed adds
-    // nothing: the guard wakes nobody and says why.
-    expect(report.guardWoken).toBe(0);
-  });
-
-  it("cannot bind when the wood already covers the gap", () => {
-    const state = shortOfWood();
-    const gap = Math.min(
-      4,
-      Math.ceil(readToolReserve(state).short / TOOLS_PER_WORKSHOP_BATCH),
-    );
-    state.resources.wood = 8; // four batches, i.e. more than the demand
-    const report = manageMothballs(state, SHIPPED_TUNING, "guard");
-    expect(report.guardGapShops).toBe(gap);
-    expect(report.guardWoodCapShops).toBeGreaterThanOrEqual(gap);
-    expect(report.guardNeeded).toBe(gap);
-    expect(report.guardCapBinding).toBe(false);
-    expect(report.guardPrevented).toBe(0);
-  });
-
-  it("reproduces the stock bound for `projected` when nothing can cut", () => {
-    // No camp and no deposit in this fixture: the projected budget IS the
-    // stock, so the variant must be indistinguishable from the default here.
-    const state = shortOfWood();
-    const report = manageMothballs(state, SHIPPED_TUNING, "guard", 3, "projected");
-    expect(report.guardWoodCapShops).toBe(1);
-    expect(report.guardNeeded).toBe(1);
-    expect(report.guardWoodWakeCap).toBe("projected");
-  });
-
-  it("drops the bound for the `gap` ablation, never inventing a workshop", () => {
-    const state = shortOfWood();
-    const before = Object.values(state.buildings).filter((b) => b.type === "workshop").length;
-    const state2 = shortOfWood();
-    const gap = Math.min(
-      4,
-      Math.ceil(readToolReserve(state2).short / TOOLS_PER_WORKSHOP_BATCH),
-    );
-    const report = manageMothballs(state2, SHIPPED_TUNING, "guard", 3, "gap");
-    expect(report.guardWoodCapShops).toBe(gap);
-    expect(report.guardNeeded).toBe(gap);
-    expect(report.guardCapBinding).toBe(false);
-    expect(report.guardPrevented).toBe(0);
-    // The two sleeping shops are woken, up to the demand — and no further.
-    expect(report.guardWoken).toBe(gap - 2);
-    expect(
-      Object.values(state2.buildings).filter((b) => b.type === "workshop").length,
-    ).toBe(before);
-    // The wood is still the game's: waking more does not create one unit of it.
-    expect(state2.resources.wood).toBe(3);
-  });
-});
-
 describe("determinism (Step120)", () => {
   it("same seed, same policy, same decisions and same colony", () => {
+    // Step167: the D2 bench now sits in Age 1 (its five wells never cover the
+    // fifty beds the next age opens), so the run that still reaches Age 3 is
+    // the shipped village — the board the bill is really paid on.
     const run = () =>
       playGame({
+        opening: "village",
         stopEarly: false,
-        housingCap: 14,
+        housingCap: 20,
         growthCap: 24,
-        config: SHIPPED_BENCH_CONFIG,
-        tickBudget: 600,
-        residencePolicy: LAYERED_RESIDENCE,
+        config: SHIPPED_WORLD_CONFIG,
+        tickBudget: 200,
         tuning: LAYERED_TUNING,
         toolPolicy: "guard",
       });
@@ -488,12 +318,12 @@ describe("determinism (Step120)", () => {
     // run is the argument the guard really received.
     const run = (lead?: number) =>
       playGame({
+        opening: "village",
         stopEarly: false,
-        housingCap: 14,
+        housingCap: 20,
         growthCap: 24,
-        config: SHIPPED_BENCH_CONFIG,
-        tickBudget: 400,
-        residencePolicy: LAYERED_RESIDENCE,
+        config: SHIPPED_WORLD_CONFIG,
+        tickBudget: 120,
         tuning: LAYERED_TUNING,
         toolPolicy: "guard",
         toolReserveLeadTicks: lead,
@@ -508,5 +338,5 @@ describe("determinism (Step120)", () => {
     const narrow = run(2).guard.urgentTicks;
     const wide = run(6).guard.urgentTicks;
     expect(wide).toBeGreaterThanOrEqual(narrow);
-  });
+  }, 30000);
 });

@@ -39,6 +39,24 @@ export function sortedCellKeys(keys: Iterable<string>): string[] {
   return [...keys].sort((a, b) => compareCellCoords(parseCellKey(a), parseCellKey(b)));
 }
 
+/**
+ * Every cell within `reach` Manhattan steps of (x, y), excluding the cell
+ * itself, in canonical order (y asc, x asc). `reach = 1` is the four
+ * orthogonal neighbours; `reach = 2` is the 12-cell diamond a gathering hut
+ * walks (Step167-quater).
+ */
+export function diamondCells(x: number, y: number, reach: number): Array<{ x: number; y: number }> {
+  const cells: Array<{ x: number; y: number }> = [];
+  for (let dy = -reach; dy <= reach; dy += 1) {
+    for (let dx = -reach; dx <= reach; dx += 1) {
+      const distance = Math.abs(dx) + Math.abs(dy);
+      if (distance === 0 || distance > reach) continue;
+      cells.push({ x: x + dx, y: y + dy });
+    }
+  }
+  return cells.sort(compareCellCoords);
+}
+
 export function orthogonalNeighbors(x: number, y: number): Array<{ x: number; y: number }> {
   return [
     { x: x + 1, y },

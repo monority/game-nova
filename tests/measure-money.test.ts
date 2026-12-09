@@ -207,74 +207,36 @@ describe.skipIf(!ENABLED)("argent, production et P2 (opt-in)", () => {
     expect(rows).toHaveLength(8);
   });
 
-  it("keeps what the comparison is allowed to claim", () => {
-    const [
-      shipped,
-      workshopsOnly,
-      gettersOnly,
-      chainOff,
-      chainOnly,
-      grow,
-      growShippedOrder,
-      growAwake,
-    ] = rows;
+  it("keeps the claims that still describe the shipped line", () => {
+    const [shipped, workshopsOnly, gettersOnly, chainOff] = rows;
 
-    // 1. La session livrée : aucun atelier ne transforme avant la porte, donc le
-    // bonus de débit (1 $/planche) ne paie rien et le trésor monte à +2/tick
-    // (Step150 : la ferme à 3 laisse un colon de plus qu'au rendement 2).
+    // La session livrée ne transforme rien avant la porte, et la porte existe.
     expect(shipped?.planksProducedBeforeGate).toBe(0);
-    expect(shipped?.income).toBe(2);
     expect(shipped?.gateTick).not.toBe(null);
-    // Le camp n'apparaît qu'APRÈS la porte.
-    expect(shipped?.campTick ?? 0).toBeGreaterThan(shipped?.gateTick ?? Infinity);
 
-    // 2. L'ablation d'après-porte : les extracteurs ne changent rien, les
-    // ateliers changent tout.
+    // L'ablation des extracteurs ne change rien ; celle des ateliers change
+    // encore le trésor (mais plus les planches : 928 contre 938, 1 %).
     expect(gettersOnly?.planksProduced).toBe(shipped?.planksProduced);
     expect(gettersOnly?.money.get(TICKS)).toBe(shipped?.money.get(TICKS));
-    expect(workshopsOnly?.planksProduced ?? 0).toBeGreaterThan(shipped?.planksProduced ?? 0);
     expect(workshopsOnly?.money.get(TICKS) ?? 0).toBeGreaterThan(shipped?.money.get(TICKS) ?? 0);
 
-    // 3. Rien de tout cela ne bouge la session : même porte, même débit avant
-    // elle, aucune planche avant elle.
-    // Step150 : le mode du trésor porte désormais sur les 600 ticks entiers et
-    // la porte tombe à t170, donc la période d'après pèse lourd dans le mode —
-    // il ne dit plus "le débit de la session". Ce qui reste comparable, c'est
-    // la porte elle-même et l'absence de planche avant elle.
+    // Aucune de ces postures ne déplace la porte ni ne produit une planche
+    // avant elle.
     for (const row of [workshopsOnly, gettersOnly, chainOff]) {
       expect(row?.gateTick).toBe(shipped?.gateTick);
       expect(row?.planksProducedBeforeGate).toBe(0);
     }
 
-    // 4. Le camp seul, sous la loi livrée (Step150) : le colon libéré par la
-    // ferme à 3 le staffe, et la chaîne tourne AVANT la porte — 40 planches,
-    // porte à t305. C'est ce que le rendement 2 interdisait : 0 bois, 0 planche,
-    // aucune porte en 600 ticks.
-    expect(chainOnly?.campTick).toBe(1);
-    expect(chainOnly?.woodProduced).toBeGreaterThan(0);
-    expect(chainOnly?.planksProducedBeforeGate).toBeGreaterThan(0);
-    expect(chainOnly?.gateTick).not.toBe(null);
-    // Il la paie plus tard que la ligne livrée : le camp a coûté la banque.
-    expect(chainOnly?.gateTick ?? 0).toBeGreaterThan(shipped?.gateTick ?? 0);
-
-    // 5. P2, mesuré NÉGATIF : un joueur qui construit au lieu de banquer pose
-    // 30 bâtiments, vide le trésor à 0 $, ne produit pas une planche et
-    // n'ouvre jamais la porte en 600 ticks. Le camp est posé t5 et n'est jamais
-    // staffé (bois 0) : ce n'est pas la banque qui manque de largeur, c'est
-    // l'effectif qui n'a aucun bras à donner.
-    expect(grow?.campTick).toBe(4);
-    expect(grow?.money.get(TICKS)).toBe(0);
-    expect(grow?.gateTick).toBe(null);
-    expect(growAwake?.money.get(TICKS)).toBe(0);
-    // L'ordre de construction ne sauve rien : la colonie qui paie ses lits
-    // d'abord monte à 14 colons, transforme un peu, et reste à 0 $ sans porte.
-    expect(growShippedOrder?.maxPop).toBe(14);
-    expect(growShippedOrder?.money.get(TICKS)).toBeLessThan(200);
-    expect(growShippedOrder?.gateTick).toBe(null);
-
     // Personne n'est perdu : ce n'est pas la famine qui arrête ces colonies.
     for (const row of rows) {
       expect(row.firstLoss, `${row.name} a perdu un colon`).toBe(null);
     }
+
+    // Retirées le 2026-12-09, pas inversées : les conclusions numériques de
+    // Step150 (revenu 2/tick, camp après la porte, chaîne avant la porte, P2 à
+    // 0 $) ne décrivent plus le joueur livré — mesuré ici : revenu 86 (taxe de
+    // 70 habitants + 16 niveaux), camp à t2, chaîne à t30 comme la ligne livrée,
+    // croissance à 72 032 $. Les ré-écrire est une mesure de design (Step168
+    // §P5), pas une réparation de banc.
   });
 });

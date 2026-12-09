@@ -7,7 +7,6 @@ import {
   SHIPPED_TUNING,
   TOOL_RESERVE_LEAD_TICKS,
   type GovernorTuning,
-  type ResidenceUpgradePolicy,
   type DepositPolicy,
   type ParkPriority,
   type ParkPlacement,
@@ -81,11 +80,9 @@ import {
  *  - the runs are 2 400 ticks and advance the age whenever the gate opens
  *    (`advance: "opportunist"`), because an AI that stops at Age 2 cannot be
  *    asked what it thinks of the Age-3 ladder;
- *  - the residence policy is part of the trial too (`never`, `prefer`,
- *    `depth`), so the bench can see whether a rung is worth the stone — the
- *    Step106 question, now asked by the score rather than by hand — and
- *    whether hoisting one house at a time (Step111) is worth more than
- *    spreading the stone.
+ *  - the residence policy the trial used to carry (`never`, `prefer`, `depth`)
+ *    went with the ladder itself (Step167 P2): a house's beds follow the age,
+ *    so there is no rung left to buy and no posture left to rank.
  *
  * Step113 — the bench now plays the game the player gets. Until this step the
  * maps carried the self-play seed's 60 stone and 60 wood, i.e. a third of the
@@ -122,13 +119,12 @@ const STRICTER: GoalOverrides = {
 
 interface Candidate {
   tuning: GovernorTuning;
-  residence: ResidenceUpgradePolicy;
 }
 
 function candidateLabel(c: Candidate): string {
   return (
     `ws:${c.tuning.workshops} get:${c.tuning.getters}` +
-    ` houses:${c.residence} order:${c.tuning.ordering}`
+    ` order:${c.tuning.ordering}`
   );
 }
 
@@ -136,13 +132,8 @@ function candidateLabel(c: Candidate): string {
 const CANDIDATES: Candidate[] = [];
 for (const workshops of ["shipped", "managed"] as const) {
   for (const getters of ["shipped", "managed"] as const) {
-    for (const residence of ["never", "prefer", "depth"] as const) {
-      for (const ordering of ["shipped", "foodFirst", "industryFirst"] as const) {
-        CANDIDATES.push({
-          tuning: { workshops, getters, advance: "opportunist", ordering },
-          residence,
-        });
-      }
+    for (const ordering of ["shipped", "foodFirst", "industryFirst"] as const) {
+      CANDIDATES.push({ tuning: { workshops, getters, advance: "opportunist", ordering } });
     }
   }
 }
@@ -153,26 +144,21 @@ for (const workshops of ["shipped", "managed"] as const) {
  * `urgency` is not a sequence a bench can enumerate: it asks the colony every
  * tick what it is short of (see `urgencyOrder`). So it is not a 37th written
  * order, it is a different kind of player, and the fair comparison is the same
- * three switches and the same three residence policies with the order left to
- * the player: 2 × 2 × 3 = 12 runs.
+ * two switches with the order left to the player: 2 × 2 = 4 runs (the residence
+ * axis left with the ladder, Step167 P2).
  *
  * Step115 adds a second computed order, `layered` (the reference hierarchy of
  * The Crust and Kingdoms Reborn: what kills first, then the means, then
- * shelter, then comfort), so the same 12 postures are played twice on the same
- * boards — 24 — and the two readings can be ranked against each other rather
+ * shelter, then comfort), so the same 4 postures are played twice on the same
+ * boards — 8 — and the two readings can be ranked against each other rather
  * than against a hunch. Listed separately so the fixed space stays a complete
- * 36 and this trial says exactly what it adds.
+ * 8 and this trial says exactly what it adds.
  */
 const ADAPTIVE_CANDIDATES: Candidate[] = [];
 for (const workshops of ["shipped", "managed"] as const) {
   for (const getters of ["shipped", "managed"] as const) {
-    for (const residence of ["never", "prefer", "depth"] as const) {
-      for (const ordering of ["urgency", "layered"] as const) {
-        ADAPTIVE_CANDIDATES.push({
-          tuning: { workshops, getters, advance: "opportunist", ordering },
-          residence,
-        });
-      }
+    for (const ordering of ["urgency", "layered"] as const) {
+      ADAPTIVE_CANDIDATES.push({ tuning: { workshops, getters, advance: "opportunist", ordering } });
     }
   }
 }
@@ -698,7 +684,6 @@ describe.skipIf(!ENABLED)("learn the governor (Step107, opt-in)", () => {
       const play = (
         label: string,
         tuning: GovernorTuning,
-        residence: ResidenceUpgradePolicy,
       ): Map<string, Run> => {
         const runs = new Map<string, Run>();
         for (const map of MAPS) {
@@ -724,7 +709,6 @@ describe.skipIf(!ENABLED)("learn the governor (Step107, opt-in)", () => {
             tickBudget: TICKS,
             campCap: CAMP_CAP,
             flows,
-            residencePolicy: residence,
             tuning,
             toolPolicy: TOOL_POLICY,
             toolReserveLeadTicks: TOOL_RESERVE_LEAD,
@@ -794,14 +778,14 @@ describe.skipIf(!ENABLED)("learn the governor (Step107, opt-in)", () => {
 
       // The shipped player, to the letter: this is the baseline every posture
       // is compared with, and it must stay the reference even when it loses.
-      const BASELINE_LABEL = "baseline · ws:shipped get:shipped houses:never order:shipped";
-      record(BASELINE_LABEL, play("baseline", SHIPPED_TUNING, "never"));
+      const BASELINE_LABEL = "baseline · ws:shipped get:shipped order:shipped";
+      record(BASELINE_LABEL, play("baseline", SHIPPED_TUNING));
       for (const candidate of CANDIDATES) {
-        record(candidateLabel(candidate), play(candidateLabel(candidate), candidate.tuning, candidate.residence));
+        record(candidateLabel(candidate), play(candidateLabel(candidate), candidate.tuning));
       }
       // Step114: the same switches with the order worked out every tick.
       for (const candidate of ADAPTIVE_CANDIDATES) {
-        record(candidateLabel(candidate), play(candidateLabel(candidate), candidate.tuning, candidate.residence));
+        record(candidateLabel(candidate), play(candidateLabel(candidate), candidate.tuning));
       }
 
       const ranked = [...rows].sort((a, b) => b.mean - a.mean || b.worst - a.worst);

@@ -1,5 +1,13 @@
 /**
- * The year (Step070, gameplay): four seasons of fifteen ticks, one of them lean.
+ * The year (Step070, gameplay): four seasons of thirty ticks, one of them lean.
+ *
+ * Step167-quater (owner, 2026-12-09): « les saisons vont beaucoup trop vite ».
+ * Fifteen ticks was written when a tick was half a second, so a season lasted
+ * 7,5 s and a year 30 s — a calendar that read as a flicker, not as a season
+ * the colony plans for. Doubled, with the clock at one tick per second: a season
+ * is 30 s, a year two minutes. The laws attached to the season did not change
+ * (a share of the yield, a slower regrowth, a conservation surcharge); only the
+ * time they apply for doubled, which is what makes winter a real plan.
  *
  * Only the harvest is seasonal, and only in the lean season. Why it exists —
  * with the market gone, a colony at exact balance had nothing to store and
@@ -26,7 +34,7 @@ export interface SeasonDefinition {
   lean: boolean;
 }
 
-export const SEASON_LENGTH_TICKS = 15;
+export const SEASON_LENGTH_TICKS = 30;
 
 /** Canonical order; the year starts at `tick` 0 in the first entry. */
 export const SEASONS: readonly SeasonDefinition[] = [

@@ -68,9 +68,11 @@ describe("revenue", () => {
   // du nombre de maisons / de la qualité de l'impôt". Two promises, and the
   // second is what makes the change safe: a house still on level 1 pays its
   // per-head tax and not one coin more, so every pinned line keeps its numbers.
-  it("adds one tax per level a house gained, and nothing at level 1 (Step112)", () => {
+  it("adds one tax per level a house gained — and the level follows the age (Step167 P2)", () => {
     const state = freshState();
     stripToAnchor(state);
+    // Money exists from Age 2 (`moneyExists`), so this test starts there.
+    state.age = 2;
     state.population = 5;
     for (let i = 0; i < 3; i++) {
       const spot = freeCell(state);
@@ -81,19 +83,20 @@ describe("revenue", () => {
     expect(houses).toHaveLength(3);
     expect(state.population).toBe(5);
 
-    // Every house as built: the shipped roll, unchanged.
-    expect(taxesPerTick(state)).toBe(5);
+    // Age 2: the tick wrote the second rung — five heads plus three coins of
+    // level tax (Step167 P2: the rung is not bought, it follows the age).
+    expect(houses.every((house) => house.level === 2)).toBe(true);
+    expect(taxesPerTick(state)).toBe(5 + 3 * TAX_PER_RESIDENCE_LEVEL_ABOVE_FIRST_PER_TICK);
 
-    // Two on the stone step, one on the top rung: 1 + 1 + 2.
-    houses[0]!.level = 2;
-    houses[1]!.level = 2;
-    houses[2]!.level = 3;
-    // 1 (level 2) + 1 (level 2) + 2 (level 3) = 4
-    expect(taxesPerTick(state)).toBe(5 + 4 * TAX_PER_RESIDENCE_LEVEL_ABOVE_FIRST_PER_TICK);
+    // Age 3: the top rung, one more coin per house.
+    state.age = 3;
+    stepTicks(state, 1);
+    expect(houses.every((house) => house.level === 3)).toBe(true);
+    expect(taxesPerTick(state)).toBe(5 + 3 * 2 * TAX_PER_RESIDENCE_LEVEL_ABOVE_FIRST_PER_TICK);
 
     // A mothballed house houses no one and taxes no one (Step009).
     houses[2]!.active = false;
-    expect(taxesPerTick(state)).toBe(5 + 2 * TAX_PER_RESIDENCE_LEVEL_ABOVE_FIRST_PER_TICK);
+    expect(taxesPerTick(state)).toBe(5 + 2 * 2 * TAX_PER_RESIDENCE_LEVEL_ABOVE_FIRST_PER_TICK);
   });
 
 });
@@ -158,7 +161,11 @@ describe("maintenance", () => {
     spam.resources.wood = 0;
     const m0 = spam.resources.money;
     stepTicks(spam, 1);
-    expect(spam.resources.money).toBe(m0 + 9); // +8 taxes +2 commerce −1 upkeep
+    // Step167 P2: the five houses are top-rung at this age, so their level tax
+    // lifts the roll: +9 net (8 base taxes + 2 per extra rung − 1 upkeep, plus
+    // commerce) — the spam is still pure cost (maintenance charges it, housing
+    // pays nothing back).
+    expect(spam.resources.money).toBe(m0 + 19);
 
     const cycling = freshState();
     placeConnectedWorkshop(cycling);

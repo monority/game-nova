@@ -6,7 +6,10 @@ import { applyCommand } from "@/domain/simulation/commands.js";
 import { isLeanSeason } from "@/domain/season/season.js";
 import { FOOD_PER_FARM_PER_TICK } from "@/domain/production/production.js";
 import {
+  FOOD_HUT_FAR_EFFICIENCY,
+  FOOD_HUT_REACH,
   FOOD_PER_GATHERING_HUT_PER_TICK,
+  foodHutReachCells,
   gatheringYieldForTick,
   produceGatheredFood,
   regrowFoodGrounds,
@@ -50,6 +53,24 @@ function spotNextTo(state: GameState, key: string): { x: number; y: number } {
   return spot;
 }
 
+/**
+ * Step167-quater: the hut now walks two cells, so a bench that wants to say
+ * "this ground's stock" must first empty everything else inside that reach.
+ * Otherwise the assertion measures the neighbours and blames the target.
+ */
+function emptyReachExcept(state: GameState, hut: { x: number; y: number }, keep: string): void {
+  for (const cell of foodHutReachCells(hut.x, hut.y)) {
+    const key = cellKey(cell.x, cell.y);
+    if (key === keep) continue;
+    const deposit = state.foodDeposits[key];
+    if (!deposit) continue;
+    // capacity 0 as well: a neighbour left at 0 with a ceiling would regrow and
+    // the regrowth pins would then count units the bench never meant to seed.
+    deposit.remaining = 0;
+    deposit.capacity = 0;
+  }
+}
+
 /** A bare colony with one working hut on one ground, no mouths to feed. */
 function hutOnGround(): { state: GameState; groundKey: string } {
   const state = createInitialState(CONFIG, { opening: "empty" });
@@ -58,6 +79,7 @@ function hutOnGround(): { state: GameState; groundKey: string } {
   const groundKey = aGround(state);
   const spot = spotNextTo(state, groundKey);
   mustOk(applyCommand(state, { kind: "placeBuilding", type: "gatheringHut", x: spot.x, y: spot.y }));
+  emptyReachExcept(state, spot, groundKey);
   const hut = Object.values(state.buildings).find((b) => b.type === "gatheringHut");
   if (!hut) throw new Error("hut was not placed");
   hut.status = "operational";
@@ -93,20 +115,21 @@ describe("gathering (step 152)", () => {
   });
 
   it("feeds fewer mouths per hand than a farm — the farm must stay an upgrade", () => {
-    expect(FOOD_PER_GATHERING_HUT_PER_TICK).toBe(2);
-    expect(FOOD_PER_FARM_PER_TICK).toBe(3);
+    // Step167-ter: une hutte nourrit deux maisons (8), une ferme trois (12).
+    expect(FOOD_PER_GATHERING_HUT_PER_TICK).toBe(8);
+    expect(FOOD_PER_FARM_PER_TICK).toBe(12);
     expect(FOOD_PER_GATHERING_HUT_PER_TICK).toBeLessThan(FOOD_PER_FARM_PER_TICK);
   });
 
-  it("takes 2 food from its ground and puts it in the granary", () => {
+  it("takes 8 food from its ground and puts it in the granary", () => {
     const { state, groundKey } = hutOnGround();
     const deposit = state.foodDeposits[groundKey];
     if (!deposit) throw new Error("ground vanished");
     const before = deposit.remaining;
 
-    expect(produceGatheredFood(state)).toBe(2);
-    expect(state.resources.food).toBe(2);
-    expect(deposit.remaining).toBe(before - 2);
+    expect(produceGatheredFood(state)).toBe(8);
+    expect(state.resources.food).toBe(8);
+    expect(deposit.remaining).toBe(before - 8);
   });
 
   it("cannot take what the ground no longer holds (no ex-nihilo)", () => {
@@ -146,22 +169,115 @@ describe("gathering (step 152)", () => {
     expect(deposit.remaining).toBe(deposit.capacity);
   });
 
+  it("walks two cells to its grounds — placement is no longer a pixel hunt", () => {
+    expect(FOOD_HUT_REACH).toBe(2);
+    expect(foodHutReachCells(5, 5)).toHaveLength(12);
+    expect(foodHutReachCells(5, 5).every((c) => Math.abs(c.x - 5) + Math.abs(c.y - 5) <= 2)).toBe(
+      true,
+    );
+
+    const state = createInitialState(CONFIG, { opening: "empty" });
+    state.population = 0;
+    state.resources.food = 0;
+    // One ground, and a hut standing TWO cells away (distance 2): the shipped
+    // board used to give this placement 0/tick — the owner's « bizarremment ».
+    const groundKey = aGround(state);
+    const [gsx, gsy] = groundKey.split(",").map(Number) as [number, number];
+    const far = { x: gsx + 2, y: gsy };
+    mustOk(applyCommand(state, { kind: "placeBuilding", type: "gatheringHut", x: far.x, y: far.y }));
+    const hut = Object.values(state.buildings).find((b) => b.type === "gatheringHut")!;
+    hut.status = "operational";
+    hut.constructionTicksLeft = 0;
+    hut.staffed = true;
+    emptyReachExcept(state, far, groundKey);
+
+    expect(produceGatheredFood(state)).toBe(FOOD_PER_GATHERING_HUT_PER_TICK);
+    expect(state.resources.food).toBe(FOOD_PER_GATHERING_HUT_PER_TICK);
+  });
+
+  it("shares its basket by distance, and drains no single ground", () => {
+    const state = createInitialState(CONFIG, { opening: "empty" });
+    state.population = 0;
+    state.resources.food = 0;
+    // Wipe the opening's grounds and lay two by hand: one adjacent, one two
+    // cells away, so the weights are read in the same tick.
+    for (const key of Object.keys(state.foodDeposits)) delete state.foodDeposits[key];
+    state.foodDeposits[cellKey(3, 4)] = { remaining: 1000, capacity: 1000 };
+    state.foodDeposits[cellKey(3, 3)] = { remaining: 1000, capacity: 1000 };
+    mustOk(applyCommand(state, { kind: "placeBuilding", type: "gatheringHut", x: 4, y: 3 }));
+    const hut = Object.values(state.buildings).find((b) => b.type === "gatheringHut")!;
+    hut.status = "operational";
+    hut.constructionTicksLeft = 0;
+    hut.staffed = true;
+
+    expect(FOOD_HUT_FAR_EFFICIENCY).toBe(0.75);
+    expect(produceGatheredFood(state)).toBe(FOOD_PER_GATHERING_HUT_PER_TICK);
+    // Adjacent weighs 1, far weighs 0.75: 8 units split 5 / 3, both grounds
+    // drawn at once instead of one being drunk dry.
+    expect(state.foodDeposits[cellKey(3, 3)]?.remaining).toBe(1000 - 5);
+    expect(state.foodDeposits[cellKey(3, 4)]?.remaining).toBe(1000 - 3);
+  });
+
+  it("reaches nothing three cells out", () => {
+    const state = createInitialState(CONFIG, { opening: "empty" });
+    state.population = 0;
+    state.resources.food = 0;
+    for (const key of Object.keys(state.foodDeposits)) delete state.foodDeposits[key];
+    state.foodDeposits[cellKey(3, 3)] = { remaining: 1000, capacity: 1000 };
+    mustOk(applyCommand(state, { kind: "placeBuilding", type: "gatheringHut", x: 6, y: 3 }));
+    const hut = Object.values(state.buildings).find((b) => b.type === "gatheringHut")!;
+    hut.status = "operational";
+    hut.constructionTicksLeft = 0;
+    hut.staffed = true;
+
+    expect(gatheringYieldForTick(state)).toBe(0);
+    expect(produceGatheredFood(state)).toBe(0);
+  });
+
+  it("never promises the same ground to two huts", () => {
+    const state = createInitialState(CONFIG, { opening: "empty" });
+    state.population = 0;
+    state.resources.food = 0;
+    for (const key of Object.keys(state.foodDeposits)) delete state.foodDeposits[key];
+    // A patch of 5 that BOTH huts can walk to. Measured before Step167-
+    // quinquies: the forecast summed each hut's plan apart and announced 10.
+    state.foodDeposits[cellKey(5, 5)] = { remaining: 5, capacity: 9 };
+    for (const [x, y] of [
+      [5, 4],
+      [4, 5],
+    ] as const) {
+      mustOk(applyCommand(state, { kind: "placeBuilding", type: "gatheringHut", x, y }));
+    }
+    for (const hut of Object.values(state.buildings)) {
+      if (hut.type !== "gatheringHut") continue;
+      hut.status = "operational";
+      hut.constructionTicksLeft = 0;
+      hut.staffed = true;
+    }
+
+    const forecast = gatheringYieldForTick(state);
+    const harvested = produceGatheredFood(state);
+    expect(forecast).toBe(5);
+    expect(harvested).toBe(forecast);
+    expect(state.foodDeposits[cellKey(5, 5)]?.remaining).toBe(0);
+  });
+
   it("keeps its bushes in winter and germinates twice as slowly", () => {
     const { state, groundKey } = hutOnGround();
     const deposit = state.foodDeposits[groundKey];
     if (!deposit) throw new Error("ground vanished");
     deposit.remaining = 10;
 
-    state.tick = 45; // winter starts at 45 with four 15-tick seasons
+    state.tick = 90; // winter starts at 90 with four 30-tick seasons (Step167-quater)
     expect(isLeanSeason(state.tick)).toBe(true);
     // The ground LOSES nothing to the weather (owner 2026-12-04): the bush
     // stays, it just takes four ticks to put a unit back instead of two.
     expect(regrowFoodGrounds(state)).toBe(0);
     expect(deposit.remaining).toBe(10);
-    state.tick = 46;
+    state.tick = 91;
     expect(regrowFoodGrounds(state)).toBe(0);
     expect(deposit.remaining).toBe(10);
-    state.tick = 48;
+    state.tick = 92;
     expect(regrowFoodGrounds(state)).toBe(1);
     expect(deposit.remaining).toBe(11);
   });

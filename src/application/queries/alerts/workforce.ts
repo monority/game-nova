@@ -1,6 +1,7 @@
 import type { GameState } from "@/domain/simulation/state.js";
 import { BUILDING_DEFINITIONS, type BuildingType } from "@/content/buildings.js";
 import { getStaffingOverview, type StaffingOverview } from "../staffing.js";
+import { ticksUntilDiscontentDeparture } from "@/domain/population/satisfaction.js";
 import type { Alert } from "./types.js";
 
 /**
@@ -14,6 +15,11 @@ import type { Alert } from "./types.js";
  *   line is `info`: the vacancy is a fact about output, not an emergency, so
  *   the cockpit verdict and the healthy-colony reading stay untouched.
  * - A workplace no road reaches (Step025, `info` as well).
+ *
+ * Step167 P3 adds the mood: a village under the discontent threshold says so,
+ * with the countdown the simulation itself holds (`mecontentementTicks`), so the
+ * departure is announced before it happens — the owner's rule is "il reste,
+ * mais si la satisfaction est trop basse POUR UN MOMENT, il s'en va".
  *
  * Idle for missing input or because the player mothballed the post stays out:
  * the first is the wood budget's verdict, the second the player's own act, and
@@ -68,4 +74,25 @@ export function workforceAlerts(
     });
   }
   return alerts;
+}
+
+/**
+ * The mood line (Step167 P3): the village states its percentage and how long it
+ * has left before somebody leaves. A `warning`, because a departure is a loss
+ * the player can still prevent — the owner's rule is a delay, not a verdict.
+ *
+ * Silent unless a departure is actually queued: `ticksUntilDiscontentDeparture`
+ * returns null above the threshold, so a content village never pays a line.
+ */
+export function discontentAlert(state: GameState): Alert | null {
+  const ticks = ticksUntilDiscontentDeparture(state);
+  if (ticks === null || state.population === 0) return null;
+  const tail =
+    ticks === 0
+      ? "un habitant part maintenant"
+      : `un habitant partira dans ${ticks} ticks`;
+  return {
+    severity: "warning",
+    message: `Village mécontent (${state.satisfaction} %) · ${tail}`,
+  };
 }

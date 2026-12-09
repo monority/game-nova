@@ -25,7 +25,6 @@ import {
   SHIPPED_TUNING,
   playGame,
   type GovernorTuning,
-  type ResidenceUpgradePolicy,
 } from "../../tests/selfplay.governor.js";
 
 const DEFAULT_TICKS = 600;
@@ -129,7 +128,6 @@ function readDoor(state: GameState): Door {
 function playPass(
   label: string,
   tuning: GovernorTuning,
-  residencePolicy: ResidenceUpgradePolicy,
   tickBudget: number,
   sampleEvery: number,
 ): Pass {
@@ -149,7 +147,6 @@ function playPass(
     config: SHIPPED_WORLD_CONFIG,
     tickBudget,
     tuning,
-    residencePolicy,
     onTick: (state) => {
       if (previousPopulation >= 0 && state.population < previousPopulation) {
         drops.push({
@@ -212,18 +209,16 @@ export function measureAiBilan(
     passes: [
       // The shipped posture stays the shipped posture: `--getters` varies the
       // competent player, it does not rewrite the one the game ships.
-      playPass("AI livrée (SHIPPED_TUNING)", SHIPPED_TUNING, "never", tickBudget, sampleEvery),
+      playPass("AI livrée (SHIPPED_TUNING)", SHIPPED_TUNING, tickBudget, sampleEvery),
       playPass(
         "Meilleur joueur mesuré (BEST_MEASURED)",
         withGetters(BEST_MEASURED_TUNING),
-        "prefer",
         tickBudget,
         sampleEvery,
       ),
       playPass(
         "Joueur par couches (LAYERED)",
         withGetters(LAYERED_TUNING),
-        "prefer",
         tickBudget,
         sampleEvery,
       ),

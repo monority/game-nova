@@ -3,7 +3,11 @@ import { cellKey } from "@/domain/shared/cells.js";
 import { type GameState } from "@/domain/simulation/state.js";
 import { applyCommand } from "@/domain/simulation/commands.js";
 import { stepTicks } from "@/domain/simulation/tick.js";
-import { WOOD_PER_LUMBER_CAMP_PER_TICK } from "@/domain/production/extraction.js";
+import {
+  LUMBER_CAMP_REACH,
+  WOOD_PER_LUMBER_CAMP_PER_TICK,
+  lumberCampReachCells,
+} from "@/domain/production/extraction.js";
 import { normalizeDeposits } from "@/domain/world/deposits.js";
 import { stockedState, mustOk, neighborsOf, stripToAnchor } from "./helpers.js";
 
@@ -89,8 +93,42 @@ describe("wood extraction (Step003 contract)", () => {
 
 });
 
+describe("lumber camp reach (Step167-sexies)", () => {
+  it("names the four orthogonal cells", () => {
+    expect(LUMBER_CAMP_REACH).toBe(1);
+    expect(lumberCampReachCells(8, 8)).toEqual([
+      { x: 8, y: 7 },
+      { x: 7, y: 8 },
+      { x: 9, y: 8 },
+      { x: 8, y: 9 },
+    ]);
+  });
 
-
+  it("drains what it names, and nothing two cells away", () => {
+    const state = stockedState({
+      seed: "camp-reach",
+      width: 16,
+      height: 16,
+      woodDeposits: [
+        { x: 8, y: 9, amount: 5 },
+        { x: 10, y: 8, amount: 20 },
+      ],
+      stoneDeposits: [{ x: 0, y: 15, amount: 60 }],
+    });
+    stripToAnchor(state);
+    state.world.blockedCells = {};
+    state.population = 0;
+    state.resources.money = 10000;
+    mustOk(applyCommand(state, { kind: "placeRoads", cells: [cellKey(7, 8)] }));
+    mustOk(applyCommand(state, { kind: "placeBuilding", type: "lumberCamp", x: 8, y: 8 }));
+    state.population = 1;
+    stepTicks(state, 3);
+    // The adjacent pile paid its two units per tick and ran dry; the pile two
+    // cells away is untouched, which is exactly what the preview promises.
+    expect(state.woodDeposits[cellKey(8, 9)]?.remaining).toBe(3);
+    expect(state.woodDeposits[cellKey(10, 8)]?.remaining).toBe(20);
+  });
+});
 describe("deposit placement protection", () => {
   it("refuses buildings on deposits and normalizes + dedupes deposit seeds", () => {
     const base = stockedState({ seed: "protect-test", width: 16, height: 16 });

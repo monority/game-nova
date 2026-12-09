@@ -3,7 +3,7 @@ import { cellKey } from "@/domain/shared/cells.js";
 import type { GameState } from "@/domain/simulation/state.js";
 import { applyCommand } from "@/domain/simulation/commands.js";
 import { stepTicks } from "@/domain/simulation/tick.js";
-import { assignJobs, staffingDecision } from "@/domain/jobs/jobs.js";
+import { assignJobs, staffingDecision, villageAccessCells } from "@/domain/jobs/jobs.js";
 import { buildingActivity } from "@/domain/building/activity.js";
 import { getStaffingOverview } from "@/application/queries/staffing.js";
 import {
@@ -93,11 +93,17 @@ function giveDeposit(state: GameState, buildingId: string, remaining: number): v
 
 /** A buildable cell whose four neighbours carry no road and no building. */
 function isolatedSpot(state: GameState): { x: number; y: number } {
+  // Step167-bis : le Centre et son carré comptent comme accès, donc « isolé »
+  // veut dire hors du réseau d'accès, pas seulement sans voisin bâti.
+  const access = villageAccessCells(state);
   for (let y = state.world.height - 2; y >= 1; y--) {
     for (let x = state.world.width - 2; x >= 1; x--) {
       if (state.world.blockedCells[cellKey(x, y)]) continue;
       if (occupied(state, x, y)) continue;
-      if (neighborsOf(x, y).every((c) => !occupied(state, c.x, c.y))) return { x, y };
+      if (neighborsOf(x, y).every((c) => !occupied(state, c.x, c.y))) {
+        if (neighborsOf(x, y).some((c) => access.has(cellKey(c.x, c.y)))) continue;
+        return { x, y };
+      }
     }
   }
   throw new Error("no isolated cell");

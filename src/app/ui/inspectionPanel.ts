@@ -36,12 +36,6 @@ export interface RemoveBuildingInfo {
    * a camp, the anchor's trickle, the park's regrowth. States only.
    */
   wood?: string;
-  /**
-   * Residence upgrade offer (Step104): the label states the price, and the
-   * button exists only when the command would accept it — the panel never
-   * shows an upgrade the simulation would refuse.
-   */
-  upgrade?: string;
 }
 
 export interface RemoveRoadInfo {
@@ -62,7 +56,6 @@ export function createInspectionPanel(callbacks: {
   onRemoveBuilding(id: string): void;
   onRemoveRoadCell(cell: string): void;
   onSetBuildingActive(id: string, active: boolean): void;
-  onUpgradeResidence(id: string): void;
 }): InspectionPanel {
   let currentInspection: InspectionInfo = null;
 
@@ -106,7 +99,6 @@ export function createInspectionPanel(callbacks: {
     onRemoveBuilding: callbacks.onRemoveBuilding,
     onRemoveRoadCell: callbacks.onRemoveRoadCell,
     onSetBuildingActive: callbacks.onSetBuildingActive,
-    onUpgradeResidence: callbacks.onUpgradeResidence,
   });
 
   return { element, showInspection, showDrillDown };

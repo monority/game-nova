@@ -18,7 +18,7 @@ import { stockedState, adjacentFree, freeCell, mustOk } from "./helpers.js";
  * very function the UI displays (`getResourceSummaries`).
  *
  * Isolation: every pre-existing farm/well/workshop is mothballed so food
- * production is exactly `farms * 3 + 1` (Center trickle), and water is
+ * production is exactly `farms * 10 + 1` (Center trickle, Step167-bis), and water is
  * refilled before the recovery phase so the water gate cannot confound the
  * food measurement (water is F12's subject).
  */
@@ -40,9 +40,9 @@ interface Spec {
 const SPECS: Spec[] = [
   {
     id: "E1",
-    title: "déficit à pop 14 — 4 fermes, stock 20",
+    title: "déficit à pop 14 — 1 ferme (13/tick), stock 20",
     pop: 14,
-    farms: 4,
+    farms: 1,
     wells: 3,
     extraHousing: 4,
     food: 20,
@@ -50,21 +50,21 @@ const SPECS: Spec[] = [
   },
   {
     id: "E2",
-    title: "déficit à pop 24 — 5 fermes, stock 30",
-    pop: 24,
-    farms: 5,
+    title: "déficit à pop 30 — 2 fermes (25/tick), stock 30",
+    pop: 30,
+    farms: 2,
     wells: 3,
-    extraHousing: 14,
+    extraHousing: 20,
     food: 30,
     shock: false,
   },
   {
     id: "E3",
-    title: "choc d'expiration — pop 16 exactement nourrie, puis 1 ferme perdue",
-    pop: 16,
-    farms: 5,
+    title: "choc d'expiration — pop 13 exactement nourrie (13/tick), puis 1 ferme perdue",
+    pop: 13,
+    farms: 1,
     wells: 3,
-    extraHousing: 6,
+    extraHousing: 0,
     food: 0,
     shock: true,
   },

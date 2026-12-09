@@ -4,7 +4,15 @@ import { cellKey } from "@/domain/shared/cells.js";
 import { describeCell } from "../inspection.js";
 import { refusalLine } from "../refusals.js";
 import { cannotPlaceHereLine } from "../ui/copy/commands.js";
-import { buildingPriceLabel, placementPreviewLine } from "../ui/copy/buildings.js";
+import {
+  buildingPriceLabel,
+  gatheringReachLine,
+  placementPreviewLine,
+  woodReachLine,
+} from "../ui/copy/buildings.js";
+import { FOOD_HUT_REACH, foodHutReachCells } from "@/domain/production/gathering.js";
+import { LUMBER_CAMP_REACH, lumberCampReachCells } from "@/domain/production/extraction.js";
+import { reachSummary } from "@/application/queries/reach.js";
 import { inspectAt } from "./inspect.js";
 import { commitRoads, placeBuilding } from "./placement.js";
 import type { InputContext, PointerState } from "./types.js";
@@ -19,6 +27,28 @@ function canvasOf(ctx: InputContext): HTMLCanvasElement | null {
   return ctx.root.querySelector("canvas");
 }
 
+/**
+ * The grounds a hut would work from this cell (Step167-quater). Shown on the
+ * board as reach markers and in the tooltip, so the player never has to place a
+ * building to find out what it can reach.
+ */
+function hutReach(state: ReturnType<InputContext["getState"]>, cell: { x: number; y: number }) {
+  const cells = foodHutReachCells(cell.x, cell.y);
+  const { grounds, units } = reachSummary(state.foodDeposits, cells);
+  return { cells, line: gatheringReachLine(grounds, units, FOOD_HUT_REACH) };
+}
+
+/**
+ * The timber a camp would work from this cell (Step167-sexies). The reach was
+ * only stated in the palette ("gisements adjacents") and nowhere on the board:
+ * a player could not see whether the pile they had in mind was in it.
+ */
+function campReach(state: ReturnType<InputContext["getState"]>, cell: { x: number; y: number }) {
+  const cells = lumberCampReachCells(cell.x, cell.y);
+  const { grounds, units } = reachSummary(state.woodDeposits, cells);
+  return { cells, line: woodReachLine(grounds, units, LUMBER_CAMP_REACH) };
+}
+
 function onHover(ctx: InputContext, state: PointerState, event: PointerEvent): void {
   if (event.target !== canvasOf(ctx)) return;
   const renderer = ctx.getRenderer();
@@ -26,18 +56,21 @@ function onHover(ctx: InputContext, state: PointerState, event: PointerEvent): v
   const cell = renderer.pickCell(event.clientX, event.clientY);
   if (!cell) {
     renderer.setHover(null, false);
+    renderer.setReach(null);
     return;
   }
   if (state.roadDragging) {
     const key = cellKey(cell.x, cell.y);
     if (!state.roadPath.includes(key)) state.roadPath.push(key);
     renderer.setHover(cell, true);
+    renderer.setReach(null);
     ui.showTooltip(null);
     return;
   }
   const buildType = ui.activeBuildType();
   if (!buildType && !ui.roadMode()) {
     renderer.setHover(null, false);
+    renderer.setReach(null);
     ui.showTooltip(describeCell(ctx.getState(), cell.x, cell.y), event.clientX, event.clientY);
     return;
   }
@@ -45,6 +78,7 @@ function onHover(ctx: InputContext, state: PointerState, event: PointerEvent): v
     // Road mode: the palette button already carries the price per cell, and
     // the preview below would be about a residence nobody selected.
     renderer.setHover(cell, true);
+    renderer.setReach(null);
     ui.showTooltip(null);
     ui.setStatus("");
     return;
@@ -53,25 +87,29 @@ function onHover(ctx: InputContext, state: PointerState, event: PointerEvent): v
   const gameState = ctx.getState();
   const validation = validatePlacement(gameState, type, cell.x, cell.y);
   renderer.setHover(cell, validation.ok);
+  const reach =
+    type === "gatheringHut"
+      ? hutReach(gameState, cell)
+      : type === "lumberCamp"
+        ? campReach(gameState, cell)
+        : null;
+  renderer.setReach(reach ? reach.cells : null);
   // The cursor states the price and, when the cell refuses, the reason: the
   // click is no longer where the player learns what they will pay or why the
   // ground is not theirs. Same validator, same price source as the palette.
   const definition = BUILDING_DEFINITIONS[type];
   const material = buildingMaterialCost(type, gameState.age);
-  ui.showTooltip(
-    placementPreviewLine(
-      definition.displayName,
-      buildingPriceLabel({
-        money: definition.moneyCost,
-        wood: material.wood,
-        planks: material.planks,
-        stone: definition.stoneCost,
-      }),
-      validation.ok ? null : refusalLine(validation.reason),
-    ),
-    event.clientX,
-    event.clientY,
+  const preview = placementPreviewLine(
+    definition.displayName,
+    buildingPriceLabel({
+      money: definition.moneyCost,
+      wood: material.wood,
+      planks: material.planks,
+      stone: definition.stoneCost,
+    }),
+    validation.ok ? null : refusalLine(validation.reason),
   );
+  ui.showTooltip(reach ? `${preview} · ${reach.line}` : preview, event.clientX, event.clientY);
   // hover messages are transient pointer context — never announced
   ui.setStatus(
     validation.ok ? "" : cannotPlaceHereLine(refusalLine(validation.reason)),

@@ -69,10 +69,10 @@ describe("pollution flows", () => {
     // and the stored pollution stays at 0.
     expect(opening.net).toBe(-ABSORPTION_PER_PARK_PER_TICK);
 
-    // The FIRST shop on an existing road is also unstaffed (10 workers for 10
-    // survival posts) — and it costs the air 1/tick, which the park no longer
-    // absorbs: the opening's free air was the price of the two shops it used to
-    // ship, and that price is gone with them.
+    // The first shop costs the air 1/tick whether or not a hand reaches it
+    // (Step083: emission follows activity), and the park no longer absorbs it:
+    // the opening's free air was the price of the two shops it used to ship,
+    // and that price is gone with them.
     let spot: { x: number; y: number } | null = null;
     for (const road of Object.values(state.roads)) {
       for (const key of road.cells) {
@@ -90,7 +90,9 @@ describe("pollution flows", () => {
     mustOk(applyCommand(state, { kind: "placeBuilding", type: "workshop", x: spot.x, y: spot.y }));
     stepTicks(state, 3);
     const extra = Object.values(state.buildings).find((b) => b.x === spot.x && b.y === spot.y);
-    expect(extra?.staffed).toBe(false);
+    // Step167-bis: the stone-age board now feeds twelve mouths, so the shop
+    // can be staffed — which never decided the emission, only the product.
+    expect(extra?.status).toBe("operational");
     // One emitter against one park that absorbs 2: the air still improves
     // (net -1) until a second shop stands. The park is no longer an exact
     // payment, because there is nothing to pay for at day 0.
@@ -173,7 +175,9 @@ describe("environmental admission gate", () => {
     expect(MIN_QUALITY_FOR_ADMISSION).toBe(25);
     state.pollution = 0; // air clears (e.g. parks did their job)
     stepTicks(state, 2);
-    expect(state.population).toBe(2);
+    // The farm now yields 11/tick (Step167-bis), so admission fills a colonist
+    // every tick while beds remain: two ticks after the air clears, three live.
+    expect(state.population).toBe(3);
   });
 });
 

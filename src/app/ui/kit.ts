@@ -13,14 +13,17 @@ interface SpeedSetting {
 
 export const SPEED_SETTINGS: SpeedSetting[] = [
   { id: "pause", ticksPerSecond: 0 },
-  { id: "1x", ticksPerSecond: 2 },
-  { id: "2x", ticksPerSecond: 4 },
-  { id: "4x", ticksPerSecond: 8 },
-  { id: "8x", ticksPerSecond: 16 },
+      { id: "1x", ticksPerSecond: 1 },
+      { id: "2x", ticksPerSecond: 2 },
+      { id: "4x", ticksPerSecond: 4 },
+      { id: "8x", ticksPerSecond: 8 },
 ];
 
-/** Base palette order (palette entries carry their own age gates). */
+/** Base palette order (palette entries carry their own age gates). The anchor
+ * heads the list, and the session HIDES it once one stands: placing the Center
+ * is the village's first move (Step167), not a buildable after that. */
 export const PALETTE_TYPES: BuildingType[] = [
+  "colonyCenter",
   "residence",
   "gatheringHut",
   "farm",

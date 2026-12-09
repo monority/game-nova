@@ -69,8 +69,6 @@ export interface UiCallbacks {
   onRemoveBuilding(id: string): void;
   onRemoveRoadCell(cell: string): void;
   onSetBuildingActive(id: string, active: boolean): void;
-  /** Step104: buy the next residence level from the inspection panel. */
-  onUpgradeResidence(id: string): void;
   onOverlayChanged(mode: OverlayMode): void;
   onEventsToggled(): void;
   onEventsFrequencyCycled(): void;

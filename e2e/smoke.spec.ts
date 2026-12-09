@@ -20,12 +20,15 @@ test.describe("NOVA smoke", () => {
     await waitForTick(page, 3);
     await pause(page);
 
-    // day-0 invariants: D2 colony present, Foundation surplus flowing, no errors
+    // day-0 invariants (Step167, 2026-12-08): the shipped game boots on the
+    // EMPTY village — no building at all until the player places the Center,
+    // five colonists and the starting kit. The old line pinned the D2 colony
+    // (ten colonists in ten homes), which is no longer what the game ships.
     const state = await page.evaluate(() => window.__nova!.getState());
     expect(state.tick).toBeGreaterThanOrEqual(3);
-    expect(state.buildings["colony-center"]).toBeDefined();
-    expect(state.population).toBe(10);
-    expect(Object.values(state.buildings).filter((b) => b.type === "residence")).toHaveLength(10);
+    expect(Object.keys(state.buildings)).toHaveLength(0);
+    expect(state.population).toBe(5);
+    expect(state.resources.wood).toBe(60); // the kit's timber, untouched
     // Age 1 is the stone age (owner, 2026-12-04): no treasury, no taxes and no
     // upkeep — money starts at 0 and the opening neither earns nor spends any.
     // Re-pinned 2026-12-04 (Step153): this asserted "10 taxes beat upkeep" from

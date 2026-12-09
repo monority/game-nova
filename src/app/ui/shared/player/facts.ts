@@ -25,6 +25,9 @@ interface Header {
 
 export interface People {
   population: Fact;
+  satisfaction: Fact;
+  /** The bar under the percentage; the fill is the only moving part. */
+  satisfactionFill: HTMLDivElement;
   workers: Fact;
 }
 
@@ -63,10 +66,20 @@ export function buildPeople(element: HTMLElement): People {
   element.appendChild(sectionHeader(PLAYER_SECTION.people));
   const population = factRow(PLAYER_LABEL.population);
   population.element.title = PLAYER_TITLE.population;
+  const satisfaction = factRow(PLAYER_LABEL.satisfaction);
+  satisfaction.element.title = PLAYER_TITLE.satisfaction;
   const workers = factRow(PLAYER_LABEL.workers);
+  // The bar is one element and one fill, appended once: the renderer only moves
+  // the width, so a tick cannot rebuild the panel (Step167 P3).
+  const satisfactionBar = document.createElement("div");
+  satisfactionBar.className = "nova-satisfaction";
+  const satisfactionFill = document.createElement("div");
+  satisfactionFill.className = "nova-satisfaction-fill";
+  satisfactionBar.appendChild(satisfactionFill);
   element.append(population.element, population.detailElement);
+  element.append(satisfaction.element, satisfactionBar, satisfaction.detailElement);
   element.append(workers.element, workers.detailElement);
-  return { population, workers };
+  return { population, satisfaction, satisfactionFill, workers };
 }
 
 export function buildSurvival(element: HTMLElement): Survival {

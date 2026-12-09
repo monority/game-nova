@@ -113,14 +113,17 @@ body {
   font-size: 11px;
   letter-spacing: 0.08em;
   text-transform: uppercase;
-  margin-bottom: 4px;
+  /* Step167 : 4 → 2 px, avec les deux marges de section ci-dessous, pour que
+     le premier écran du village (note de départ incluse) tienne sans
+     défilement — mesuré 499 px pour 495 avant ce réglage. */
+  margin-bottom: 2px;
 }
 
 /* The player screen is denser than the cockpit: it must fit without a scroll,
    including a wrapped alert, so its sections and rows give back a few px each
    (measured 2026-12-03: 473 px for a 452 px panel before this block). */
 #player .nova-section {
-  margin: 4px 0 1px;
+  margin: 3px 0 1px;
 }
 
 #player .nova-section--loose {
@@ -132,7 +135,7 @@ body {
 }
 
 #player .nova-player-detail {
-  margin-bottom: 2px;
+  margin-bottom: 1px;
 }
 
 #player .nova-player-toggle {
@@ -149,6 +152,33 @@ body {
 
 .nova-player-detail[hidden] {
   display: none;
+}
+
+/* The satisfaction bar (Step167 P3): a percentage the player asked for, with
+   the fill under it. Three pixels tall, so it reads as a gauge and not as a
+   button; the colour is the band, decided by the view-model. */
+.nova-satisfaction {
+  height: 2px;
+  margin: 0 0 2px;
+  background: var(--nova-border);
+  border-radius: 2px;
+  overflow: hidden;
+}
+
+.nova-satisfaction-fill {
+  height: 100%;
+  width: 0;
+  background: var(--nova-ok);
+  transition: width 0.2s linear;
+}
+
+/* The band colours the gauge (the view-model writes `data-band`). */
+.nova-satisfaction-fill[data-band="precaire"] {
+  background: var(--nova-danger);
+}
+
+.nova-satisfaction-fill[data-band="fragile"] {
+  background: var(--nova-warn);
 }
 
 .nova-player-grid {

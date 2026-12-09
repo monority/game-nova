@@ -8,10 +8,8 @@ import {
   playGame,
   SHIPPED_TUNING,
   BEST_MEASURED_TUNING,
-  BEST_MEASURED_RESIDENCE,
   ADAPTIVE_TUNING,
   type GovernorTuning,
-  type ResidenceUpgradePolicy,
 } from "./selfplay.governor.js";
 
 /**
@@ -90,7 +88,6 @@ interface Measured {
 function measure(
   name: string,
   tuning: GovernorTuning,
-  residence: ResidenceUpgradePolicy,
 ): Measured {
   let baseline = -1;
   let buildings = 0;
@@ -136,7 +133,6 @@ function measure(
     },
     config: SHIPPED_WORLD_CONFIG,
     tickBudget: TICKS,
-    residencePolicy: residence,
     tuning,
   });
 
@@ -178,9 +174,9 @@ function measure(
 
 describe.skipIf(!ENABLED)("session against the AI player (Step148, opt-in)", () => {
   const rows = [
-    measure("shipped", SHIPPED_TUNING, "never"),
-    measure("best measured", BEST_MEASURED_TUNING, BEST_MEASURED_RESIDENCE),
-    measure("adaptive", ADAPTIVE_TUNING, "prefer"),
+    measure("shipped", SHIPPED_TUNING),
+    measure("best measured", BEST_MEASURED_TUNING),
+    measure("adaptive", ADAPTIVE_TUNING),
   ];
 
   it("prints the measurement table", () => {

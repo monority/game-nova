@@ -86,10 +86,14 @@ describe("population", () => {
   it("housing capacity counts operational residences only", () => {
     const state = freshState();
     stripToAnchor(state);
+    // The stocked fixture is Age 2, where a house sleeps five; the question here
+    // is the COUNT, so the age is pinned to the first rung.
+    state.age = 1;
     applyCommand(state, { kind: "placeBuilding", type: "residence", x: 1, y: 1 });
     expect(housingCapacity(state)).toBe(0);
     stepTicks(state, 2);
-    expect(housingCapacity(state)).toBe(1);
+    // Step167 P2: a house sleeps four from the first age.
+    expect(housingCapacity(state)).toBe(4);
   });
 
   it("starvation is gradual, feeding stops it, and a granary alone no longer re-grows (Step015/Step055 B, Step166)", () => {
@@ -130,14 +134,12 @@ describe("population", () => {
   it("admits at exact water balance and refuses one colonist short (Step077)", () => {
     const state = freshState();
     stripToAnchor(state);
+    state.age = 1; // one house, four beds: the age would give it a fifth
     state.population = 0;
-    const used = new Set<string>();
-    for (let i = 0; i < 4; i++) {
-      const spot = freeCell(state, new Set(used));
-      used.add(cellKey(spot.x, spot.y));
-      mustOk(applyCommand(state, { kind: "placeBuilding", type: "residence", x: spot.x, y: spot.y }));
-    }
-    stepTicks(state, 2); // the residences finish building
+    // One house is enough for the four beds this test needs (Step167 P2).
+    const spot = freeCell(state);
+    mustOk(applyCommand(state, { kind: "placeBuilding", type: "residence", x: spot.x, y: spot.y }));
+    stepTicks(state, 2); // the residence finishes building
     expect(housingCapacity(state)).toBe(4);
 
     state.population = 2;
@@ -178,7 +180,10 @@ describe("population", () => {
       );
     }
     stepTicks(state, 2); // the houses finish building
-    expect(housingCapacity(state)).toBe(16);
+    // Step167 P2: the fixture is Age 2, where every house sleeps five — the
+    // plateau's ten and the six added are eighty beds. The beds are no longer
+    // the wall; the harvest is.
+    expect(housingCapacity(state)).toBe(80);
     state.population = 10; // the shipped colony, before a house was added
     state.resources.food = 60; // the shipped granary
     let previous = state.population;
@@ -189,7 +194,10 @@ describe("population", () => {
       previous = state.population;
     }
     expect(losses).toBe(0); // the growth never overshot the land
-    expect(state.population).toBe(11); // exactly the eleventh mouth
+    // Step167-bis : cinq huttes à 5/tick plus le filet du Centre font 26
+    // bouches nourries — la colonie s'arrête à 22 pendant la fenêtre mesurée,
+    // jamais en perdant quelqu'un.
+    expect(state.population).toBe(22); // exactly what the land feeds
     expect(state.resources.food).toBeGreaterThan(0);
   });
 

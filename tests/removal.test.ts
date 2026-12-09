@@ -50,14 +50,16 @@ describe("building removal", () => {
 
   it("stops upkeep at the next economy calculation", () => {
     const { state, ids } = settledState();
-    // pop 1, farm staffed; upkeep farm 1 (residence exempt, Step021)
+    // Three colonists, farm staffed; upkeep farm 1 (residence exempt, Step021).
+    // The age-3 house also pays its quality tax (1 per level gained, Step167
+    // P2): 3 heads + 2 levels = 5 taxes − 1 upkeep = +4.
     const before = state.resources.money;
     stepTicks(state, 1);
-    expect(state.resources.money - before).toBe(0); // +1 tax − 1 upkeep
+    expect(state.resources.money - before).toBe(4);
     mustOk(applyCommand(state, { kind: "removeBuilding", id: ids.farm }));
     const m0 = state.resources.money;
     stepTicks(state, 1);
-    expect(state.resources.money).toBe(m0 + 1); // residence only: +1 tax, no upkeep
+    expect(state.resources.money).toBe(m0 + 5); // residence only: 5 taxes, no upkeep
   });
 
   it("protects the Colony Center anchor and rejects unknown ids", () => {

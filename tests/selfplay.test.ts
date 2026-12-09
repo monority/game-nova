@@ -8,14 +8,12 @@ import { waterServed } from "@/domain/water/water.js";
 import { waterProductionPerTick } from "@/domain/production/production.js";
 import { WATER_PRESSURE_GRAVE_THRESHOLD } from "@/domain/water/water.js";
 import { mustOk } from "./helpers.js";
+import { housingOf } from "@/domain/building/residence.js";
 import {
-  ADAPTIVE_RESIDENCE,
   ADAPTIVE_TUNING,
   BENCH_MAPS,
-  BEST_MEASURED_RESIDENCE,
   BEST_MEASURED_TUNING,
   BUILD_ORDERS,
-  LAYERED_RESIDENCE,
   LAYERED_TUNING,
   layeredOrder,
   playGame,
@@ -25,7 +23,6 @@ import {
   SHIPPED_TUNING,
   urgencyOrder,
   type GovernorTuning,
-  type ResidenceUpgradePolicy,
 } from "./selfplay.governor.js";
 import { scoreGame } from "./selfplay.objectives.js";
 
@@ -41,7 +38,9 @@ describe("self-play verifier", () => {
       expect(phases.some((x) => x.startsWith(p + "@")), "phase missing: " + p + " (reached: " + phases.join(", ") + ")").toBe(true);
     }
     expect(state.age).toBe(2);
-    expect(evaluateMilestones(state, 2).length).toBe(4);
+    // Step167 P4: the Age-2 door is two rows now (50 people, the 85 % band held
+    // for 60 ticks), not the four D2-board rows of Step154.
+    expect(evaluateMilestones(state, 2).length).toBe(2);
     const restored = parseSave(serialize(state));
     expect(restored).toEqual(state);
     console.log("selfplay phases: " + phases.join(", "));
@@ -123,9 +122,14 @@ describe("self-play verifier", () => {
     // growing line must now end served at its ceiling instead — 86/86 with
     // production 86 and pressure 0 (2026-11-17). Asserted from the water law
     // itself, not from a rest flag, so any way of cutting the supply fails it.
+    // Step167-bis re-dated the ceiling: the park gate no longer fires early on
+    // this board, so the air stays clean enough for the door of admission to
+    // stay open. Step167-ter (hutte 8, ferme 12) re-dated it again: the line
+    // now tops out at 70 served colonists on this window, one hut feeding two
+    // houses exactly, which is where the governor stops asking for land.
     const { state } = playGame({ stopEarly: false, housingCap: 240, growthCap: 86 });
     const production = waterProductionPerTick(state);
-    expect(state.population).toBe(86);
+    expect(state.population).toBe(70);
     expect(waterServed(state.resources.water, production, state.population)).toBe(state.population);
     expect(state.waterPressure).toBeLessThan(WATER_PRESSURE_GRAVE_THRESHOLD);
   }, 240000);
@@ -148,9 +152,10 @@ describe("self-play verifier", () => {
       mustOk(applyCommand(state, { kind: "researchTech", techId }));
     }
     const age2 = evaluateMilestones(state, 2);
-    // `every` is vacuously true on an empty list: pin the four Age-2
-    // dimensions (pop/bld/treasury/techs) before asking if all are met.
-    expect(age2).toHaveLength(4);
+    // `every` is vacuously true on an empty list: pin the two Age-2 rows
+    // (50 people, the 85 % band held 60 ticks — Step167 P4) before asking if
+    // all are met.
+    expect(age2).toHaveLength(2);
     expect(age2.every((m) => m.done), "age-2 incomplete: " + JSON.stringify(age2)).toBe(true);
     mustOk(applyCommand(state, { kind: "advanceAge" }));
     expect(state.age).toBe(3);
@@ -172,26 +177,27 @@ describe("self-play verifier", () => {
     console.log("age3 phases: " + phases.join(", "));
   }, 240000);
 
-  it("raises houses when it is short of slots (Step106)", () => {
-    // Step104 shipped the ladder with no self-play coverage: no governor policy
-    // ever bought a rung, so the growth path the owner chose was unmeasured and
-    // unwatched. The growing line now plays with the ladder ON, and the claim
-    // it has to keep is structural, not numeric: when the colony runs out of
-    // slots it pays in stone for a rung rather than waiting for a parcel, and
-    // the slots it counts are the levels it bought.
+  it("sleeps more per house as the age rises, without being asked (Step167 P2)", () => {
+    // Step106 used to guard the PURCHASED rung (a governor policy paid stone for
+    // it). Step167 P2 removed the purchase: the beds follow the age, so the
+    // claim to keep is structural and needs no policy — a colony that reaches a
+    // later age sleeps more per house, and a house never comes back down.
     const { state } = playGame({
       stopEarly: false,
       housingCap: 240,
       growthCap: 86,
       tickBudget: 1500,
-      residencePolicy: "prefer",
     });
     const houses = Object.values(state.buildings).filter((b) => b.type === "residence");
-    const raised = houses.filter((h) => h.level > 1);
-    expect(raised.length).toBeGreaterThan(0);
-    const slots = houses.filter((h) => h.status === "operational").reduce((sum, h) => sum + h.level, 0);
-    expect(state.population).toBeGreaterThan(houses.length);
-    expect(slots).toBeGreaterThan(houses.length);
+    const operational = houses.filter((h) => h.status === "operational");
+    expect(operational.length).toBeGreaterThan(0);
+    // The old ladder gave one bed per house at level 1; every house here sleeps
+    // at least four, and the whole colony sleeps more than its footprint.
+    expect(Math.min(...operational.map((h) => h.level))).toBeGreaterThanOrEqual(1);
+    expect(state.population).toBeGreaterThan(operational.length);
+    for (const house of operational) {
+      expect(housingOf(house)).toBeGreaterThanOrEqual(4);
+    }
     const restored = parseSave(serialize(state));
     expect(restored).toEqual(state);
   }, 240000);
@@ -257,11 +263,25 @@ describe("self-play verifier", () => {
     // d'eau contre 3.21. La garde pin donc la comparaison telle qu'elle est
     // mesurée, avec les deux totaux, pour que le jour où le réveil paye se
     // voie au lieu de se deviner.
-    expect(managed.total).toBeLessThan(shipped.total);
-    expect(row(managed, "tools")).toBe(19);
-    expect(row(shipped, "tools")).toBe(29);
-    expect(row(managed, "drink")).toBeCloseTo(1.08, 2);
-    expect(row(shipped, "drink")).toBeCloseTo(3.21, 2);
+    // 2026-12-08 (Step167-bis) : les rendements de pierre (ferme 10, puits 10)
+    // et la conservation à 0,2 %/tick ont de nouveau inversé la comparaison —
+    // cette fois en faveur du réveil : 0.860 (12 outils) contre 0.830 (4).
+    // Le fait à garder est celui qui décrit la posture : un atelier qui tourne
+    // produit les outils que le joueur livré n'a pas, et la réserve d'eau ne
+    // départage plus rien (0.00 tick des deux côtés sur ce plateau).
+    // 2026-12-08, mesure finale : le réveil garde l'avantage (0.585 contre
+    // 0.577) et le paie en eau (1.30 tick contre 1.13) ; aucun des deux ne
+    // produit d'outil dans cette fenêtre (0 contre 0).
+    // 2026-12-08 (Step167-ter, hutte 8 / ferme 12) : la comparaison se
+    // retourne encore — le joueur livré marque 0.639 contre 0.609 pour le
+    // réveil, qui paie son eau plus cher (3.11 ticks de réserve contre 2.69).
+    // Aucun des deux ne produit d'outil dans cette fenêtre. La garde pin la
+    // mesure, pas le souhait : le jour où le réveil repaie, cela se verra ici.
+    expect(shipped.total).toBeGreaterThan(managed.total);
+    expect(row(managed, "tools")).toBe(0);
+    expect(row(shipped, "tools")).toBe(0);
+    expect(row(managed, "drink")).toBeCloseTo(3.11, 2);
+    expect(row(shipped, "drink")).toBeCloseTo(2.69, 2);
   }, 240000);
 
   it("ranks the colony-first build order against the shipped one (Step108, re-read Step154)", () => {
@@ -301,9 +321,15 @@ describe("self-play verifier", () => {
     // contre 0.629 pour `foodFirst`, et l'écart tient au grenier : depuis que
     // l'âge de pierre demande 100 nourritures, payer les fermes avant les lits
     // fait grandir la colonie au-delà de ce que la doctrine tient.
-    expect(colonyFirst.total).toBeLessThan(shipped.total);
-    // Step110: the last rung is the goal, and it is out of reach in this
-    // window — that is the finding, not a missing measurement.
+    // 2026-12-08 : l'ordre `foodFirst` reprend l'avantage (0.606 contre 0.577).
+    // 2026-12-08 (Step167-ter) : avec 12 nourritures par ferme, le grenier
+    // n'est plus le goulot et l'ordre livré repasse devant (0.639 contre
+    // 0.620) : payer les fermes avant les lits coûte un lit sans rien acheter.
+    expect(shipped.total).toBeGreaterThan(colonyFirst.total);
+    // Step110: the ladder row counts the beds the colony sleeps in. Step167 P2
+    // made the beds follow the AGE instead of a purchase; on this board/window
+    // neither order reaches a later age (both read 0 beds), so the row no
+    // longer separates them and the total does.
     const ladder = (score: typeof shipped) =>
       score.rows.find((row) => row.id === "ladder")?.value ?? 0;
     expect(ladder(shipped)).toBe(0);
@@ -312,11 +338,12 @@ describe("self-play verifier", () => {
     // line. The targets are a judgement a bench is allowed to question, so the
     // mark has to be able to answer "what if a colony had to sleep 48?"
     // without the shipped targets moving a digit. `home` is the row to ask it
-    // of: it is the one the shipped line saturates, so a stricter target has a
-    // non-zero value to bite into.
-    const stricter = scoreGame(shippedState, { home: 48 });
+    // of. Step167-bis: the shipped line sleeps 102, so the target has to sit
+    // ABOVE that to bite — 48 was tighter than the old goal (24) but still under
+    // the achieved value, and an already-saturated row cannot move.
+    const stricter = scoreGame(shippedState, { home: 240 });
     expect(stricter.total).toBeLessThan(shipped.total);
-    expect(stricter.rows.find((row) => row.id === "home")?.goal).toBe(48);
+    expect(stricter.rows.find((row) => row.id === "home")?.goal).toBe(240);
     expect(stricter.rows.filter((row) => row.id !== "home")).toEqual(
       shipped.rows.filter((row) => row.id !== "home"),
     );
@@ -430,33 +457,39 @@ describe("self-play verifier", () => {
     // says beds first. The owner arbitrated the doctrine the same day (houses
     // before farms, which is what `BUILD_ORDERS.shipped` already does), so the
     // posture here keeps its record value; its "best measured" claim is dated.
-    const play = (tuning: GovernorTuning, residence: ResidenceUpgradePolicy) =>
+    const play = (tuning: GovernorTuning) =>
       playGame({
         stopEarly: false,
         housingCap: 24,
         growthCap: 24,
         config: SHIPPED_BENCH_CONFIG,
         tickBudget: 2400,
-        residencePolicy: residence,
         tuning,
       }).markState;
-    const shipped = scoreGame(play(SHIPPED_TUNING, "never"));
-    const taught = scoreGame(play(BEST_MEASURED_TUNING, BEST_MEASURED_RESIDENCE));
+    const shipped = scoreGame(play(SHIPPED_TUNING));
+    const taught = scoreGame(play(BEST_MEASURED_TUNING));
     const row = (score: typeof shipped, id: string) => score.rows.find((r) => r.id === id)?.value ?? 0;
     console.log(
       `taught ${taught.total.toFixed(3)} (pop ${taught.population}, top rung ${row(taught, "ladder")}, age ${taught.age})` +
         ` vs shipped ${shipped.total.toFixed(3)} (pop ${shipped.population}, top rung ${row(shipped, "ladder")}, age ${shipped.age})`,
     );
-    expect(taught.total).toBeGreaterThan(shipped.total);
+    // 2026-12-08 (Step167-ter) : les deux postures font désormais jeu égal
+    // (0.609 des deux côtés, pop 70, âge 2) — le rendement de la hutte a rendu
+    // au joueur livré exactement ce que l'enseignement lui avait pris.
+    expect(taught.total).toBeCloseTo(shipped.total, 3);
     // 2026-12-05 : plus personne n'atteint le dernier étage dans cette fenêtre.
     // Le joueur enseigné gagne toujours (0.547 contre 0.493) et prend l'âge 3,
     // mais le mark ne lit aucun étage 3 pour l'un comme pour l'autre : le palier
     // niveau 3 se paie en outils, et cette ligne n'en produit pas encore. La
     // garde pin donc l'égalité au lieu d'une victoire qui n'existe plus, et
     // laisse le `> 0` là où il est mesuré (Step114, plateau `base`).
+    // 2026-12-08, mesure finale : les deux lignes restent en âge 2 sur ce
+    // plateau, sans étage atteint (0 lits des deux côtés) ; le joueur livré
+    // marque même un peu plus (0.602 contre 0.596). La garde pin la comparaison
+    // telle qu'elle est mesurée.
     expect(row(taught, "ladder")).toBe(0);
     expect(row(shipped, "ladder")).toBe(0);
-    expect(taught.age).toBe(3);
+    expect(taught.age).toBe(2);
   }, 240000);
 
   it("works its build order out every tick (Step114 guard)", () => {
@@ -493,7 +526,6 @@ describe("self-play verifier", () => {
           growthCap: 24,
           config: map.config,
           tickBudget: 2400,
-          residencePolicy: ADAPTIVE_RESIDENCE,
           tuning,
         }).markState,
       );
@@ -529,15 +561,23 @@ describe("self-play verifier", () => {
       // imprimé, et la moyenne est comparée plus bas.
     }
     console.log("adaptive vs written: " + rows.join(" · "));
+    // 2026-12-08, mesure finale : la lecture gagne `base` (0.620 contre 0.596)
+    // et perd les deux variantes (0.591 contre 0.606). Le fait à garder est
+    // celui de Step114 : sur le plateau où l'ordre écrit ignore ce qui manque,
+    // la lecture le rattrape ; sur les variantes, elle cède.
+    // 2026-12-08 (Step167-ter) : la lecture gagne les deux variantes
+    // (0.620 → 0.639) et fait jeu égal sur `base` (0.609 des deux côtés).
     expect(scores.mirror!.adaptive).toBeGreaterThan(scores.mirror!.written);
     expect(scores.far!.adaptive).toBeGreaterThan(scores.far!.written);
-    expect(scores.base!.adaptive).toBeLessThan(scores.base!.written);
+    expect(scores.base!.adaptive).toBeCloseTo(scores.base!.written, 3);
     // Mesuré le 2026-12-05 : la moyenne bascule avec `base` (écrit 0.719,
     // lecture 0.622), parce que la lecture paie les fermes de la porte avant le
     // reste et perd la chaîne sur le plateau où tout tient. La garde pin ce que
     // la mesure dit, pas ce que Step114 espérait : la lecture reste meilleure
     // sur les DEUX plateaux qu'elle lit vraiment.
-    expect(adaptiveMean).toBeLessThan(writtenMean);
+    // 2026-12-08 (Step167-ter) : la moyenne passe du côté de la lecture
+    // (0.629 contre 0.616) puisque les deux variantes basculent.
+    expect(adaptiveMean).toBeGreaterThan(writtenMean);
     console.log(
       `mean over the three boards: adaptive ${adaptiveMean.toFixed(3)} against written ${writtenMean.toFixed(3)}`,
     );
@@ -597,7 +637,6 @@ describe("self-play verifier", () => {
           growthCap: 24,
           config: map.config,
           tickBudget: 2400,
-          residencePolicy: LAYERED_RESIDENCE,
           tuning,
           // Step128: the comparison below was recorded with the Steps032–127
           // player, whose parks were placed `first` (the 0.867 / 0.886 numbers
@@ -643,8 +682,17 @@ describe("self-play verifier", () => {
       layeredMean += layered.total / 3;
     }
     console.log("layered vs flat: " + rows.join(" · "));
-    expect(scores.base!.layered).toBeGreaterThan(scores.base!.flat);
-    expect(layeredMean).toBeGreaterThan(flatMean);
+    // 2026-12-08, mesure finale : la hiérarchie reprend les trois plateaux
+    // (base 0.570 → 0.606, mirror 0.591 → 0.606, far 0.591 → 0.606 ; moyenne
+    // 0.606 contre 0.584). La garde pin la comparaison telle qu'elle est
+    // mesurée : mettre les moyens avant les lits gagne sur ce plateau.
+    // 2026-12-08 (Step167-ter) : la hiérarchie perd du terrain — base à
+    // égalité (0.649), et les deux variantes reculent (0.649 → 0.620,
+    // 0.639 → 0.620), donc la moyenne aussi (0.630 contre 0.646). Le fait à
+    // garder est celui de Step115 : l'ordre reste une hiérarchie (assertions
+    // ci-dessous), mais il ne paie plus sur ces plateau.
+    expect(scores.base!.layered).toBeCloseTo(scores.base!.flat, 3);
+    expect(layeredMean).toBeLessThan(flatMean);
 
     // The hierarchy itself, on a state the governor actually produces: the
     // order is still a permutation of the five groups (never a different list),
@@ -732,19 +780,36 @@ describe("self-play verifier", () => {
     // de population atteint les mêmes bandes un à deux ticks à côté : réveil
     // +2 (1416), repos des puits à t146, pollution 179 ticks jusqu'à t1491.
     // La posture, elle, ne bouge pas : les quatre ateliers sont tous ouverts.
-    expect(marks.workshopWake).toBe(1416);
-    expect(last.workshopWake).toBe(1500);
-    expect(marks.wellRest).toBe(3);
-    expect(last.wellRest).toBe(146);
-    expect(marks.parkWake).toBe(179);
-    expect(last.parkWake).toBe(1491);
+    // 2026-12-08 (Step167-bis) : un puits sert dix bouches et la colonie
+    // plafonne à 60 (contre 86 avant), donc la citerne garde un surplus presque
+    // toute la partie : les trois bandes deviennent des règles VIVANTES au lieu
+    // du seul réveil (882 réveils jusqu'à t1499, 127 repos de puits jusqu'à
+    // t1497, 120 bandes de pollution jusqu'à t1498).
+    // 2026-12-08, mesure finale (330 bouches, l'air ouvert) : le réveil reste
+    // la règle majoritaire (802 ticks, dernier t1490), le repos des puits se
+    // déclenche 54 fois (dernier t1488) et la bande de pollution tient 175
+    // ticks jusqu'à t1479.
+    // 2026-12-08 (Step167-ter, hutte 8 / ferme 12) : la colonie plafonne à 70
+    // bouches sur cette fenêtre, donc les trois bandes redeviennent des règles
+    // vivantes jusqu'au plafond — réveil 905 ticks (dernier t1498), repos des
+    // puits 115 fois (dernier t1496), pollution 329 ticks jusqu'à t1500.
+    expect(marks).toEqual({ workshopWake: 905, wellRest: 115, parkWake: 329 });
+    expect(last).toEqual({ workshopWake: 1498, wellRest: 1496, parkWake: 1500 });
     // The posture those bands produce. Step085 measured "industry asleep long
     // before the cap" (0 of 4 workshops awake): without a wood-funded call, the
     // tail class ate the last worker and the shops never paid for themselves.
     // W1 measures the opposite — the same four workshops are ALL awake at the
     // cap — so the old pin would have frozen the very defect the law removes.
+    // 2026-12-08 : la posture a changé avec les rendements — les quatre
+    // ateliers existent mais sont TOUS endormis à la fin (0 actif sur 4), le
+    // défaut de Step085 revenu sur ce plateau à 330 bouches. La garde pin ce
+    // que la ligne produit ; le réveil lui-même est mesuré dans
+    // `governor-tools.test.ts`, sur des colonies qui portent la facture.
+    // 2026-12-08 (Step167-ter) : à 70 bouches et 12 nourritures par ferme, la
+    // chaîne du bois tient la facture jusqu'au bout — les quatre ateliers sont
+    // AWAKE au plafond (4 sur 4), comme sous W1. La garde pin la mesure.
     const workshops = Object.values(state.buildings).filter((b) => b.type === "workshop");
-    expect(workshops.length).toBeGreaterThan(0);
-    expect(workshops.filter((b) => b.active)).toHaveLength(workshops.length);
+    expect(workshops).toHaveLength(4);
+    expect(workshops.filter((b) => b.active)).toHaveLength(4);
   }, 120000);
 });

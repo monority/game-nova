@@ -25,7 +25,8 @@
     "test:mutations": "node tools/testing/probe-mutations.mjs",
     "test:mutations:fast": "node tools/testing/probe-mutations.mjs --fast",
     "test:audit": "node tools/testing/audit-vacuity.mjs",
-    "test:scenarios": "node tools/agent/check-scenarios.mjs"
+    "test:scenarios": "node tools/agent/check-scenarios.mjs",
+    "test:benches": "node tools/testing/run-benches.mjs"
   },
   "dependencies": {
     "three": "^0.170.0"

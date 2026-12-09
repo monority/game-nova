@@ -68,7 +68,7 @@ test.describe("NOVA simulation", () => {
       }
       return { ok: homes === 6, homes };
     });
-    expect(built.ok).toBe(true);
+    expect(built.ok, JSON.stringify(built)).toBe(true);
 
     // Growth is the claim, so it is measured from the paused start: the shipped
     // D2 opening already holds 10 colonists, which made the old `>= 5` wait
@@ -146,6 +146,28 @@ test.describe("NOVA simulation", () => {
         [0, -1],
       ] as const;
 
+      // Step167: the shipped board boots EMPTY — no Center, no roads — so the
+      // fixture must place the anchor the worked sites hang off. The Center's
+      // square is the first access network (Step167-bis), which is what every
+      // "beside a road" scan below is really looking for.
+      let center: { x: number; y: number } | null = null;
+      for (let y = 0; y < s.world.height && !center; y++) {
+        for (let x = 0; x < s.world.width && !center; x++) {
+          if (!free(x, y)) continue;
+          if (h.command({ kind: "placeBuilding", type: "colonyCenter", x, y }).ok) center = { x, y };
+        }
+      }
+      if (!center) return { ok: false, reason: "no center site" };
+      // A short road strip gives the scans below more than one worked site; the
+      // Center's own square already counts, this only widens the choice.
+      const strip: string[] = [];
+      for (let dx = 0; dx < 6; dx++) {
+        const x = center.x + dx;
+        const y = center.y + 1;
+        if (free(x, y)) strip.push(key(x, y));
+      }
+      if (strip.length > 0) h.command({ kind: "placeRoads", cells: strip });
+
       // Step068: the fixture must FEED the population it forces. Conservation
       // (3%/tick) has no fixed point at an exact balance, so the old 5 farms
       // (11 food/tick) for 14 colonists starved the colony, one colonist per
@@ -201,7 +223,7 @@ test.describe("NOVA simulation", () => {
       }
       return { ok: parks === 3, parks };
     });
-    expect(built.ok).toBe(true);
+    expect(built.ok, JSON.stringify(built)).toBe(true);
     await page.getByRole("button", { name: "8x", exact: true }).click();
     await expect
       .poll(() =>

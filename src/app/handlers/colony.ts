@@ -5,8 +5,6 @@ import {
   cannotChangeStateLine,
   cannotRemoveLine,
   cannotRemoveRoadLine,
-  cannotUpgradeLine,
-  houseUpgradedLine,
   mothballedLine,
   placingLine,
   reactivatedLine,
@@ -64,23 +62,5 @@ export function setBuildingActive(ctx: HandlerContext, id: string, active: boole
     const building = session.state.buildings[id];
     if (building) session.input?.inspectAt(building.x, building.y);
     else ui.showInspection(null);
-  });
-}
-
-export function upgradeResidence(ctx: HandlerContext, id: string): void {
-  withUi(ctx, (ui) => {
-    const { session } = ctx;
-    const result = applyCommand(session.state, { kind: "upgradeResidence", id });
-    const level = session.state.buildings[id]?.level;
-    ui.setStatus(
-      result.ok
-        ? houseUpgradedLine(Number(level))
-        : cannotUpgradeLine(refusalLine(result.reason)),
-    );
-    session.renderer.update(session.state);
-    refreshStats(session);
-    // the offer, the price and the label all move with the level
-    const building = session.state.buildings[id];
-    if (building) session.input?.inspectAt(building.x, building.y);
   });
 }

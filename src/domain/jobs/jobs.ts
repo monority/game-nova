@@ -1,7 +1,7 @@
 import type { GameState } from "@/domain/simulation/state.js";
 import type { Building } from "@/domain/building/building.js";
 import { isAdjacentToCells } from "@/domain/network/network.js";
-import { allRoadCells } from "@/domain/road/road.js";
+import { accessCells } from "@/domain/road/road.js";
 import { isActive, isFoodPost } from "@/domain/building/building.js";
 import { compareCellsWithId } from "@/domain/shared/cells.js";
 import { buildLogisticsMap } from "@/domain/logistics/logistics.js";
@@ -68,10 +68,23 @@ function staffPriority(type: Building["type"]): number {
 /** Eligible workplaces in staffing order — the ONE home of that order, read by
  *  the assignment, by the ordinary-order probe of the reserve latch and by the
  *  read-only staffing overview — so the surface cannot disagree with the phase. */
+/**
+ * The access network of a village: laid roads plus the Colony Center
+ * (Step167-bis). Every surface that asks "does a worker reach this post?" reads
+ * THIS set — the assignment, the staffing cause and the overlay — so the center
+ * can never count for one and not the other.
+ */
+export function villageAccessCells(state: GameState): Set<string> {
+  const centers = Object.values(state.buildings)
+    .filter((building) => building.type === "colonyCenter")
+    .map((building) => ({ x: building.x, y: building.y }));
+  return accessCells(state.roads, centers);
+}
+
 export function staffingOrder(state: GameState): Building[] {
   // Gathered once per order, not once per building: the road graph is shared
   // and this order is rebuilt on every tick.
-  const roadCells = allRoadCells(state.roads);
+  const roadCells = villageAccessCells(state);
   return Object.values(state.buildings)
     .filter((b) => isEligibleWorkplace(b, roadCells))
     .sort((a, b) => staffPriority(a.type) - staffPriority(b.type) || compareCellsWithId(a, b));

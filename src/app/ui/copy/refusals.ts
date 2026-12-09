@@ -33,10 +33,6 @@ const REFUSAL_LINES: Record<string, string> = {
   insufficientPlanks: "pas assez de planches",
   insufficientStone: "pas assez de pierre",
   insufficientTools: "pas assez d'outils",
-  // Residence upgrades (src/domain/building/residence.ts, Step104)
-  notAResidence: "seule une maison se monte",
-  alreadyMaxLevel: "cette maison est déjà à son niveau maximal",
-  ageTooLow: "cette montée demande un âge plus avancé",
   // Roads
   emptyPath: "le tracé de route est vide",
   unknownRoadCell: "il n'y a pas de route sur cette case",

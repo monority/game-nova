@@ -10,7 +10,6 @@ import {
   removeRoadCell,
   selectBuildType,
   setBuildingActive,
-  upgradeResidence,
 } from "./handlers/colony.js";
 import { advanceAge, researchTech } from "./handlers/progression.js";
 import {
@@ -46,7 +45,6 @@ export function createCallbacks(root: HTMLElement, session: GameSession): UiCall
     onRemoveBuilding: (id) => removeBuilding(ctx, id),
     onRemoveRoadCell: (cell) => removeRoadCell(ctx, cell),
     onSetBuildingActive: (id, active) => setBuildingActive(ctx, id, active),
-    onUpgradeResidence: (id) => upgradeResidence(ctx, id),
     onOverlayChanged: (mode) => changeOverlay(ctx, mode),
     onEventsToggled: () => toggleEvents(ctx),
     onEventsFrequencyCycled: () => cycleEventsFrequency(ctx),

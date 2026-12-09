@@ -45,7 +45,8 @@ Since Step152 (2026-12-04) the door to the wood chain is **agriculture**: ten
 mouths fill ten posts exactly, so the hand that works the camp has to be freed by
 a farm (three mouths per hand) instead of a fifth field of berries. That is the
 age's own lesson, and the contract's measured line now states it. `SPEED_SETTINGS` (`src/app/ui/kit.ts:14`)
-runs 1× at 2 ticks per second. This page claimed "15 minutes" until 2026-12-04;
+runs 1× at **1 tick per second** (halved on 2026-12-09: the app ran twice as
+fast as a slow city builder should, a year going by in 30 seconds). This page claimed "15 minutes" until 2026-12-04;
 that number was never measured and is withdrawn rather than reworded.
 
 Re-measured 2026-12-04 (Step151, "l'âge 1 est l'âge de pierre"): the price of an

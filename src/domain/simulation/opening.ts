@@ -9,7 +9,10 @@ import {
   type ForagePlot,
   type ForagingRequest,
 } from "@/domain/world/foraging.js";
-import { D2_FOOD_GROUNDS, FOOD_GROUND_AMOUNT_PER_CELL } from "@/content/gathering.js";
+import {
+  D2_FOOD_GROUNDS,
+  FOOD_GROUND_AMOUNT_PER_CELL,
+} from "@/content/gathering.js";
 import { isBlocked } from "@/domain/world/world.js";
 import type { GameState } from "./state.js";
 
@@ -39,7 +42,11 @@ const NEIGHBORS = [
  * "start from nothing" would mean "start with no food source at all" — the dead
  * colony the opening exists to avoid.
  */
-export function seedForagingGrounds(state: GameState): ForagePlot[] {
+export function seedForagingGrounds(
+  state: GameState,
+  count: number = D2_FOOD_GROUNDS,
+  amount: number = FOOD_GROUND_AMOUNT_PER_CELL,
+): ForagePlot[] {
   const anchor = state.buildings[COLONY_CENTER_ID];
   if (!anchor) return [];
   const request: ForagingRequest = {
@@ -47,13 +54,33 @@ export function seedForagingGrounds(state: GameState): ForagePlot[] {
     anchor,
     occupied: new Set(Object.values(state.buildings).map((b) => cellKey(b.x, b.y))),
     deposits: [state.woodDeposits, state.stoneDeposits, state.foodDeposits],
-    count: D2_FOOD_GROUNDS,
-    amount: FOOD_GROUND_AMOUNT_PER_CELL,
+    count,
+    amount,
   };
   const { plots, seeds } = planForagingGrounds(request);
   addDepositSeeds(state.foodDeposits, seeds);
   state.worldConfig.foodDeposits = [...(state.worldConfig.foodDeposits ?? []), ...seeds];
   return plots;
+}
+
+/**
+ * The player's Colony Center (Step167): free, fixed id, operational at once —
+ * the tick's every read of the anchor is guarded, so until this runs the village
+ * simply produces nothing.
+ *
+ * Step167-bis (owner, 2026-12-08): placing it plants NOTHING. « Ce n'est pas
+ * parce qu'on place le centre de colonie que les ressources apparaissent. Les
+ * ressources sont déjà sur la carte. » The foraging grounds ship in the board
+ * (`SHIPPED_FOOD_DEPOSITS`), exactly like wood and stone, so the player can
+ * choose a site next to food instead of receiving land from the anchor.
+ */
+export function placeColonyCenter(state: GameState, x: number, y: number): void {
+  const anchor = createBuilding(COLONY_CENTER_ID, "colonyCenter", x, y);
+  // Two-tick construction belongs to the buildings the player buys, not to the
+  // bootstrap: without an operational anchor the first colonists eat stock.
+  anchor.status = "operational";
+  anchor.constructionTicksLeft = 0;
+  state.buildings[COLONY_CENTER_ID] = anchor;
 }
 
 type PlacerType = "residence" | "well" | "park";

@@ -3,7 +3,10 @@ import { cellKey } from "@/domain/shared/cells.js";
 import { type GameState } from "@/domain/simulation/state.js";
 import { applyCommand } from "@/domain/simulation/commands.js";
 import { stepTicks } from "@/domain/simulation/tick.js";
+import { AGE_MILESTONES } from "@/content/progression.js";
+import { canAdvanceAge } from "@/domain/progression/progression.js";
 import { hasTech } from "@/domain/progression/progression.js";
+import { satisfactionPalier } from "@/domain/population/satisfaction.js";
 import { SAVE_VERSION, parseSave, serialize } from "@/application/persistence/save.js";
 import { stockedState, adjacentFree, freeCell, mustOk, stripToAnchor } from "./helpers.js";
 
@@ -85,6 +88,77 @@ describe("technology research", () => {
   });
 });
 
+
+/**
+ * Step167 P4 — the age doors (owner decisions D8, 2026-12-08): 20 mouths then
+ * 50, each with a satisfaction band held long enough to be a village and not a
+ * photograph. The four Step154 rows they replace measured the D2 board that no
+ * longer ships, and the granary row was measured IMPOSSIBLE on the empty one:
+ * the village of Step167 reaches 56 mouths at 100 % and can never hold 100
+ * food, because it eats 56 a tick.
+ */
+const milestonesOf = (age: number) => AGE_MILESTONES[age] ?? [];
+
+describe("age doors (Step167 P4)", () => {
+  it("asks 20 mouths and a held band to leave Age 1, then 50 and a better band", () => {
+    expect(milestonesOf(1).map((m) => [m.id, m.dimension, m.threshold, m.ticks])).toEqual([
+      ["pop20", "population", 20, undefined],
+      ["satCorrect", "satisfaction", 70, 30],
+    ]);
+    expect(milestonesOf(2).map((m) => [m.id, m.dimension, m.threshold, m.ticks])).toEqual([
+      ["pop50", "population", 50, undefined],
+      ["satProspere", "satisfaction", 85, 60],
+    ]);
+  });
+
+  it("reads its two bands off the bar's own floors, never a second scale", () => {
+    // The door's threshold must BE the band's floor: 70 is exactly `correct`,
+    // 85 exactly `prospere`, and one point under each is the band below. If the
+    // paliers ever move, this fails instead of silently asking another bar.
+    for (const [age, index] of [
+      [1, 1],
+      [2, 1],
+    ] as const) {
+      const threshold = milestonesOf(age)[index]?.threshold ?? 0;
+      expect(threshold).toBeGreaterThan(0);
+      expect(satisfactionPalier(threshold)).toBe(age === 1 ? "correct" : "prospere");
+      expect(satisfactionPalier(threshold - 1)).not.toBe(age === 1 ? "correct" : "prospere");
+    }
+  });
+
+  it("stays shut while the band has not been held, and opens when it has", () => {
+    const state = freshState();
+    state.age = 1;
+    state.population = 20;
+    state.satisfaction = 100;
+    state.satisfactionPalierTicks = 29;
+    expect(canAdvanceAge(state)).toBe(false); // one tick of band missing
+    state.satisfactionPalierTicks = 30;
+    expect(canAdvanceAge(state)).toBe(true);
+
+    // 19 mouths, 100 %: the bar is perfect and the village is still a hamlet.
+    state.population = 19;
+    expect(canAdvanceAge(state)).toBe(false);
+
+    // 20 mouths at 60 %: people are there, the band is not.
+    state.population = 20;
+    state.satisfaction = 60;
+    expect(canAdvanceAge(state)).toBe(false);
+  });
+
+  it("asks more of Age 2 than of Age 1, and never less", () => {
+    const state = freshState();
+    state.age = 2;
+    state.population = 50;
+    state.satisfaction = 85;
+    state.satisfactionPalierTicks = 59;
+    expect(canAdvanceAge(state)).toBe(false);
+    state.satisfactionPalierTicks = 60;
+    expect(canAdvanceAge(state)).toBe(true);
+    state.population = 49;
+    expect(canAdvanceAge(state)).toBe(false);
+  });
+});
 
 describe("progression persistence", () => {
   it("round-trips age + techs, migrates v15, rejects unknown techs, and stays deterministic", () => {

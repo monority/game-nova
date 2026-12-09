@@ -304,53 +304,28 @@ export function roadMoneyCostPerCell(state: { age: number }): number {
   return state.age >= ROAD_PRICE_START_AGE ? ROAD_MONEY_COST_PER_CELL : 0;
 }
 
-/**
- * Residence levels — the colony's spine (Step104, owner decision 2026-11-24:
- * "la pierre doit être un matériau de construction" and a single progress
- * object).
- *
- * Everything the colony extracts can now be spent on the same question: how
- * many people does one house sleep? Level 1 is the shipped house; level 2 is
- * masonry, so it is the first real consumer of stone; level 3 is fitted with
- * workshop tools. Each level adds one housing slot, which is what the
- * population phase admits colonists against (`housingCapacity`), so the
- * materials chain — planks, then stone, then tools — is the growth path.
- *
- * Costs are content, not rules: changing a price here changes the game and
- * nothing else. They are sized on the measured yields (a staffed workshop makes
- * 2 planks/tick, a staffed quarry 2 stone/tick), i.e. one upgrade is a handful
- * of ticks of one building, never a stockpile target.
- */
-export interface ResidenceLevelDefinition {
+interface ResidenceLevelDefinition {
   level: number;
   /** Colonists this house sleeps at that level. */
   housing: number;
-  /** Age required to buy the upgrade (`0` for the level every house starts at). */
-  requiredAge: number;
-  plankCost: number;
-  stoneCost: number;
-  toolCost: number;
 }
 
+/**
+ * The residence ladder (Step167 P2, owner decision D4): a house sleeps four,
+ * five, then six colonists — one rung per age. The level is NO LONGER BOUGHT:
+ * the village grows and its houses grow with it (`writeResidenceLevels`, tick
+ * phase). The price of a bed is therefore always one house, 3 wood, exactly as
+ * the owner asked ("maisons à 4 lits", "payées en bois").
+ *
+ * The old ladder sold 1 → 2 → 3 slots for stone and tools, which only made
+ * sense while a house held one colonist: an upgrade priced above a new house
+ * is a trap dressed as progress. With four slots at the first rung, housing is
+ * no longer the constraint — food and water are — and the age sets the rest.
+ */
 export const RESIDENCE_LEVELS: readonly ResidenceLevelDefinition[] = [
-  { level: 1, housing: 1, requiredAge: 1, plankCost: 0, stoneCost: 0, toolCost: 0 },
-  // Both rungs are paid in the material of their tier, never in planks.
-  //
-  // That is a coherence rule, not a taste: a new house costs 3 wood in Age 1
-  // (3 planks from Age 2) for one slot, so an upgrade priced in planks would
-  // be strictly worse than simply sprawling — more expensive for the same
-  // bed. The ladder would then be a trap dressed as progress. Stone and tools
-  // are made by buildings the light prices already bought (the quarry costs 8
-  // wood, the workshop 6 wood + 2 stone), so the chain still starts at wood:
-  // what changes is that a slot is bought with labour and masonry instead of
-  // another plot of land.
-  // The stone step is open from Age 1 (the owner's rule: stone is a
-  // construction material, it cannot wait for an age).
-  { level: 2, housing: 2, requiredAge: 1, plankCost: 0, stoneCost: 4, toolCost: 0 },
-  // The tool step competes with the wear reserve, the trade-off old houses
-  // never posed: tools are the workshop's other output, and every workplace
-  // spends them.
-  { level: 3, housing: 3, requiredAge: 3, plankCost: 0, stoneCost: 6, toolCost: 2 },
+  { level: 1, housing: 4 },
+  { level: 2, housing: 5 },
+  { level: 3, housing: 6 },
 ];
 
 /** The level a house is built at, and the last one it can reach. */

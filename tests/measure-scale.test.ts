@@ -157,6 +157,16 @@ function authorScaleColony(): GameState {
     ["workshop", 3],
     ["warehouse", 1],
   ];
+  // Le banc charge une colonie, il ne mesure pas le coût de son chantier :
+  // 50 maisons valaient 150 bois, plus que le stock de départ, et le fixture
+  // mourait en `insufficientWood` sans rien mesurer (2026-12-09). L'atelier
+  // est verrouillé en âge 1 depuis Step167 : le banc se pose en âge 2 pour
+  // garder l'industrie dans la charge.
+  state.age = 2;
+  state.resources.money = 1_000_000_000;
+  state.resources.wood = 10_000;
+  state.resources.planks = 10_000;
+  state.resources.stone = 10_000;
   for (const [type, count] of plan) {
     for (let i = 0; i < count; i++) {
       const cell = nextCell();
@@ -265,8 +275,8 @@ describe("banc d'échelle (Step103)", () => {
     const authoredState = authorScaleColony();
     const rows = [measureColony("governor", governed), measureColony("authored", authoredState)];
     for (const row of rows) console.log(JSON.stringify({ step: 103, ...row }));
-    // Le budget réel : 16 ticks/s à 8× = 62,5 ms par tick, rendu compris.
-    console.log(JSON.stringify({ step: 103, budgetMsAt8x: 62.5 }));
+    // Le budget réel : 8 ticks/s à 8× = 125 ms par tick, rendu compris.
+    console.log(JSON.stringify({ step: 103, budgetMsAt8x: 125 }));
 
     // Le rendu ne se mesure qu'au navigateur : à la demande, on imprime le
     // MÊME état en sauvegarde pour que le relevé navigateur charge exactement

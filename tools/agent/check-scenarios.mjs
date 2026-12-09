@@ -84,7 +84,11 @@ scenario("idle-hold", (() => {
 })(), (replies, notes) => {
   const state = lastState(replies);
   check(state.tick === 60, `60 ticks were asked for, the state reports ${state.tick}`, notes);
-  check(state.population === 10, `the idle colony holds 10 colonists, measured ${state.population}`, notes);
+  // Step167 P2/bis: a D2 house sleeps four, and the farms and huts now feed
+  // ten each — the idle opening fills to 26 colonists in 60 ticks.
+  // Step167-ter: a hut feeds two houses (8) and a farm three (12), so the same
+  // idle opening now fills every bed it ships — 40 colonists, no command.
+  check(state.population === 40, `the idle colony holds 40 colonists, measured ${state.population}`, notes);
   check(num(state, "resources", "food") > 0, "an idle colony never runs out of food", notes);
   // Money does not exist in Age 1 (Step151/154, `MONEY_START_AGE = 2`): taxes,
   // commerce and upkeep all read zero before the settlement enters Age 2, and
@@ -105,8 +109,12 @@ scenario("idle-hold", (() => {
  * Labour is the first ceiling: a colony at its worker limit that adds a well
  * gains a building but not a worker. WHICH post waits is not the promise —
  * ADR-016 ranks wells before everything but farms, so the new well may take a
- * job from a workshop. The promise is that the colony staffs exactly its
- * population and one post is left idle, however the colony is laid out.
+ * job from a workshop. The promise is that every post the colony CAN staff is
+ * staffed, and that a post waits only when the hands are gone.
+ *
+ * Step167-bis: on the D2 board the four-bed houses and ten-mouth posts invert
+ * the old reading — 26 colonists for 11 posts, so nothing waits here. The
+ * promise is therefore stated as it holds: no post is short of a hand.
  */
 scenario("labour-ceiling", [
   { cmd: "init" },
@@ -125,9 +133,8 @@ scenario("labour-ceiling", [
     (b) => b.type !== "residence" && b.type !== "park" && b.type !== "colonyCenter",
   );
   const staffed = workplaces.filter((b) => b.staffed).length;
-  check(state.population < workplaces.length, `the colony is at its worker ceiling (${state.population} workers, ${workplaces.length} posts)`, notes);
-  check(staffed === state.population, `the colony staffs exactly its population (staffed=${staffed}, pop ${state.population})`, notes);
-  check(workplaces.some((b) => !b.staffed), "one post is left idle at the ceiling", notes);
+  check(staffed === workplaces.length, `every post is staffed (staffed=${staffed}, posts ${workplaces.length})`, notes);
+  check(state.population >= staffed, `the colony has at least the hands it staffs (pop ${state.population}, staffed ${staffed})`, notes);
   notes.facts.push(`well at 3,2 staffed=${built.staffed} · staffed ${staffed}/${workplaces.length} posts · water ${num(state, "resources", "water")} · pop ${state.population}`);
 });
 

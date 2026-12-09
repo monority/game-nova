@@ -3,7 +3,6 @@ import { SHIPPED_WORLD_CONFIG } from "@/content/world.js";
 import type { WorldConfig } from "@/domain/world/world.js";
 import { housingCapacity } from "@/domain/population/population.js";
 import {
-  BEST_MEASURED_RESIDENCE,
   BEST_MEASURED_TUNING,
   ELECTED_DEPOSIT_POLICY,
   ELECTED_PARK_PLACEMENT,
@@ -11,7 +10,6 @@ import {
   SELFPLAY_CONFIG,
   SHIPPED_TUNING,
   type GovernorTuning,
-  type ResidenceUpgradePolicy,
 } from "./selfplay.governor.js";
 
 /**
@@ -68,7 +66,6 @@ function play(
   tickBudget: number,
   relocateCamp: boolean,
   tuning: GovernorTuning = SHIPPED_TUNING,
-  residencePolicy: ResidenceUpgradePolicy = "never",
 ) {
   return playGame({
     stopEarly: false,
@@ -76,7 +73,6 @@ function play(
     config,
     tickBudget,
     campCap,
-    residencePolicy,
     tuning,
     depositPolicy: ELECTED_DEPOSIT_POLICY,
     parkPlacement: ELECTED_PARK_PLACEMENT,
@@ -99,7 +95,7 @@ describe.skipIf(!ENABLED)("stone age — P0 bench (opt-in)", () => {
       // pas dire si l'âge 3 est atteignable — c'est la question de §9 P0.
       readLine(
         "shipped board, camp moves, competent posture",
-        play(SHIPPED_WORLD_CONFIG, 3, 3000, true, BEST_MEASURED_TUNING, BEST_MEASURED_RESIDENCE),
+        play(SHIPPED_WORLD_CONFIG, 3, 3000, true, BEST_MEASURED_TUNING),
       ),
     ];
     for (const line of lines) console.log(JSON.stringify(line));

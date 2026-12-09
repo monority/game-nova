@@ -32,3 +32,29 @@ export const D2_OPENING = {
   wood: 12,
   planks: 0,
 } as const;
+
+/**
+ * The village start (Step167) — the board begins EMPTY and the player places
+ * the colony.
+ *
+ * Five colonists are offered, so the first houses have someone to shelter;
+ * nothing else stands. The kit is measured, not chosen: at five mouths with no
+ * producer a colonist is lost at t22 on 120 food and t29 on 180, and 40 water
+ * empties the cistern before t20 (the water wall comes first). 30 wood pays the
+ * first loop with a margin — two houses (6), two huts (4), two wells (10) = 20 —
+ * and leaves room for a farm and a camp.
+ */
+// Step167-bis (propriétaire, 2026-12-08) : le kit de 180/80 tenait 36 ticks à
+// cinq bouches, soit 18 secondes à 1× — le joueur n'avait pas le temps de lire
+// sa première maison, et c'est ce qu'il a joué (« je suis déjà en galère »).
+// Le stock de départ est maintenant une réserve de découverte : 60 bois paient
+// tout le premier quart d'heure (deux maisons, deux huttes, un puits, une
+// ferme, un parc = 22) et 1 200 nourriture / 800 eau laissent ~240 ticks sans
+// producteur, c'est-à-dire le temps de placer et de comprendre.
+export const START_KIT = {
+  population: 5,
+  food: 1200,
+  water: 800,
+  wood: 60,
+  planks: 0,
+} as const;

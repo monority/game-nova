@@ -4,7 +4,7 @@ import { isRestingForTools } from "@/domain/building/tools.js";
 import { techLevel } from "@/domain/progression/progression.js";
 import { extractFromSources } from "@/domain/world/deposits.js";
 import { addStone, addWood } from "@/domain/resource/resource.js";
-import { cellKey, compareCellCoords, orthogonalNeighbors } from "@/domain/shared/cells.js";
+import { cellKey, compareCellCoords, diamondCells } from "@/domain/shared/cells.js";
 import type { Building } from "@/domain/building/building.js";
 import type { Deposits } from "@/domain/world/deposits.js";
 import { applyLogistics, buildLogisticsMap } from "@/domain/logistics/logistics.js";
@@ -18,6 +18,19 @@ import { applyLogistics, buildLogisticsMap } from "@/domain/logistics/logistics.
  */
 
 export const WOOD_PER_LUMBER_CAMP_PER_TICK = 2;
+
+/**
+ * How far a lumber camp works from its own cell, in Manhattan steps
+ * (Step167-sexies). It is the four orthogonal neighbours — the tree line the
+ * camp stands on — named here so the preview, the inspector and the phase all
+ * read one number instead of three copies of "1".
+ */
+export const LUMBER_CAMP_REACH = 1;
+
+/** The cells a lumber camp drains, in canonical order. */
+export function lumberCampReachCells(x: number, y: number): Array<{ x: number; y: number }> {
+  return diamondCells(x, y, LUMBER_CAMP_REACH);
+}
 const STONE_PER_QUARRY_PER_TICK = 2;
 /** Primitive unstaffed collection of the Colony Center anchor. */
 export const WOOD_PER_COLONY_CENTER_PER_TICK = 1;
@@ -49,11 +62,11 @@ export function projectedExtraction(
 ): number {
   const share = applyLogistics(state, building, nominal, map);
   if (share <= 0) return 0;
-  let adjacent = 0;
-  for (const neighbour of orthogonalNeighbors(building.x, building.y)) {
-    adjacent += deposits[cellKey(neighbour.x, neighbour.y)]?.remaining ?? 0;
+  let within = 0;
+  for (const cell of lumberCampReachCells(building.x, building.y)) {
+    within += deposits[cellKey(cell.x, cell.y)]?.remaining ?? 0;
   }
-  return Math.min(share, adjacent);
+  return Math.min(share, within);
 }
 
 /** Tick phase 3: wood extraction (staffed camps + unstaffed Colony Center,

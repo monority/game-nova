@@ -1,5 +1,4 @@
 import type { GameState } from "@/domain/simulation/state.js";
-import { D2_OPENING } from "@/content/openings.js";
 import { countActiveOfType } from "@/domain/building/building.js";
 
 /**
@@ -23,10 +22,15 @@ import { countActiveOfType } from "@/domain/building/building.js";
  * the starvation boundary. Three stocks give the plan one farm-step of headroom
  * above the five-tick target at every population the game reaches.
  */
-export const BASE_FOOD_CAPACITY = D2_OPENING.food * 3;
-const BASE_WATER_CAPACITY = D2_OPENING.water * 2;
-const FOOD_PER_WAREHOUSE = D2_OPENING.food;
-const WATER_PER_WAREHOUSE = D2_OPENING.water;
+// Step167-bis (propriétaire, 2026-12-08) : le grenier de base était dimensionné
+// sur la colonie D2 offerte (3 × 60 = 180). Le village du joueur démarre avec
+// 1 200 nourriture et 800 eau : sans cette hausse, le kit débordait au premier
+// tick et la réserve de découverte était détruite par le plafond, pas par le
+// jeu. Les entrepôts restent la façon d'aller plus loin, à un rythme utile.
+export const BASE_FOOD_CAPACITY = 2400;
+const BASE_WATER_CAPACITY = 1600;
+const FOOD_PER_WAREHOUSE = 600;
+const WATER_PER_WAREHOUSE = 400;
 
 /** Operational warehouses: active flag + operational status (mothball removes). */
 function operationalWarehouses(state: GameState): number {

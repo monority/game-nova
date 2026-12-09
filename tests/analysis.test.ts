@@ -114,6 +114,8 @@ const RULE_OF: ReadonlyArray<readonly [RegExp, string]> = [
   [/^Environnement : /, "environment"],
   [/^Croissance bloquée : /, "growth gate"],
   [/^Postes : /, "workforce"],
+  // Step167 P3: the mood speaks last, after the causes that lower it.
+  [/^Village mécontent/, "satisfaction"],
 ];
 
 function ruleOf(message: string): string {
@@ -133,7 +135,9 @@ describe("resource summaries", () => {
       // fraction carried from the previous ticks) instead of a linear
       // stock / (−net) division, so the granary empties sooner than 9 / 1.
       // Step101: the fixture clears the carry, so the walk starts from 0.
-      ticksRemaining: 8,
+      // Step167-bis : à 0,2 %/tick, la perte de conservation ne raccourcit
+      // plus le décompte d'un tick — 9 unités, 8 ticks de déficit.
+      ticksRemaining: 9,
     });
   });
 
@@ -166,7 +170,9 @@ describe("alerts (states, not instructions)", () => {
       addWater(probe.resources, waterProductionPerTick(probe)); // phase 2
       const served = consumeWater(probe); // phase 5
       expect(warned, `water ${water}`).toBe(served < probe.population);
-      expect(served, `water ${water}`).toBe(Math.min(water + 2, probe.population));
+      expect(served, `water ${water}`).toBe(
+        Math.min(water + waterProductionPerTick(probe), probe.population),
+      );
     }
     // a well that covers the need leaves no shortage line, even with a low stock
     const covered = wellColony(1);
@@ -179,9 +185,18 @@ describe("alerts (states, not instructions)", () => {
     // L'entretien n'existe qu'à l'âge 3 (propriétaire, 2026-12-05) : sans lui,
     // une colonie d'âge 2 a toujours un net positif et l'alerte ne parle jamais.
     state.age = 3;
-    // residences are upkeep-exempt (Step021): a well makes upkeep bite
-    mustOk(applyCommand(state, { kind: "placeBuilding", type: "well", x: 4, y: 0 }));
-    stepTicks(state, 2); // well operational: upkeep farm + well = 2
+    // residences are upkeep-exempt (Step021): wells make upkeep bite. The
+    // age-3 house also pays its quality tax (1 + 2, Step167 P2), so three
+    // wells are needed to run a standing deficit: 3 taxes − 4 upkeep = −1.
+    for (const x of [4, 6, 8]) {
+      mustOk(applyCommand(state, { kind: "placeBuilding", type: "well", x, y: 0 }));
+    }
+    stepTicks(state, 2); // wells operational: upkeep farm + wells = 4
+    // Step167-bis : la colonie du fixture a grandi pendant les deux ticks de
+    // chantier (les maisons dorment quatre) ; le sujet est la trésorerie, donc
+    // la taille qu'elle lit est fixée.
+    state.population = 1;
+    state.resources.water = 100;
     state.resources.money = 0;
     // pop 1: revenue 1, maintenance 2 → net −1
     expect(getAlerts(state)).toContainEqual({
@@ -276,6 +291,7 @@ describe("alerts (states, not instructions)", () => {
       "environment",
       "workforce",
       "workforce",
+      "satisfaction",
     ]);
 
     // Mothballing the farm turns the full granary into a draining one: the
@@ -297,6 +313,7 @@ describe("alerts (states, not instructions)", () => {
       "money",
       "environment",
       "workforce",
+      "satisfaction",
     ]);
 
     // Two rules stay out of both readings and are covered by their own tests

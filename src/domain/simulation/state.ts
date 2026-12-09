@@ -1,4 +1,4 @@
-import { D2_OPENING } from "@/content/openings.js";
+import { D2_OPENING, START_KIT } from "@/content/openings.js";
 import { createInitialResourceStock, type ResourceStock } from "@/domain/resource/resource.js";
 import { createWorld, type World, type WorldConfig } from "@/domain/world/world.js";
 import { normalizeDeposits, type Deposits } from "@/domain/world/deposits.js";
@@ -8,6 +8,7 @@ import { COLONY_CENTER_ID, type Building } from "@/domain/building/building.js";
 import type { Road } from "@/domain/road/road.js";
 import type { ActiveEvent, EventFrequency } from "@/domain/events/events.js";
 import { composeD2Colony, seedForagingGrounds } from "./opening.js";
+import { satisfactionPercent } from "@/domain/population/satisfaction.js";
 
 /**
  * Canonical simulation state: facts only, no derived values, no
@@ -71,6 +72,23 @@ export interface GameState {
    * Persisted: a reload must not re-run the release.
    */
   waterReserveLatched: boolean;
+  /**
+   * Share of the colony whose needs of the current age are covered, 0–100
+   * (Step167 P3). Written by the tick (`updateSatisfaction`), read by the
+   * panel and the age doors: one number, one writer, no second estimate.
+   */
+  satisfaction: number;
+  /**
+   * Consecutive ticks at the CURRENT satisfaction band (0 = it just changed),
+   * the input of the age doors' "tier held" requirement (Step167 P4).
+   */
+  satisfactionPalierTicks: number;
+  /**
+   * Consecutive ticks under `DISCONTENT_THRESHOLD` (0–60). At 60 one colonist
+   * leaves and the counter restarts — the same convention as the hydric
+   * crisis, so a reload cannot launder a discontent village.
+   */
+  mecontentementTicks: number;
   /** Current civilization age (progression, Step016). */
   age: number;
   /** Researched technology ids (progression, Step016). */
@@ -103,8 +121,10 @@ export interface GameState {
 }
 
 /** Opening choice: "d2" is the shipped day-0 colony (Step021); "empty" is the
- * Colony Center alone, so the first move can be tested from nothing. */
-export type Opening = "d2" | "empty";
+ * Colony Center alone, so the first move can be tested from nothing; "village"
+ * is the Step167 start — an empty board, five colonists and the measured kit,
+ * with the Center left for the player to place. */
+export type Opening = "d2" | "empty" | "village";
 
 export interface InitialStateOptions {
   /** Which opening to compose. Defaults to the shipped D2 colony. */
@@ -134,6 +154,9 @@ export function createInitialState(
     waterPressure: 0,
     waterCrisisTicks: 0,
     waterReserveLatched: false,
+    satisfaction: 100,
+    satisfactionPalierTicks: 0,
+    mecontentementTicks: 0,
     age: STARTING_AGE,
     researchedTechs: [],
     buildingCounter: 1,
@@ -147,12 +170,20 @@ export function createInitialState(
     restingWorkplaces: {},
   };
 
-  prePlaceColonyCenter(state);
+  // The village owns no anchor: the player places it (Step167). Every read of
+  // the anchor is guarded, so the ticks before the pose simply produce nothing.
+  if (options.opening !== "village") prePlaceColonyCenter(state);
   if (options.opening === "empty") grantEmptyOpening(state);
+  else if (options.opening === "village") grantVillageOpening(state);
   else composeD2Colony(state);
   // The first age starts with the colony the opening composed: ten colonists
   // for the shipped D2 board, none for `?empty=1`.
   state.ageStartPopulation = state.population;
+  // Tick 0 has measured no harvest, but it has an opening: the starting stock
+  // feeds and waters the colonists it composed, so the bar opens on the truth
+  // the board states — and the village start opens at 0 %, because five
+  // colonists with no house have no roof (Step167 §1.1.1).
+  state.satisfaction = satisfactionPercent(state, state.population, state.population);
   return state;
 }
 
@@ -219,6 +250,19 @@ function prePlaceColonyCenter(state: GameState): void {
  * wood, so nothing), and an empty colony would be a dead colony rather than a
  * hard start. What changes is the STRUCTURES, not the means.
  */
+/**
+ * The village start (Step167): five colonists, the measured kit, nothing built.
+ * No foraging grounds yet — they are planed around the anchor, and there is no
+ * anchor until the player places one (`placeColonyCenter`).
+ */
+function grantVillageOpening(state: GameState): void {
+  state.population = START_KIT.population;
+  state.resources.food = START_KIT.food;
+  state.resources.water = START_KIT.water;
+  state.resources.wood = START_KIT.wood;
+  state.resources.planks = START_KIT.planks;
+}
+
 function grantEmptyOpening(state: GameState): void {
   // Somewhere to forage (Step152): the bare band owns grounds even though it
   // owns nothing else, so the first hut is a placement, not a miracle.

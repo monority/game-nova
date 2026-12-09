@@ -129,6 +129,10 @@ describe("access warnings (Step101)", () => {
 describe("resource contributors (drill-down)", () => {
   it("lists producers with their live state, mothballed ones included", () => {
     const state = staffedColony();
+    // Step167-bis : quatre lits par maison, donc le fixture admet pendant les
+    // ticks de chantier. Le propos est la consommation par bouche, pas la
+    // croissance : la population est fixée à celle que le test nomme.
+    state.population = 2;
     const food = getResourceContributors(state, "food");
     expect(food.resource).toBe("food");
     expect(food.producers).toHaveLength(1);

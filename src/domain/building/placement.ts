@@ -72,8 +72,17 @@ export function validatePlacement(
   const definition = BUILDING_DEFINITIONS[type as BuildingType];
   if (!definition) return { ok: false, reason: "unknownBuildingType" };
 
-  // The Colony Center anchor is never player-placed (day-0 bootstrap).
-  if (type === "colonyCenter") return { ok: false, reason: "colonyCenterExists" };
+  // The anchor is free and player-placed exactly once (Step167). The law used
+  // to refuse it outright ("day-0 bootstrap"); the village start needs it, and
+  // the empty save needs a way back. Refusing the SECOND one is the part that
+  // stays: one anchor per colony, and the read-only protections
+  // (`anchorProtected`) still guard it once it stands.
+  if (type === "colonyCenter") {
+    const alreadyStanding = Object.values(state.buildings).some(
+      (building) => building.type === "colonyCenter",
+    );
+    if (alreadyStanding) return { ok: false, reason: "colonyCenterExists" };
+  }
 
   // Age-gated buildings (requiredAge on the content entry).
   if ((definition.requiredAge ?? 1) > state.age) {

@@ -186,11 +186,9 @@ describe("save rejection (corrupt data never loads as valid)", () => {
         },
         error: /unknown building type/,
       },
-      {
-        name: "missing Colony Center",
-        doc: { ...doc, buildings: doc.buildings.filter((b) => b.id !== "colony-center") },
-        error: /Colony Center/,
-      },
+      // An anchorless save is LEGAL since Step167: the village starts with no
+      // Center and the player places it, so a save taken before that pose must
+      // load (tests/village-start.test.ts pins the round-trip).
       {
         name: "invalid cell key",
         doc: { ...doc, roads: [{ id: "road-x", cells: ["bogus"] }] },

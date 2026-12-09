@@ -7,6 +7,7 @@ export function mustOk(result: { ok: boolean; reason?: string }): void {
   if (!result.ok) throw new Error(`command failed: ${result.reason ?? "?"}`);
 }
 
+
 /** First buildable cell (skips terrain, deposits, buildings, roads), scanning y asc / x asc. */
 export function freeCell(state: GameState, skip = new Set<string>()): { x: number; y: number } {
   const occupied = allRoadCells(state.roads);

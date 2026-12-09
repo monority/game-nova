@@ -90,8 +90,8 @@ describe("cockpit forecast — the tick's own arithmetic", () => {
     const food = getResourceSummaries(state).food;
     const reserve = food.reserve!;
     expect(reserve.target).toBe(16 * FOOD_RESERVE_TICKS);
-    // 25 food/farm settles above the granary: the 180-unit cap holds it = 11.25 ticks
-    expect(reserve.equilibrium).toBe(180);
+    // 11 food/farm settles far above the granary: the 2 400-unit cap holds it
+    expect(reserve.equilibrium).toBe(2400);
     expect(reserve.equilibrium / reserve.consumptionPerTick).toBeGreaterThanOrEqual(5);
     expect(reserve.status).toBe("building"); // stock still below the target
     expect(food.ticksRemaining).toBeNull(); // never empties at this production
@@ -99,8 +99,8 @@ describe("cockpit forecast — the tick's own arithmetic", () => {
   });
 
   it("insufficient production stays a deficit even with a full granary", () => {
-    // 4 farms = 13 food for 16 mouths: a big stock only delays the emptying.
-    const state = colony({ population: 16, farms: 4, food: 110 });
+    // 1 farm = 12 food for 16 mouths: a big stock only delays the emptying.
+    const state = colony({ population: 16, farms: 1, food: 110 });
     const food = getResourceSummaries(state).food;
     expect(food.stock).toBe(110);
     expect(food.reserve?.status).toBe("deficit");
@@ -123,9 +123,9 @@ describe("cockpit forecast — capacity ceiling (sustainable population)", () =>
     expect(foodSustainablePopulation(1000, 50)).toBe(10);
     expect(foodSustainablePopulation(1000, 49)).toBe(9); // a unit short
 
-    // The measured Step069 case: 19 food/tick funds 16 colonists, not the 19
-    // that `floor(production)` credits — the 3% loss eats the difference.
-    expect(foodSustainablePopulation(19, 1000)).toBe(16);
+    // 19 food/tick funds 18 colonists, not the 19 that `floor(production)`
+    // credits — conservation eats the difference (16 at the old 3 % rate).
+    expect(foodSustainablePopulation(19, 1000)).toBe(18);
   });
 
   it("classifies the five states without inventing a sixth", () => {
@@ -208,7 +208,7 @@ describe("cockpit forecast — agreement with the simulation", () => {
     expect(funded.end).toBeGreaterThan(steady * 0.5);
 
     // deficit: the announced countdown is the tick that really empties it
-    const spec: ColonySpec = { population: 19, farms: 2, techs: ["cropRotation"], food: 58 };
+    const spec: ColonySpec = { population: 19, farms: 1, techs: ["cropRotation"], food: 58 };
     const deficit = agreement(spec, 40);
     expect(deficit.real).toEqual(deficit.projected);
     expect(deficit.forecast.reserve?.status).toBe("deficit");
@@ -225,8 +225,9 @@ describe("cockpit forecast — agreement with the simulation", () => {
     }
     expect(emptiedAt).toBe(countdown);
 
-    // saturating: the storage cap is part of the law, waste included
-    const full = agreement({ population: 4, farms: 6, techs: ["cropRotation"], food: 100 }, 30);
+    // saturating: the storage cap is part of the law, waste included. Thirty
+    // ticks of six farms (67/tick) fill the 2 400-unit granary from 2 399.
+    const full = agreement({ population: 4, farms: 6, techs: ["cropRotation"], food: 2399 }, 30);
     expect(full.real).toEqual(full.projected);
     expect(full.real.wasted).toBeGreaterThan(0);
     expect(full.end).toBe(foodCapacity(colony({ population: 4, farms: 6 })));
