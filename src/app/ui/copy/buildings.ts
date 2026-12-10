@@ -136,14 +136,17 @@ export function placementPreviewLine(
     : `${displayName} · ${price} — ${refusal}`;
 }
 
-/** The palette button: display name and the price parts the age actually charges. */
-export function paletteButtonLabel(displayName: string, costs: string[]): string {
-  return `${displayName} (${costs.join(" + ")})`;
+/**
+ * A palette entry held back by a later age. The button shows the name and its
+ * price (icons, `shared/costLabel.ts`); this is the only word it adds.
+ */
+export function paletteLockLabel(requiredAge: number): string {
+  return `âge ${String(requiredAge)}`;
 }
 
-/** A palette entry kept visible but locked behind a later age. */
-export function ageLockedLabel(baseLabel: string, requiredAge: number): string {
-  return `${baseLabel} — nécessite l'âge ${requiredAge}`;
+/** A palette entry that costs nothing (the lumber camp is the only one). */
+export function paletteFreeLabel(): string {
+  return "gratuit";
 }
 
 export function ageLockedTitle(requiredAge: number): string {

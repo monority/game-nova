@@ -26,11 +26,8 @@
  * un départ qui tient 41 s ne dit rien de l'économie de départ, un départ qui
  * tient 1 000 s dit si elle a un état stable ou seulement une façade.
  */
-import {
-  BUILDING_DEFINITIONS,
-  buildingMaterialCost,
-  type BuildingType,
-} from "@/content/buildings.js";
+import { BUILDING_DEFINITIONS, type BuildingType } from "@/content/buildings.js";
+import { buildingMaterialCost } from "@/content/prices.js";
 import { SHIPPED_WORLD_CONFIG } from "@/content/world.js";
 import { housingCapacity } from "@/domain/population/population.js";
 import { foodCapacity, waterCapacity } from "@/domain/storage/storage.js";

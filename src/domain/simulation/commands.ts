@@ -1,4 +1,5 @@
-import { BUILDING_DEFINITIONS, buildingMaterialCost, type BuildingType } from "@/content/buildings.js";
+import { BUILDING_DEFINITIONS, type BuildingType } from "@/content/buildings.js";
+import { buildingMaterialCost, buildingStoneCost } from "@/content/prices.js";
 import { roadMoneyCostPerCell } from "@/content/roads.js";
 import { validatePlacement, validateRoads, validateRemoval, validateRoadRemoval, validateSetActivation, type PlacementValidation, type RoadValidation, type RemovalValidation, type RoadRemovalValidation, type ActivationValidation } from "@/domain/building/placement.js";
 import { createBuilding } from "@/domain/building/building.js";
@@ -88,7 +89,7 @@ function applyPlaceBuilding(
   deductWater(state.resources, definition.waterCost);
   deductWood(state.resources, material.wood);
   deductPlanks(state.resources, material.planks); // atomic, clamped >= 0
-  deductStone(state.resources, definition.stoneCost); // atomic, clamped >= 0
+  deductStone(state.resources, buildingStoneCost(type, state.age)); // atomic, clamped >= 0
 
   const id = `building-${state.buildingCounter}`;
   state.buildingCounter += 1;

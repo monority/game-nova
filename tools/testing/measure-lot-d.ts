@@ -18,7 +18,8 @@
  * `spoilFood` (the tick's own law), and the real winter from `stepTicks`.
  * No file under `src/` is touched.
  */
-import { BUILDING_DEFINITIONS, buildingMaterialCost, type BuildingType } from "@/content/buildings.js";
+import { BUILDING_DEFINITIONS, type BuildingType } from "@/content/buildings.js";
+import { buildingMaterialCost } from "@/content/prices.js";
 import { residenceLevelDefinition } from "@/content/residence.js";
 import { SHIPPED_WORLD_CONFIG } from "@/content/world.js";
 import { FOOD_SPOILAGE_RATE_PER_TICK } from "@/content/conservation.js";

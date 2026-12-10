@@ -5,7 +5,8 @@ import { applyCommand } from "@/domain/simulation/commands.js";
 import { stepTicks, type TickFlows } from "@/domain/simulation/tick.js";
 import type { IndustryAllocationPolicy } from "@/domain/jobs/jobs.js";
 import { allRoadCells } from "@/domain/road/road.js";
-import { BUILDING_DEFINITIONS, buildingMaterialCost, type BuildingType } from "@/content/buildings.js";
+import { BUILDING_DEFINITIONS, type BuildingType } from "@/content/buildings.js";
+import { buildingMaterialCost } from "@/content/prices.js";
 import { roadMoneyCostPerCell } from "@/content/roads.js";
 import {
   FOOD_PER_COLONIST_PER_TICK,
@@ -108,7 +109,15 @@ export const SELFPLAY_CONFIG = {
   width: 16,
   height: 16,
   woodDeposits: [{ x: 5, y: 5, amount: 120 }, { x: 11, y: 4, amount: 120 }],
-  stoneDeposits: [{ x: 10, y: 10, amount: 60 }],
+  // 60 → 300 le 2026-12-10 (Step177), parce que la PIERRE a enfin un client :
+  // le puits la paie depuis l'âge 2. À 60, le plateau du banc portait trente
+  // fois moins de pierre qu'un seul gisement livré (six de 300) : le
+  // trente-cinquième puits n'était plus payable et 5 bouches restaient sans
+  // eau — un plafond du HARNAIS, pas de la règle. Mesuré : à 300, les 16 gardes
+  // de `selfplay.test.ts` repassent avec leurs pins INCHANGÉS (835 / 31 / 141,
+  // 1477 / 1475 / 1462), parce qu'avant cette règle la pierre n'était jamais
+  // consommée : la quantité ne comptait pas, elle compte maintenant.
+  stoneDeposits: [{ x: 10, y: 10, amount: 300 }],
 };
 
 export const SELFPLAY_TICK_BUDGET = 1500;

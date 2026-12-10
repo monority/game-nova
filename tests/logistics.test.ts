@@ -56,6 +56,10 @@ const CONFIG = {
 
 function freshState(): GameState {
   const state = createInitialState(CONFIG);
+  // The warehouse is an Age-2 building (2026-12-10) and it is this fixture's
+  // HUB, not its subject: the corridor measures network distance, so the age
+  // is simply set to where a warehouse exists.
+  state.age = 2;
   // Subject under test is network distance, not terrain: clear the seeded
   // obstacles so the corridor geometry is exact.
   state.world.blockedCells = {};

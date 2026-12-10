@@ -7,7 +7,7 @@ import { freeCell, mustOk, stockedState, stripToAnchor } from "./helpers.js";
 import { stepTicks } from "@/domain/simulation/tick.js";
 import {
   RESIDENCE_UPKEEP_INTERVAL_TICKS,
-  RESIDENCE_UPKEEP_STONE_PER_HOUSE,
+  RESIDENCE_UPKEEP_PLANKS_PER_HOUSE,
   RESIDENCE_UPKEEP_TOOLS_PER_HOUSE,
   housingOf,
   payResidenceUpkeep,
@@ -143,37 +143,43 @@ describe("residence levels (the beds follow the age)", () => {
 
   // Step112 (owner decision 2026-11-26): the top rung has to cost something to
   // KEEP, in materials. The bill rides the global tick like the D7 tool bill, so
-  // the promises are: nothing before the interval, stone plus a tool on it,
-  // nothing for a stone-step house, no debt when the stores are empty — and the
+  // the promises are: nothing before the interval, planks plus a tool on it,
+  // nothing for the rung below, no debt when the stores are empty — and the
   // tick really calls it (a law nobody calls is a comment).
+  //
+  // Planches depuis le 2026-12-10 (propriétaire) : la pierre est une maçonnerie
+  // (puits, entrepôt, atelier), une grande maison se réagence en bois scié.
   it("charges the top rung's material bill every interval, and only to the top rung (Step112)", () => {
     const { state, id } = colonyWithHouse(3);
     const house = houseOfBuilding(state, id);
     house.level = 3; // set directly: the BILL is the subject, not a purchase
-    state.resources.stone = 50;
+    state.resources.planks = 50;
     state.resources.tools = 10;
+    const stoneBefore = state.resources.stone;
 
     state.tick = RESIDENCE_UPKEEP_INTERVAL_TICKS - 1;
-    expect(residenceUpkeepDue(state)).toEqual({ stone: 0, tools: 0 });
+    expect(residenceUpkeepDue(state)).toEqual({ planks: 0, tools: 0 });
     expect(payResidenceUpkeep(state)).toBe(0);
-    expect(state.resources.stone).toBe(50);
+    expect(state.resources.planks).toBe(50);
     expect(state.resources.tools).toBe(10);
 
     state.tick = RESIDENCE_UPKEEP_INTERVAL_TICKS;
     expect(residenceUpkeepDue(state)).toEqual({
-      stone: RESIDENCE_UPKEEP_STONE_PER_HOUSE,
+      planks: RESIDENCE_UPKEEP_PLANKS_PER_HOUSE,
       tools: RESIDENCE_UPKEEP_TOOLS_PER_HOUSE,
     });
     expect(payResidenceUpkeep(state)).toBe(0);
-    expect(state.resources.stone).toBe(50 - RESIDENCE_UPKEEP_STONE_PER_HOUSE);
+    expect(state.resources.planks).toBe(50 - RESIDENCE_UPKEEP_PLANKS_PER_HOUSE);
     expect(state.resources.tools).toBe(10 - RESIDENCE_UPKEEP_TOOLS_PER_HOUSE);
+    // Stone is not part of this bill any more: masonry pays for walls, not beds.
+    expect(state.resources.stone).toBe(stoneBefore);
 
-    // A stone-step house owes nothing: the bill prices the fittings.
+    // A house one rung down owes nothing: the bill prices the fittings.
     house.level = 2;
     state.tick = RESIDENCE_UPKEEP_INTERVAL_TICKS * 2;
-    const served = { stone: state.resources.stone, tools: state.resources.tools };
+    const served = { planks: state.resources.planks, tools: state.resources.tools };
     expect(payResidenceUpkeep(state)).toBe(0);
-    expect(state.resources.stone).toBe(served.stone);
+    expect(state.resources.planks).toBe(served.planks);
     expect(state.resources.tools).toBe(served.tools);
 
     // Empty stores: partial payment, no debt, and the house is NOT degraded —
@@ -183,7 +189,7 @@ describe("residence levels (the beds follow the age)", () => {
     state.tick = RESIDENCE_UPKEEP_INTERVAL_TICKS * 3;
     expect(payResidenceUpkeep(state)).toBe(1);
     expect(state.resources.tools).toBe(0);
-    expect(state.resources.stone).toBeGreaterThanOrEqual(0);
+    expect(state.resources.planks).toBeGreaterThanOrEqual(0);
     expect(house.level).toBe(3);
   });
 
@@ -210,7 +216,7 @@ describe("residence levels (the beds follow the age)", () => {
 
   it("is charged by the tick itself, on the same clock as the tool bill (Step112)", () => {
     // A stripped colony: the anchor and one top-rung house, no workplace, so a
-    // stone or a tool that moves can only be the residence bill.
+    // plank or a tool that moves can only be the residence bill.
     const state = stockedState(CONFIG);
     stripToAnchor(state);
     state.age = 3;
@@ -221,14 +227,14 @@ describe("residence levels (the beds follow the age)", () => {
     house.status = "operational";
     house.constructionTicksLeft = 0;
     house.level = 3;
-    state.resources.stone = 50;
+    state.resources.planks = 50;
     state.resources.tools = 10;
     state.tick = RESIDENCE_UPKEEP_INTERVAL_TICKS - 1;
 
     stepTicks(state, 1);
 
     expect(state.tick).toBe(RESIDENCE_UPKEEP_INTERVAL_TICKS);
-    expect(state.resources.stone).toBe(50 - RESIDENCE_UPKEEP_STONE_PER_HOUSE);
+    expect(state.resources.planks).toBe(50 - RESIDENCE_UPKEEP_PLANKS_PER_HOUSE);
     expect(state.resources.tools).toBe(10 - RESIDENCE_UPKEEP_TOOLS_PER_HOUSE);
   });
 

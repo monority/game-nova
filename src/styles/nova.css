@@ -191,12 +191,96 @@ body {
 .nova-player-cell {
   display: flex;
   justify-content: space-between;
+  align-items: center;
   gap: 6px;
   font-variant-numeric: tabular-nums;
 }
 
 .nova-player-key {
+  display: flex;
+  align-items: center;
+  gap: 4px;
   color: var(--nova-muted);
+}
+
+/* --- resource icons (2026-12-10) ----------------------------------------- */
+
+/* One size for every icon: a stock cell, a palette price, and any later reader
+   show the same mark at the same weight. The colour is the material's, so the
+   shape and the tint both name it. */
+.nova-icon {
+  width: 12px;
+  height: 12px;
+  flex: none;
+  display: block;
+  background-color: currentColor;
+  -webkit-mask: var(--nova-icon) center / contain no-repeat;
+  mask: var(--nova-icon) center / contain no-repeat;
+}
+
+/* The shapes, one per material. A log seen from its end (a ring is cut out of
+   the capsule), a cut block, three sawn boards, a hammer. Filled silhouettes
+   only: at 11 px a line drawing turns to mush. */
+.nova-icon[data-icon="wood"] {
+  color: #c98c4c;
+  --nova-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath fill-rule='evenodd' d='M1.4 3.6h5.1a2.4 2.4 0 0 1 0 4.8H1.4zM6.5 4.8a1.2 1.2 0 1 0 0 2.4 1.2 1.2 0 0 0 0-2.4z'/%3E%3C/svg%3E");
+}
+
+.nova-icon[data-icon="stone"] {
+  color: #b3bdc9;
+  --nova-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M1.8 5.9 4.2 2.7h3.9L10.2 5.9l-1.6 3.8H3.4z'/%3E%3C/svg%3E");
+}
+
+.nova-icon[data-icon="planks"] {
+  /* Paler than the log on purpose: wood and planks are both timber, and the
+     difference a player must read at a glance is sawn against felled. */
+  color: #eddcae;
+  --nova-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M1.6 2.9h8.8V4.4H1.6zM1.6 5.2h8.8v1.5H1.6zM1.6 7.5h8.8v1.5H1.6z'/%3E%3C/svg%3E");
+}
+
+.nova-icon[data-icon="tools"] {
+  color: #a2b8cc;
+  --nova-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M7.1 1.9 10 4.8 8.9 5.9 6 3zM6.4 4.3 2.6 8.1l1.4 1.4 3.8-3.8z'/%3E%3C/svg%3E");
+}
+
+/* The price reads as name then chips: a number alone is what confused the
+   player (`3w + 2st`), so the number never stands without its icon. */
+[data-build-type] {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* The palette grew a name plus chips per button: on a 1280 px window the row
+   ran past the bar and the last entry (the warehouse) was cut. It wraps now,
+   so no building can be pushed out of reach. */
+.nova-palette {
+  flex-wrap: wrap;
+  row-gap: 6px;
+}
+
+.nova-btn-name {
+  white-space: nowrap;
+}
+
+.nova-costs {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--nova-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.nova-cost {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.nova-lock {
+  font-size: 10px;
+  color: var(--nova-warn);
+  white-space: nowrap;
 }
 
 .nova-player-toggle {
@@ -225,7 +309,11 @@ body {
 }
 
 #progression {
-  /* cleared above #controls: the Step047 events row added ~36px */
+  /* Cleared above #controls: the Step047 events row added ~36px. Mesuré le
+     2026-12-10 avec les pastilles de prix : la palette tient sur UNE rangée à
+     1280 (barre 159 px) et passe à deux à 1024 (190 px). Le panneau garde sa
+     place d'origine ; il recouvre alors la zone VIDE au-dessus de la barre, dont
+     la rangée du haut ne porte que les boutons de scénario, à gauche. */
   bottom: 146px;
   right: 12px;
   width: 240px;

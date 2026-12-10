@@ -129,7 +129,14 @@ export const BUILDING_DEFINITIONS: Record<BuildingType, BuildingDefinition> = {
     moneyCost: 0,
     woodCost: 5,
     plankCost: 0,
-    stoneCost: 0,
+    // LA PIERRE DU PUITS (propriétaire, 2026-12-10 : « la pierre devrait servir
+    // par exemple à la construction du puits, c'est plus logique »). Un puits est
+    // un trou qu'il faut HABILLER : sans paroi, la terre s'effondre et l'eau se
+    // trouble. C'est le seul client DURABLE de la pierre — un puits par dix
+    // bouches — là où l'entrepôt s'achète une fois. 2 pierre = un tick de
+    // carrière ; aucune boucle : la carrière se paie en bois, jamais en eau.
+    // Maçonnerie de l'âge 2 : voir `STONE_FROM_AGE_2` (mesure du même jour).
+    stoneCost: 1,
     waterCost: 0,
     jobCapacity: 1,
     housingCapacity: 0,
@@ -222,6 +229,13 @@ export const BUILDING_DEFINITIONS: Record<BuildingType, BuildingDefinition> = {
     displayName: "Entrepôt",
     displayNamePlural: "Entrepôts",
     constructionTicks: 2,
+    // Âge 2 (propriétaire, 2026-12-10 : « l'entrepôt par exemple n'est qu'un
+    // tas à l'âge de pierre »). À l'âge de pierre on empile au sol, on ne tient
+    // pas un stock. Ce qui élargit un grenier, c'est du bois scié et de la
+    // pierre taillée, et les deux n'existent qu'à l'âge 2 : cette porte ne fait
+    // donc que dire tout haut ce que le prix disait déjà tout bas — un joueur
+    // de l'âge 1 voyait un bouton qu'il ne pouvait jamais payer.
+    requiredAge: 2,
     moneyCost: 0,
     // industry-gated storage (Step031): expanding past the colony base
     // requires sawn planks, so storage competes with construction — and, since
@@ -236,55 +250,3 @@ export const BUILDING_DEFINITIONS: Record<BuildingType, BuildingDefinition> = {
     housingCapacity: 0,
   },
 };
-
-/**
- * Age-2 currency sweep (owner, 2026-12-05 : « à l'âge 2, les planches doivent
- * servir »). The stone age pays its light buildings in felled timber, because
- * sawn planks need the workshop and the workshop does not exist yet. From Age 2
- * the SAME buildings are bought in planks: the workshop finally has a customer
- * for its output, and a colony that ran out of trees can still grow with the
- * stock it sawed.
- *
- * Deliberately NOT swept:
- * - the workshop, which PRODUCES planks — a plank price would be a closed loop
- *   at the door (and it would let a workshop-less colony pay for one);
- * - the quarry, the only stone producer, kept on timber so stone never depends
- *   on itself;
- * - the warehouse, already priced in planks + stone since Age 2.
- * The rate is 1 plank per wood of the Age-1 price: a workshop batch turns 2
- * wood into 2 planks, so the two currencies trade at par.
- *
- * Step154 lot 3 (2026-12-05) tried to exempt the well and the gathering hut
- * from this sweep, so that the answer to thirst would not be gated behind the
- * workshop. Measured on the new economy it is a loss: the growing line sits at
- * WOOD 0-1 (the workshops eat it) while planks accumulate in the hundreds, so
- * a well paid in timber becomes unaffordable where a well paid in planks was
- * not — huit gardes self-play sont tombées. The deadlock it was meant
- * to answer is real but it is a wood problem now, not a plank problem; the
- * sweep stays whole until the wood chain is the subject of a pass.
- */
-const PLANKS_AT_AGE_2: readonly BuildingType[] = [
-  "residence",
-  "farm",
-  "gatheringHut",
-  "lumberCamp",
-  "well",
-  "park",
-];
-
-/**
- * What a building costs in raw materials FOR THE GIVEN AGE. Single source of
- * truth: placement validation, the command's deduction and the palette label
- * all read it, so a price can no longer be checked in one currency and charged
- * in another.
- */
-export function buildingMaterialCost(
-  type: BuildingType,
-  age: number,
-): { wood: number; planks: number } {
-  const definition = BUILDING_DEFINITIONS[type];
-  if (age >= 2 && PLANKS_AT_AGE_2.includes(type)) {
-    return { wood: 0, planks: definition.woodCost };
-  }
-  return { wood: definition.woodCost, planks: definition.plankCost };
-}

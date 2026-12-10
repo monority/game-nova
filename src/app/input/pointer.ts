@@ -1,5 +1,6 @@
 import { validatePlacement } from "@/domain/building/placement.js";
-import { BUILDING_DEFINITIONS, buildingMaterialCost, type BuildingType } from "@/content/buildings.js";
+import { BUILDING_DEFINITIONS, type BuildingType } from "@/content/buildings.js";
+import { buildingMaterialCost, buildingStoneCost } from "@/content/prices.js";
 import { cellKey } from "@/domain/shared/cells.js";
 import { describeCell } from "../inspection.js";
 import { refusalLine } from "../refusals.js";
@@ -118,7 +119,7 @@ function showBuildHover(
       money: definition.moneyCost,
       wood: material.wood,
       planks: material.planks,
-      stone: definition.stoneCost,
+      stone: buildingStoneCost(type, gameState.age),
     }),
     validation.ok ? null : refusalLine(validation.reason),
   );

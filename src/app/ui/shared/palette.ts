@@ -1,14 +1,10 @@
 import type { BuildingType } from "@/content/buildings.js";
-import { BUILDING_DEFINITIONS, buildingMaterialCost } from "@/content/buildings.js";
+import { BUILDING_DEFINITIONS } from "@/content/buildings.js";
 import { roadMoneyCostPerCell } from "@/content/roads.js";
 import { PALETTE_TYPES, row } from "../kit.js";
-import {
-  BUILDING_DETAIL,
-  ageLockedLabel,
-  ageLockedTitle,
-  paletteButtonLabel,
-} from "../copy/buildings.js";
+import { BUILDING_DETAIL } from "../copy/buildings.js";
 import { CONTROLS_COPY } from "../copy/controls.js";
+import { paintPaletteButton } from "./costLabel.js";
 
 /**
  * The build palette (Step153 split out of `controlsPanel.ts`): one button per
@@ -25,20 +21,14 @@ import { CONTROLS_COPY } from "../copy/controls.js";
  */
 
 /**
- * Button label without the age suffix (base palette labels). The material part
- * is read PER AGE (`buildingMaterialCost`): a house shows `3w` in the stone age
- * and `3pl` from Age 2, which is what the command actually charges.
+ * Button content (name + price chips in the resource icons) is painted by
+ * `./costLabel.ts`; the age's material is read there from the same
+ * `buildingMaterialCost` the command charges, so a house shows timber in the
+ * stone age and planks from Age 2.
  */
-function paletteLabel(type: BuildingType, age: number): string {
-  const definition = BUILDING_DEFINITIONS[type];
-  const material = buildingMaterialCost(type, age);
-  const cost = [
-    definition.moneyCost > 0 ? `${definition.moneyCost}$` : "",
-    material.wood > 0 ? `${material.wood}w` : "",
-    material.planks > 0 ? `${material.planks}pl` : "",
-    definition.stoneCost > 0 ? `${definition.stoneCost}st` : "",
-  ].filter((part) => part.length > 0);
-  return paletteButtonLabel(definition.displayName, cost);
+function lockAgeOf(type: BuildingType, locked: BuildingType[]): number | null {
+  if (!locked.includes(type)) return null;
+  return BUILDING_DEFINITIONS[type].requiredAge ?? 1;
 }
 
 /** Tier2: refreshStats runs every tick — skip reconciliation when the palette
@@ -71,19 +61,14 @@ function reconcilePalette(
   for (const child of element.children) {
     const button = child as HTMLButtonElement;
     const type = button.dataset.buildType as BuildingType;
-    if (state.locked.includes(type)) {
-      const requiredAge = BUILDING_DEFINITIONS[type].requiredAge ?? 1;
-      // Tier2: only touch the DOM when the visible state changed
-      const label = ageLockedLabel(paletteLabel(type, state.age), requiredAge);
-      const lockedTitle = ageLockedTitle(requiredAge);
-      if (button.textContent !== label) button.textContent = label;
-      if (button.title !== lockedTitle) button.title = lockedTitle;
+    const lockAge = lockAgeOf(type, state.locked);
+    // Tier2: costLabel repaints only when the age or the lock changed.
+    paintPaletteButton(button, type, state.age, lockAge);
+    if (lockAge !== null) {
       button.dataset.locked = "true";
       button.disabled = true;
       button.hidden = false;
     } else if (state.available.includes(type)) {
-      const label = paletteLabel(type, state.age);
-      if (button.textContent !== label) button.textContent = label;
       if (button.title !== BUILDING_DETAIL[type]) button.title = BUILDING_DETAIL[type];
       delete button.dataset.locked;
       button.disabled = false;
@@ -118,9 +103,9 @@ function createBuildButton(
 ): HTMLButtonElement {
   const button = document.createElement("button");
   button.dataset.buildType = type;
-  button.textContent = paletteLabel(type, age);
   button.className = "nova-btn";
   button.title = BUILDING_DETAIL[type];
+  paintPaletteButton(button, type, age, null);
   button.addEventListener("click", () => onToggle(type));
   return button;
 }
@@ -228,7 +213,7 @@ export function createPalette(callbacks: {
   onBuildTypeSelected(type: BuildingType | null): void;
 }): Palette {
   const selection: Selection = { type: null, roads: false, announced: undefined };
-  const element = row("nova-row--gap");
+  const element = row("nova-row--gap nova-palette");
   const refresh = (): void =>
     paintSelectionState(element, roadButton, selection, callbacks.onBuildTypeSelected);
   const roadButton = createRoadButton(1, () => {

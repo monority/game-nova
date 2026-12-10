@@ -16,7 +16,7 @@ import { applyCommand } from "@/domain/simulation/commands.js";
 import type { Building } from "@/domain/building/building.js";
 import { isActive } from "@/domain/building/building.js";
 import { foodProductionPerTick, nominalWaterPerWell } from "@/domain/production/production.js";
-import { buildingMaterialCost } from "@/content/buildings.js";
+import { buildingMaterialCost } from "@/content/prices.js";
 import { moneyExists } from "@/domain/economy/economy.js";
 import { planFoodReserve, type FoodReservePlan } from "@/domain/storage/reserve.js";
 import { waterCapacity } from "@/domain/storage/storage.js";

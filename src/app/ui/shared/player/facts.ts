@@ -103,10 +103,10 @@ export function buildMaterials(element: HTMLElement): Materials {
   element.appendChild(sectionHeader(PLAYER_SECTION.materials, true));
   const materials = document.createElement("div");
   materials.className = "nova-player-grid";
-  const wood = materialCell(PLAYER_LABEL.wood, PLAYER_TITLE.wood);
-  const stone = materialCell(PLAYER_LABEL.stone, PLAYER_TITLE.stone);
-  const planks = materialCell(PLAYER_LABEL.planks, PLAYER_TITLE.planks);
-  const tools = materialCell(PLAYER_LABEL.tools, PLAYER_TITLE.tools);
+  const wood = materialCell(PLAYER_LABEL.wood, PLAYER_TITLE.wood, "wood");
+  const stone = materialCell(PLAYER_LABEL.stone, PLAYER_TITLE.stone, "stone");
+  const planks = materialCell(PLAYER_LABEL.planks, PLAYER_TITLE.planks, "planks");
+  const tools = materialCell(PLAYER_LABEL.tools, PLAYER_TITLE.tools, "tools");
   materials.append(wood.element, stone.element, planks.element, tools.element);
   element.appendChild(materials);
   return { wood, stone, planks, tools };

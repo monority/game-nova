@@ -1,10 +1,7 @@
 import type { GameState } from "@/domain/simulation/state.js";
 import { applyCommand } from "@/domain/simulation/commands.js";
-import {
-  BUILDING_DEFINITIONS,
-  buildingMaterialCost,
-  type BuildingType,
-} from "@/content/buildings.js";
+import { BUILDING_DEFINITIONS, type BuildingType } from "@/content/buildings.js";
+import { buildingMaterialCost } from "@/content/prices.js";
 import {
   FOOD_PER_COLONY_CENTER_PER_TICK,
   foodPerFarm,

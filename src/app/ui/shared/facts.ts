@@ -1,3 +1,5 @@
+import { resourceIcon, type ResourceKind } from "./icons.js";
+
 /**
  * The two player-screen widgets (Step153 split out of `playerPanel.ts`): a fact
  * with its optional detail line, and a compact material cell. Pure DOM, no game
@@ -67,8 +69,16 @@ export function factRow(label: string): FactRow {
   };
 }
 
-/** Compact material cell: label left, value right, two cells per row. */
-export function materialCell(label: string, title: string): {
+/**
+ * Compact material cell: icon and label left, value right, two cells per row.
+ * The icon is the SAME one the palette prints on a price (Step177): a stock
+ * and its cost are read with one glance instead of two vocabularies.
+ */
+export function materialCell(
+  label: string,
+  title: string,
+  kind: ResourceKind,
+): {
   element: HTMLDivElement;
   set(value: string): void;
 } {
@@ -77,7 +87,7 @@ export function materialCell(label: string, title: string): {
   element.title = title;
   const key = document.createElement("span");
   key.className = "nova-player-key";
-  key.textContent = label;
+  key.append(resourceIcon(kind), document.createTextNode(label));
   const value = document.createElement("span");
   element.append(key, value);
   let last: string | null = null;

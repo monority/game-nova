@@ -1,4 +1,5 @@
-import { BUILDING_DEFINITIONS, buildingMaterialCost, type BuildingType } from "@/content/buildings.js";
+import { BUILDING_DEFINITIONS, type BuildingType } from "@/content/buildings.js";
+import { buildingMaterialCost, buildingStoneCost } from "@/content/prices.js";
 import { roadMoneyCostPerCell } from "@/content/roads.js";
 import { cellKey, parseCellKey } from "@/domain/shared/cells.js";
 import { isBlocked } from "@/domain/world/world.js";
@@ -113,7 +114,7 @@ function affordabilityRefusal(
   if (state.resources.planks < material.planks) return "insufficientPlanks";
   // Stone mirrors the plank rule: a direct stock check, never masked by the
   // same-tick quarry output (D3, 2026-11-20).
-  if (state.resources.stone < definition.stoneCost) return "insufficientStone";
+  if (state.resources.stone < buildingStoneCost(type, state.age)) return "insufficientStone";
   return null;
 }
 
