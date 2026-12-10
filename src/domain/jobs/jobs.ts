@@ -10,6 +10,7 @@ import { WOOD_PER_PLANK_BATCH } from "@/domain/production/transformation.js";
 import { BUILDING_DEFINITIONS } from "@/content/buildings.js";
 import { waterPerWell } from "@/domain/production/production.js";
 import { isGravePressure, isSevereShortage } from "@/domain/water/water.js";
+import { carrierCount } from "@/domain/building/heating.js";
 
 
 /**
@@ -240,7 +241,8 @@ export function staffingDecision(
   const rejected = new Map<string, AllocationRejection>();
   const ordered = staffingOrder(state);
 
-  let remaining = staffHydricReserve(state, ordered, state.population, assigned);
+  const hands = Math.max(0, state.population - carrierCount(state)); // Step176
+  let remaining = staffHydricReserve(state, ordered, hands, assigned);
 
   // Second pass: the usual order (farms, then the wells the reserve did not
   // cover, then the single tail class ranked by cell), skipping what the first

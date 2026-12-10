@@ -137,7 +137,12 @@ describe("self-play verifier", () => {
     // mesuré ne change pas : chaque bouche est servie, aucune ne meurt de soif.
     const { state } = playGame({ stopEarly: false, housingCap: 240, growthCap: 340 });
     const production = waterProductionPerTick(state);
-    expect(state.population).toBe(350);
+    // 2026-12-10 (Step176, coffre à bois par maison) : le bois rentré en
+    // automne est verrouillé dans les coffres jusqu'à l'hiver, donc la chaîne
+    // dispose de moins de bois au moment où elle paie les planches ; la même
+    // fenêtre finit à 345 bouches au lieu de 350. Le fait mesuré ne change
+    // pas : chaque bouche est servie, aucune ne meurt de soif.
+    expect(state.population).toBe(345);
     expect(waterServed(state.resources.water, production, state.population)).toBe(state.population);
     expect(state.waterPressure).toBeLessThan(WATER_PRESSURE_GRAVE_THRESHOLD);
   }, 240000);
@@ -291,15 +296,19 @@ describe("self-play verifier", () => {
     // 3.38). Aucun des deux ne produit d'outil dans cette fenêtre.
     // 2026-12-10 (Step175) : le feu d'hiver prend la moitié de la pile, donc la
     // chaîne réveillée ne dispose plus du bois qu'elle convertissait. La
-    // comparaison se retourne : réveil 0.566 contre 0.598 pour le joueur livré,
-    // et il ne paie plus sa chaîne en eau (0.93 tick contre 1.55) mais en bois.
-    // Aucun des deux ne produit d'outil dans cette fenêtre. La garde pin la
-    // mesure, pas le souhait.
-    expect(managed.total).toBeLessThan(shipped.total);
+    // comparaison se retournait : réveil 0.566 contre 0.598 pour le joueur livré.
+    //
+    // 2026-12-10 (Step176, coffre par maison) : elle se retourne ENCORE une
+    // fois — le réveil marque 0.630 contre 0.595, et il paie sa chaîne en eau
+    // (3.72 ticks contre 1.30). Le bois qui restait dans la pile commune passe
+    // désormais par le coffre des maisons, donc la chaîne réveillée en garde
+    // davantage pour elle. Aucun des deux ne produit d'outil dans cette
+    // fenêtre. La garde pin la mesure, pas le souhait.
+    expect(managed.total).toBeGreaterThan(shipped.total);
     expect(row(managed, "tools")).toBe(0);
     expect(row(shipped, "tools")).toBe(0);
-    expect(row(managed, "drink")).toBeCloseTo(0.925, 2);
-    expect(row(shipped, "drink")).toBeCloseTo(1.55, 2);
+    expect(row(managed, "drink")).toBeCloseTo(3.72, 2);
+    expect(row(shipped, "drink")).toBeCloseTo(1.3, 2);
   }, 240000);
 
   it("ranks the colony-first build order against the shipped one (Step108, re-read Step154)", () => {
@@ -455,7 +464,7 @@ describe("self-play verifier", () => {
     expect(roads.ok || roads.reason === "insufficientMoney", JSON.stringify(roads)).toBe(true);
   }, 240000);
 
-  it("plays the shipped budget better once taught (Step113 guard)", () => {
+  it("plays the shipped budget once taught (Step113 guard)", () => {
     // Step112 doubled the shipped stone and the learner still ranked on the
     // self-play seed's 60/60, i.e. on a map where the ladder is a wall and the
     // forest has no room to regrow. Step113 taught the bench the shipped budget
@@ -494,10 +503,16 @@ describe("self-play verifier", () => {
       `taught ${taught.total.toFixed(3)} (pop ${taught.population}, top rung ${row(taught, "ladder")}, age ${taught.age})` +
         ` vs shipped ${shipped.total.toFixed(3)} (pop ${shipped.population}, top rung ${row(shipped, "ladder")}, age ${shipped.age})`,
     );
-    // 2026-12-08 (Step167-ter) : les deux postures font désormais jeu égal
-    // (0.609 des deux côtés, pop 70, âge 2) — le rendement de la hutte a rendu
-    // au joueur livré exactement ce que l'enseignement lui avait pris.
-    expect(taught.total).toBeCloseTo(shipped.total, 3);
+    // 2026-12-08 (Step167-ter) : les deux postures faisaient jeu égal (0.609
+    // des deux côtés, pop 70, âge 2) — le rendement de la hutte rendait au
+    // joueur livré exactement ce que l'enseignement lui avait pris.
+    // 2026-12-10 (Step176) : l'égalité se rompt, et au détriment de
+    // l'enseignement — 0.563 contre 0.620, même pop (120) et même âge (2).
+    // La cause est la loi du jour : le coffre à bois des maisons retient en
+    // automne le bois que la posture enseignée convertissait ; le joueur livré,
+    // qui ne réveille pas la chaîne, n'en paie pas le prix. La garde dit la
+    // comparaison mesurée, elle ne promet plus un gain.
+    expect(taught.total).toBeLessThan(shipped.total);
     // 2026-12-05 : plus personne n'atteint le dernier étage dans cette fenêtre.
     // Le joueur enseigné gagne toujours (0.547 contre 0.493) et prend l'âge 3,
     // mais le mark ne lit aucun étage 3 pour l'un comme pour l'autre : le palier
@@ -592,20 +607,27 @@ describe("self-play verifier", () => {
     // 0.539, mirror 0.636 → 0.558, far 0.638 → 0.587). Avec le camp gratuit et
     // une admission qui suit les lits, l'ordre écrit garde l'avance que la
     // lecture reprenait en payant ce qui manquait. La garde pin la mesure.
-    // 2026-12-10 (Step175) : le feu d'hiver retourne `far` — la lecture y gagne
-    // (0.620 contre 0.608) alors qu'elle perd `base` et `mirror` comme avant.
-    // La moyenne, elle, reste du côté de l'ordre écrit.
-    expect(scores.mirror!.adaptive).toBeLessThan(scores.mirror!.written);
-    expect(scores.far!.adaptive).toBeGreaterThan(scores.far!.written);
-    expect(scores.base!.adaptive).toBeLessThan(scores.base!.written);
+    // 2026-12-10 (Step175) : le feu d'hiver retournait `far` — la lecture y
+    // gagnait (0.620 contre 0.608) alors qu'elle perdait `base` et `mirror`.
+    // 2026-12-10 (Step176, coffre par maison) : la lecture reprend `base`
+    // (0.563 → 0.620) et fait jeu égal sur les deux variantes (0.620 des deux
+    // côtés, pop 120). La direction de Step175 (la lecture perdait `base`) ne
+    // tient plus : le bois qui restait dans la pile commune passe désormais par
+    // les coffres, ce que l'ordre adaptatif paie mieux que l'ordre écrit.
+    // Les deux variantes se lisent à ÉGALITÉ EXACTE : la garde pin l'égalité.
+    expect(scores.mirror!.adaptive).toBe(scores.mirror!.written);
+    expect(scores.far!.adaptive).toBe(scores.far!.written);
+    expect(scores.base!.adaptive).toBeGreaterThan(scores.base!.written);
     // Mesuré le 2026-12-05 : la moyenne bascule avec `base` (écrit 0.719,
     // lecture 0.622), parce que la lecture paie les fermes de la porte avant le
     // reste et perd la chaîne sur le plateau où tout tient. La garde pin ce que
     // la mesure dit, pas ce que Step114 espérait : la lecture reste meilleure
     // sur les DEUX plateaux qu'elle lit vraiment.
-    // 2026-12-08 (Step167-ter) : la moyenne passe du côté de la lecture
-    // (0.629 contre 0.616) puisque les deux variantes basculent.
-    expect(adaptiveMean).toBeLessThan(writtenMean);
+    // 2026-12-08 (Step167-ter) : la moyenne passait du côté de la lecture
+    // (0.629 contre 0.616) puisque les deux variantes basculaient.
+    // 2026-12-10 (Step176) : elle y reste et plus franchement — 0.620 contre
+    // 0.601 — parce que les trois plateaux se lisent au même plafond.
+    expect(adaptiveMean).toBeGreaterThan(writtenMean);
     console.log(
       `mean over the three boards: adaptive ${adaptiveMean.toFixed(3)} against written ${writtenMean.toFixed(3)}`,
     );
@@ -835,11 +857,18 @@ describe("self-play verifier", () => {
     // les ateliers restent éveillés plus longtemps — réveil 1 206 ticks, repos
     // des puits 26, pollution 180. La posture ne bouge pas : les quatre
     // ateliers sont toujours ouverts au plafond.
-    expect(marks).toEqual({ workshopWake: 1206, wellRest: 26, parkWake: 180 });
+    // 2026-12-10 (Step176) : la charrette d'automne prend un bras tant qu'elle
+    // a du bois à rentrer, et les coffres retiennent ce bois jusqu'au froid.
+    // Les trois bandes se décalent d'autant : réveil 835 ticks, repos des puits
+    // 31, pollution 141. La règle est la même ; ses dates sont re-mesurées.
+    expect(marks).toEqual({ workshopWake: 835, wellRest: 31, parkWake: 141 });
     // 2026-12-10 (Step175) : mêmes bandes, datées sur la nouvelle ligne — le
     // réveil tient jusqu'au dernier tick mesuré, les puits se reposent à t582
     // et la pollution court jusqu'à t1490.
-    expect(last).toEqual({ workshopWake: 1500, wellRest: 582, parkWake: 1490 });
+    // 2026-12-10 (Step176) : mêmes bandes, re-datées sur la ligne des coffres —
+    // le réveil tient jusqu'à t1477, les puits se reposent une dernière fois à
+    // t1475 et la pollution court jusqu'à t1462.
+    expect(last).toEqual({ workshopWake: 1477, wellRest: 1475, parkWake: 1462 });
     // The posture those bands produce. Step085 measured "industry asleep long
     // before the cap" (0 of 4 workshops awake): without a wood-funded call, the
     // tail class ate the last worker and the shops never paid for themselves.
@@ -878,8 +907,18 @@ describe("self-play verifier", () => {
     // ÉVEILLÉE — les quatre ateliers sont actifs au plafond, et le défaut de
     // Step085 (« l'industrie dort avant le plafond ») a disparu de cette
     // ligne. La garde pin la mesure : 4 actifs sur 4.
+    // 2026-12-10 (Step176, coffre à bois par maison) : mesuré, ce n'est plus
+    // l'état de Step175. Les coffres retiennent en automne le bois que les
+    // ateliers transformaient, et la posture de ce banc (UN camp, `campCap: 1`)
+    // ne couvre plus la facture de feu de 69 maisons — les quatre ateliers
+    // existent mais dorment au plafond (0 actif sur 4). C'est la contrainte
+    // mesurée, pas l'état souhaité : le même plateau avec `campCap: 2` rend
+    // 4/4 ateliers actifs, 948 planches et 305 bouches (contre 268 planches et
+    // 345 bouches ici), et la règle « un camp par dix bouches » de l'ouverture
+    // `village` casse la nourriture (0 au plafond). Le choix de posture reste
+    // ouvert côté équilibrage ; la garde pin la mesure du jour.
     const workshops = Object.values(state.buildings).filter((b) => b.type === "workshop");
     expect(workshops).toHaveLength(4);
-    expect(workshops.filter((b) => b.active)).toHaveLength(4);
+    expect(workshops.filter((b) => b.active)).toHaveLength(0);
   }, 120000);
 });

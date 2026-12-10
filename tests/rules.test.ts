@@ -111,6 +111,8 @@ describe("rules — la simulation les lit", () => {
       airOk: true,
       age: 3,
       comfortPopulationPerPark: 20,
+      warmth: null,
+      warmthBonus: 10,
     };
     expect(satisfactionTarget(inputs)).toBe(100);
     expect(satisfactionTarget({ ...inputs, comfortPopulationPerPark: 10 })).toBe(90);

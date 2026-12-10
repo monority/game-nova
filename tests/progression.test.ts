@@ -167,8 +167,8 @@ describe("age doors (Step167 P4)", () => {
 
 describe("progression persistence", () => {
   it("round-trips age + techs, migrates v15, rejects unknown techs, and stays deterministic", () => {
-    // v26 (Step158 lot C, 2026-12-07): the age-start population.
-    expect(SAVE_VERSION).toBe(27);
+    // v28 (Step176, 2026-12-10): the wood chest of each house.
+    expect(SAVE_VERSION).toBe(28);
     const state = freshState();
     state.age = 2;
     state.researchedTechs = ["cropRotation", "masonry"];

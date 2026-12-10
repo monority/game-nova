@@ -28,6 +28,14 @@ export interface Building {
    * saves carry no field and load as level 1.
    */
   level: number;
+  /**
+   * Bûches dans le coffre de la maison (Step176). Le feu de la maison ne prend
+   * QUE là (`domain/building/heating.ts`) : le bois resté dans la pile de la
+   * colonie ne chauffe personne. Vide sur les autres types, qui n'ont pas de
+   * foyer — et zéro sur une sauvegarde antérieure, donc une vieille partie se
+   * recharge en maisons froides plutôt qu'en erreur.
+   */
+  wood: number;
 }
 
 /**
@@ -92,5 +100,6 @@ export function createBuilding(id: string, type: BuildingType, x: number, y: num
     staffed: false,
     active: true,
     level: RESIDENCE_STARTING_LEVEL,
+    wood: 0,
   };
 }

@@ -44,12 +44,38 @@ function mutating(
 }
 
 describe("save format", () => {
-  it("is SAVE_VERSION 27", () => {
+  it("is SAVE_VERSION 28", () => {
     // v23 (D7, 2026-11-21): the tool stock and the wear flag.
     // v25 (Step152, 2026-12-04): the foraging grounds the opening seeds.
     // v26 (Step158 lot C, 2026-12-07): the population the current age began
     // with, read by the end-of-age bilan.
-    expect(SAVE_VERSION).toBe(27);
+    // v28 (Step176, 2026-12-10): the wood chest of each house, absent → 0.
+    expect(SAVE_VERSION).toBe(28);
+  });
+
+  it("keeps the wood chest of each house, and reads an older save as cold", () => {
+    // Step176 (v28) : le coffre est un champ du BÂTIMENT. Il traverse la
+    // sauvegarde tel quel, et une maison d'avant le coffre vaut zéro bûche —
+    // froide, exactement ce qu'elle était.
+    const state = richState();
+    const house = Object.values(state.buildings).find((b) => b.type === "residence");
+    expect(house).toBeDefined();
+    house!.wood = 5;
+    const restored = parseSave(serialize(state));
+    expect(restored.buildings[house!.id]?.wood).toBe(5);
+
+    // Un document qui n'écrit pas le champ (v27 et avant) lit zéro.
+    const doc = serialize(state) as unknown as {
+      buildings: Array<Record<string, unknown>>;
+    };
+    expect(doc.buildings).toHaveLength(Object.keys(state.buildings).length);
+    for (const building of doc.buildings) delete building.wood;
+    const legacy = parseSave(doc as unknown as ReturnType<typeof serialize>);
+    const restoredBuildings = Object.values(legacy.buildings);
+    expect(restoredBuildings).toHaveLength(doc.buildings.length);
+    for (const building of restoredBuildings) {
+      expect(building.wood).toBe(0);
+    }
   });
 
   it("keeps the age-start population, and never invents a loss in an older save", () => {

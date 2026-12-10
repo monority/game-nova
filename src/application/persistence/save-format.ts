@@ -16,7 +16,9 @@ import type { GameState } from "@/domain/simulation/state.js";
  * legacy migration chain (user decision; no legacy saves exist).
  */
 
-export const SAVE_VERSION = 27;
+/** v28 (Step176) : le coffre à bois de chaque maison (`building.wood`).
+ *  Absent avant, lu comme zéro — une maison froide, pas une erreur. */
+export const SAVE_VERSION = 28;
 /** Oldest save version this build can migrate forward. */
 export const MIGRATABLE_SAVE_VERSION = 13;
 /**

@@ -36,6 +36,7 @@ function probe(x: number, y: number): Building {
     staffed: true,
     active: true,
     level: 1,
+    wood: 0,
   };
 }
 

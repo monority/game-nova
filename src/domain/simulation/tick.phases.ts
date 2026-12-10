@@ -26,6 +26,8 @@ export interface Harvest {
   foodSpoiled: number;
   /** Step173 : bûches prises par le chauffage des maisons. */
   woodBurned: number;
+  /** Step176 : bûches déplacées de la pile vers les coffres des maisons. */
+  woodDelivered: number;
   woodProduced: number;
   woodConsumed: number;
   planksProduced: number;

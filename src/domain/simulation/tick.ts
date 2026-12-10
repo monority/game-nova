@@ -7,7 +7,7 @@ import { produceGatheredFood, regrowFoodGrounds } from "@/domain/production/gath
 import { producePlanks } from "@/domain/production/transformation.js";
 import { clampStorage } from "@/domain/storage/storage.js";
 import { applyFoodSpoilage } from "@/domain/storage/spoilage.js";
-import { burnHeatingWood } from "@/domain/building/heating.js";
+import { burnHeatingWood, deliverWood } from "@/domain/building/heating.js";
 import { advanceColony, settleMoney, settleWorkplaces, type Harvest } from "./tick.phases.js";
 
 /**
@@ -34,6 +34,8 @@ export interface TickFlows {
   woodProduced: number;
   /** Step173 : wood taken by the houses' fires this tick, before the workshops. */
   woodBurned: number;
+  /** Step176 : wood moved from the pile into the houses' chests this tick. */
+  woodDelivered: number;
   /** Wood really consumed by the workshops this tick (phase 4 delta). */
   woodConsumed: number;
   /** Planks really produced this tick (what producePlanks returned). */
@@ -54,6 +56,7 @@ export function emptyTickFlows(): TickFlows {
     waterWasted: 0,
     woodProduced: 0,
     woodBurned: 0,
+    woodDelivered: 0,
     woodConsumed: 0,
     planksProduced: 0,
     toolsProduced: 0,
@@ -79,9 +82,10 @@ function totalWoodRemaining(state: GameState): number {
  *      drain their ground) / produceWater (previous tick's staffing)
  *   3. produceWood / produceStone (extraction from finite deposits), then
  *      regrowFoodGrounds (the land regrows, at half speed in the lean season)
- *   3b. burnHeatingWood (Step173: the houses' fires, after the cut and
- *      BEFORE the workshops — survival before industry; the wood it takes is
- *      `flows.woodBurned`, and the share it covered goes to the gauge)
+ *   3b. deliverWood then burnHeatingWood (Step176: the carriers fill the
+ *      houses' chests, then each house burns from ITS OWN chest — after the
+ *      cut and BEFORE the workshops, survival before industry. The wood moved
+ *      is `flows.woodDelivered`, the wood burned `flows.woodBurned`)
  *   4. producePlanks (Workshop transformation, 2 wood → 2 planks)
  *   5a. applyFoodSpoilage (Step067: proportional conservation loss, runs
  *       AFTER production and BEFORE consumption so colonists eat what
@@ -129,8 +133,9 @@ function runHarvest(state: GameState, flows?: TickFlows): Harvest {
   // The land's clock: growth in the growing seasons, rot in the lean one.
   regrowFoodGrounds(state);
   const woodProduced = flows ? depositsBeforeExtraction - totalWoodRemaining(state) : 0;
-  // Step173 : le feu des maisons, après la coupe et AVANT les ateliers
-  // (`heating.ts` porte la règle et ses raisons).
+  // Step176 : les porteurs rentrent le bois dans les coffres, PUIS chaque
+  // maison brûle dans le sien (`heating.ts` porte la loi et ses raisons).
+  const delivery = deliverWood(state);
   const heating = burnHeatingWood(state);
   const woodBeforeTransformation = state.resources.wood;
   const toolsBeforeTransformation = state.resources.tools;
@@ -161,6 +166,7 @@ function runHarvest(state: GameState, flows?: TickFlows): Harvest {
     foodSpoiled,
     woodProduced,
     woodBurned: heating.burned,
+    woodDelivered: delivery.delivered,
     woodConsumed,
     planksProduced,
     toolsProduced,
@@ -196,6 +202,7 @@ export function stepSimulation(
     flows.waterWasted = harvest.waterWasted;
     flows.woodProduced = harvest.woodProduced;
     flows.woodBurned = harvest.woodBurned;
+    flows.woodDelivered = harvest.woodDelivered;
     flows.woodConsumed = harvest.woodConsumed;
     flows.planksProduced = harvest.planksProduced;
     flows.toolsProduced = harvest.toolsProduced;

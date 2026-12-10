@@ -1,5 +1,6 @@
 import { BUILDING_DEFINITIONS, type BuildingType } from "@/content/buildings.js";
 import { RESIDENCE_STARTING_LEVEL, maxResidenceLevel } from "@/content/residence.js";
+import { HOUSE_CHEST_WOOD_BY_AGE } from "@/content/heating.js";
 import { cellKey, parseCellKey } from "@/domain/shared/cells.js";
 import type { Building, BuildingStatus } from "@/domain/building/building.js";
 import type { Road } from "@/domain/road/road.js";
@@ -45,6 +46,25 @@ function readBuildingLevel(
   return level;
 }
 
+/**
+ * Le bois du coffre (v28, Step176). Absent avant v28, où aucune maison n'en
+ * avait : la valeur lue est alors zéro, exactement ce qu'une maison froide
+ * vaut. Un autre type n'a pas de foyer, et un coffre au-delà du plus grand
+ * palier d'âge est une donnée corrompue, pas une réserve.
+ */
+function readBuildingWood(raw: Record<string, unknown>, id: string, type: BuildingType): number {
+  const wood =
+    raw.wood === undefined ? 0 : expectNonNegativeInt(raw.wood, "building.wood");
+  if (type !== "residence" && wood !== 0) {
+    throw new SaveValidationError(`building ${id} is a ${type} with wood in its chest`);
+  }
+  const ceiling = Math.max(...HOUSE_CHEST_WOOD_BY_AGE);
+  if (wood > ceiling) {
+    throw new SaveValidationError(`building ${id} has more wood than any chest holds: ${wood}`);
+  }
+  return wood;
+}
+
 /** Un bâtiment, lu et vérifié contre la carte. */
 function readBuilding(raw: unknown, bounds: { width: number; height: number }): Building {
   if (!isRecord(raw)) throw new SaveValidationError("building must be an object");
@@ -82,6 +102,7 @@ function readBuilding(raw: unknown, bounds: { width: number; height: number }): 
     staffed: expectBoolean(raw.staffed, "building.staffed"),
     active: expectBoolean(raw.active, "building.active"),
     level: readBuildingLevel(raw, id, type),
+    wood: readBuildingWood(raw, id, type),
   };
 }
 

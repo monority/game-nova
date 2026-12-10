@@ -157,7 +157,7 @@ const farmGroup = (ctx: GrowthContext): Step[] => {
   const farmTarget = Math.max(
     reserve.farms,
     farmsForAgeFoodGoal(state),
-    farmsNeeded(state, pop) + (thinGround ? 1 : 0),
+    farmsNeeded(state, pop + 1) + (thinGround ? 1 : 0),
   );
   return [
     [

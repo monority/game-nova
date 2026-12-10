@@ -31,9 +31,11 @@ import { FOOD_HUT_REACH, foodHutReachCells } from "@/domain/production/gathering
 import { LUMBER_CAMP_REACH, lumberCampReachCells } from "@/domain/production/extraction.js";
 import { reachSummary } from "@/application/queries/reach.js";
 import { BUILDING_DEFINITIONS } from "@/content/buildings.js";
+import { houseChestCapacity } from "@/domain/building/heating.js";
 import {
   buildingLabel,
   buildingStatusLine,
+  houseChestLine,
   hoverBuildingLine,
   loadBearingClause,
   logisticsLineLine,
@@ -175,7 +177,12 @@ export function inspectionFor(state: GameState, x: number, y: number): Inspectio
       activity: staffing?.activityLine,
       logistics: logisticsLine(state, building),
       pollution: pollutionLine(state, building),
-      wood: woodLine(state, building),
+      // Step176 : une maison a un coffre ; le panneau dit ce qu'elle garde et
+      // si elle est chaude. Les autres bâtiments gardent leur ligne de bois.
+      wood:
+        building.type === "residence"
+          ? houseChestLine(building.wood, houseChestCapacity(state))
+          : woodLine(state, building),
     };
     return {
       info,

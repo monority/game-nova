@@ -51,6 +51,14 @@ export interface NeedInputs {
    * reçoit la règle au lieu d'importer `state.rules`.
    */
   comfortPopulationPerPark: number;
+  /**
+   * Part des maisons chauffées (Step176), ou `null` quand la saison ne demande
+   * pas de feu. Une maison chaude AJOUTE de la satisfaction ; une maison froide
+   * n'en retire jamais.
+   */
+  warmth: number | null;
+  /** Points que vaut une colonie entièrement chauffée (Step176, contenu). */
+  warmthBonus: number;
 }
 
 /** Part d'un besoin couvert ce tick, bornée à 1 (un surplus ne compense rien). */
@@ -98,5 +106,13 @@ export function satisfactionTarget(inputs: NeedInputs): number {
   if (inputs.population === 0) return 100;
   const shares = needShares(inputs);
   const total = shares.reduce((sum, value) => sum + value, 0);
-  return Math.round((100 * total) / shares.length);
+  const base = (100 * total) / shares.length;
+  // Step176 : la chaleur est un BONUS additif et borné, pas un cinquième
+  // besoin. Un besoin de plus aurait DILUÉ la moyenne (une maison froide
+  // aurait fait baisser la cible de 20 points), c'est-à-dire une punition
+  // déguisée — exactement ce que Step173 avait mesuré et refusé. Ici, hors
+  // hiver (`warmth` null) la cible ne bouge pas d'un point.
+  const warmth = inputs.warmth === null ? 0 : Math.min(1, Math.max(0, inputs.warmth));
+  const bonus = Math.max(0, inputs.warmthBonus) * warmth;
+  return Math.min(100, Math.round(base + bonus));
 }

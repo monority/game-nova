@@ -118,3 +118,12 @@ export function roadLabelLine(key: string): string {
 export function roadStatusLine(key: string): string {
   return `Route en ${key}`;
 }
+
+/**
+ * Le coffre d'une maison (Step176) : ce qu'elle garde, sur quoi, et si elle a
+ * de quoi brûler ce soir. Un état, jamais un conseil.
+ */
+export function houseChestLine(wood: number, capacity: number): string {
+  const heat = wood >= 1 ? "chauffée" : "froide";
+  return `Coffre à bois : ${wood}/${capacity} · ${heat}`;
+}

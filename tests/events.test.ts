@@ -89,7 +89,7 @@ describe("effects (next-tick timing)", () => {
     expect(waterPerWell(state)).toBe(WATER_PER_WELL_PER_TICK - 1);
     state.buildings["b1"] = {
       id: "b1", type: "well", x: 1, y: 1,
-      status: "operational", constructionTicksLeft: 0, staffed: true, active: true, level: 1,
+      status: "operational", constructionTicksLeft: 0, staffed: true, active: true, level: 1, wood: 0,
     };
     expect(waterProductionPerTick(state)).toBe(WATER_PER_WELL_PER_TICK - 1);
     state.resources.water = 0;
@@ -149,8 +149,8 @@ describe("tick integration + alerts + persistence", () => {
   });
 
   it("round-trips an active event, migrates v17 and rejects corrupt ones", () => {
-    // v26 (Step158 lot C, 2026-12-07): the age-start population.
-    expect(SAVE_VERSION).toBe(27);
+    // v28 (Step176, 2026-12-10): the wood chest of each house.
+    expect(SAVE_VERSION).toBe(28);
     expect(MIGRATABLE_SAVE_VERSION).toBe(13);
 
     const state = freshState();

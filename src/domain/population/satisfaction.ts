@@ -5,6 +5,8 @@ import {
   MIN_QUALITY_FOR_ADMISSION,
 } from "@/domain/environment/environment.js";
 import { housingCapacity } from "./population.js";
+import { heatingWarmth } from "@/domain/building/heating.js";
+import { HEATING_SATISFACTION_BONUS } from "@/content/heating.js";
 import {
   COMFORT_POPULATION_PER_PARK,
   DISCONTENT_THRESHOLD,
@@ -95,6 +97,9 @@ function needInputs(state: GameState, fed: number, served: number): NeedInputs {
     airOk: environmentalQuality(state) >= MIN_QUALITY_FOR_ADMISSION,
     age: state.age,
     comfortPopulationPerPark: state.rules.needs.comfortPopulationPerPark,
+    // Step176 : la chaleur est lue sur les coffres, jamais re-dérivée ici.
+    warmth: heatingWarmth(state),
+    warmthBonus: HEATING_SATISFACTION_BONUS,
   };
 }
 
