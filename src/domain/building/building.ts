@@ -1,8 +1,5 @@
-import {
-  BUILDING_DEFINITIONS,
-  RESIDENCE_STARTING_LEVEL,
-  type BuildingType,
-} from "@/content/buildings.js";
+import { BUILDING_DEFINITIONS, type BuildingType } from "@/content/buildings.js";
+import { RESIDENCE_STARTING_LEVEL } from "@/content/residence.js";
 
 /** The anchor every colony is born around; never player-placed or removed. */
 export const COLONY_CENTER_ID = "colony-center";

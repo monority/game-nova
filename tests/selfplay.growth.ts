@@ -19,7 +19,6 @@ import { moneyExists } from "@/domain/economy/economy.js";
 import type { FoodReservePlan } from "@/domain/storage/reserve.js";
 import { canPay, farmsForAgeFoodGoal, farmsNeeded } from "./selfplay.stoneage.js";
 import type { BuildingType } from "@/content/buildings.js";
-import { COMFORT_POPULATION_PER_PARK } from "@/domain/population/satisfaction.js";
 import type { BuildGroup, ParkPriority } from "./selfplay.governor.js";
 
 /** Une entrée de la liste de priorités : condition, puis action. */
@@ -240,7 +239,10 @@ export function growthGroups(ctx: GrowthContext): GrowthGroups {
   // la colonie à 30 habitants contents. Le joueur suit donc la loi — mais
   // seulement quand l'âge suivant change vraiment les lits (mode village),
   // pour que les pins de D2 ne bougent pas.
-  const comfortParks = Math.ceil(ctx.bedsAhead / COMFORT_POPULATION_PER_PARK);
+  // Step170 : le joueur lit la règle de la PARTIE, pas la constante livrée.
+  const comfortParks = Math.ceil(
+    ctx.bedsAhead / state.rules.needs.comfortPopulationPerPark,
+  );
   const parkCap = ctx.bedsAhead > housingCapacity(state) ? Math.max(3, comfortParks) : 3;
   const parkGate =
     !banking &&

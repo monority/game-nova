@@ -8,10 +8,18 @@
  * so a long game can be read without replaying it. Nothing is reimplemented,
  * and no file under `src/` moves.
  *
- * Usage: node tools/testing/ai-bilan.mjs [--ticks N] [--getters managed|stock] [--json]
+ * Usage: node tools/testing/ai-bilan.mjs [--ticks N] [--getters managed|stock]
+ *        [--opening village|d2] [--json]
  *
  * `--getters` (Step161) swaps the player's wood-chain rule, not the game's:
  * `stock` keeps the chain awake while the granary holds food.
+ *
+ * The board is the VILLAGE one by default: since Step167 the game ships an
+ * empty village, a Centre and a start kit, and that is the board a player
+ * actually plays. The old D2 colony (fourteen houses, a closed equilibrium)
+ * stays reachable as `--opening d2` for the earlier readings, but it is no
+ * longer the reference — a measurement of a board nobody plays is not a
+ * measurement of the game.
  */
 import { bilanCopy } from "@/app/ui/copy/objective.js";
 import { maxAge } from "@/content/progression.js";
@@ -68,6 +76,8 @@ interface Pass {
   label: string;
   /** The player rule actually played (`managed` unless `--getters stock`). */
   getters: GovernorTuning["getters"];
+  /** The board played (`village` unless `--opening d2`). */
+  opening: "d2" | "village";
   doors: Door[];
   samples: Sample[];
   drops: Drop[];
@@ -130,6 +140,7 @@ function playPass(
   tuning: GovernorTuning,
   tickBudget: number,
   sampleEvery: number,
+  opening: "d2" | "village",
 ): Pass {
   const doors = new Map<number, Door>();
   const samples: Sample[] = [];
@@ -145,6 +156,7 @@ function playPass(
     housingCap: 24,
     growthCap: 48,
     config: SHIPPED_WORLD_CONFIG,
+    opening,
     tickBudget,
     tuning,
     onTick: (state) => {
@@ -175,6 +187,7 @@ function playPass(
   return {
     label,
     getters: tuning.getters,
+    opening,
     doors: [...doors.values()].sort((a, b) => a.age - b.age),
     samples,
     drops,
@@ -200,6 +213,7 @@ export interface AiBilanReport {
 export function measureAiBilan(
   tickBudget = DEFAULT_TICKS,
   getters: GovernorTuning["getters"] = "managed",
+  opening: "d2" | "village" = "village",
 ): AiBilanReport {
   // About 40 readings per pass, whatever the budget: a long run must stay
   // readable without replaying it to describe it.
@@ -209,18 +223,20 @@ export function measureAiBilan(
     passes: [
       // The shipped posture stays the shipped posture: `--getters` varies the
       // competent player, it does not rewrite the one the game ships.
-      playPass("AI livrée (SHIPPED_TUNING)", SHIPPED_TUNING, tickBudget, sampleEvery),
+      playPass("AI livrée (SHIPPED_TUNING)", SHIPPED_TUNING, tickBudget, sampleEvery, opening),
       playPass(
         "Meilleur joueur mesuré (BEST_MEASURED)",
         withGetters(BEST_MEASURED_TUNING),
         tickBudget,
         sampleEvery,
+        opening,
       ),
       playPass(
         "Joueur par couches (LAYERED)",
         withGetters(LAYERED_TUNING),
         tickBudget,
         sampleEvery,
+        opening,
       ),
     ],
   };
@@ -229,7 +245,7 @@ export function measureAiBilan(
 export function printReport(report: AiBilanReport): void {
   for (const pass of report.passes) {
     console.log(
-      `${pass.label} — getters ${pass.getters} — ${pass.finalTick} ticks on the shipped board`,
+      `${pass.label} — getters ${pass.getters} — ${pass.finalTick} ticks on the ${pass.opening} board`,
     );
     if (pass.doors.length === 0) {
       console.log("  aucune porte ouverte");
@@ -280,7 +296,12 @@ export function run(argv: string[]): number {
   if (getters !== "shipped" && getters !== "managed" && getters !== "stock") {
     throw new Error("--getters needs shipped, managed or stock");
   }
-  const report = measureAiBilan(ticks, getters);
+  const openingAt = argv.indexOf("--opening");
+  const opening = (openingAt >= 0 ? argv[openingAt + 1] : "village") as "d2" | "village";
+  if (opening !== "d2" && opening !== "village") {
+    throw new Error("--opening needs d2 or village");
+  }
+  const report = measureAiBilan(ticks, getters, opening);
   if (argv.includes("--json")) console.log(JSON.stringify(report, null, 2));
   else printReport(report);
   return 0;

@@ -10,7 +10,7 @@ import { isFoodPost } from "@/domain/building/building.js";
 import { waterBalancePerTick } from "@/domain/water/water.js";
 import { foodTicksRemaining, foodTicksToCap, projectFoodTick } from "@/domain/storage/spoilage.js";
 import { waterCapacity } from "@/domain/storage/storage.js";
-import { forecastFoodReserve, type FoodReserveForecast } from "@/domain/storage/reserve.js";
+import { forecastFoodReserve, type FoodReserveForecast } from "@/domain/storage/reserve.forecast.js";
 import type { StaffingOverview } from "./staffing.js";
 import { environmentAlerts } from "./alerts/environment.js";
 import { eventAlerts } from "./alerts/events.js";

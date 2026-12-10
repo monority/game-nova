@@ -44,17 +44,23 @@ export const D2_OPENING = {
  * first loop with a margin — two houses (6), two huts (4), two wells (10) = 20 —
  * and leaves room for a farm and a camp.
  */
-// Step167-bis (propriétaire, 2026-12-08) : le kit de 180/80 tenait 36 ticks à
-// cinq bouches, soit 18 secondes à 1× — le joueur n'avait pas le temps de lire
-// sa première maison, et c'est ce qu'il a joué (« je suis déjà en galère »).
-// Le stock de départ est maintenant une réserve de découverte : 60 bois paient
-// tout le premier quart d'heure (deux maisons, deux huttes, un puits, une
-// ferme, un parc = 22) et 1 200 nourriture / 800 eau laissent ~240 ticks sans
-// producteur, c'est-à-dire le temps de placer et de comprendre.
+// Step169 (propriétaire, 2026-12-09) : « au début on a rien ». L'âge 1 est une
+// DÉCOUVERTE, pas une difficulté : le joueur ne reçoit aucun matériau, et c'est
+// le camp de bûcherons — gratuit, voir `buildingMaterialCost` — qui démarre
+// tout. Les deux planchers qui interdisent le blocage : le camp ne peut jamais
+// être refusé, et le Centre rend 1 bois/tick quoi qu'il arrive, donc une
+// colonie sans un seul bois coupe de nouveau en deux ticks.
+//
+// Step169 : le kit est 0 / 0 / 0, nourriture et eau comprises. C'est possible
+// parce que les besoins ne tuent plus (Step169) : une colonie sans rien voit sa
+// jauge de satisfaction descendre de deux points par tick, et elle a 90 ticks
+// sous 50 % avant le premier départ. Le joueur a donc le temps de poser le
+// camp, la route, la première hutte et le premier puits — la découverte se fait
+// dans la jauge, pas dans une mort instantanée.
 export const START_KIT = {
   population: 5,
-  food: 1200,
-  water: 800,
-  wood: 60,
+  food: 0,
+  water: 0,
+  wood: 0,
   planks: 0,
 } as const;

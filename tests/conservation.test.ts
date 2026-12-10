@@ -102,12 +102,14 @@ describe("conservation law (Step067)", () => {
     // the loss is the only thing that moves the stock down.
     const state = anchoredState();
     state.population = 1;
-    state.resources.food = 1000;
+    // Step169: the base reserve is 600, so the fixture sits under the cap —
+    // above it the clamp would eat the stock before conservation could.
+    state.resources.food = 500;
     const flows = emptyTickFlows();
     stepSimulation(state, flows);
-    // 1 000 + 1 trickle = 1 001 → 0,2 % = 2,002 → two units leave
-    expect(flows.foodSpoiled).toBe(2);
-    expect(state.resources.food).toBe(998); // 1 001 − 2 spoiled − 1 eaten
+    // 500 + 1 trickle = 501 → 0,2 % = 1,002 → one unit leaves
+    expect(flows.foodSpoiled).toBe(1);
+    expect(state.resources.food).toBe(499); // 501 − 1 spoiled − 1 eaten
 
     // the law spends food only: with nobody drinking, a colony with no wells
     // keeps its water for 50 ticks

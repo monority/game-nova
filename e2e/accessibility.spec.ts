@@ -47,6 +47,10 @@ test.describe("accessibility (Tier2)", () => {
     await page.evaluate(() => {
       const h = window.__nova!;
       const s = h.getState();
+      // Step169 : le village part sans un grain. Le scénario mesure l'annonceur,
+      // pas le kit : il remplit donc le grenier, sinon l'alerte de gaspillage
+      // n'existe pas et la règle testée n'a rien à annoncer.
+      s.resources.food = 1200;
       const free = (x: number, y: number) => {
         if (x < 0 || y < 0 || x >= s.world.width || y >= s.world.height) return false;
         const k = `${x},${y}`;

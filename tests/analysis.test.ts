@@ -42,6 +42,10 @@ function drainingColony(): GameState {
   // left over from the admission ticks is not this fixture's subject — clear
   // it so the one step is exactly "one trickle, two eaters".
   state.foodSpoilCarry = 0;
+  // Step169: admission reads the satisfaction gauge, not the harvest, so a
+  // free bed would add a third mouth and change the balance this test reads.
+  // The air gate freezes growth without touching food.
+  state.pollution = 100;
   stepTicks(state, 1); // stock 9, balance −1
   return state;
 }
@@ -85,6 +89,10 @@ function strainedColony(): GameState {
   state.resources.water = 0;
   state.waterPressure = 25;
   state.pollution = 80;
+  // Step169: the gauge glides (2 points per tick), so four ticks of a village
+  // with no bed would leave it at 92 %, not in the precarious band. The fixture
+  // states the reading it wants to test — every rule speaking at once.
+  state.satisfaction = 0;
   state.events = [{ kind: "drought", ticksLeft: 4 }];
   return state;
 }

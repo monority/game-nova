@@ -103,10 +103,12 @@ export interface ColonyStats {
   waterUnserved: number;
   /** Step079: the emergency water bill in money/tick (0 below 75, 0 if all served). */
   waterEmergencyCostPerTick: number;
-  /** Step081: consecutive ticks at maximum pressure, 0–10 (the departure clock). */
+  /**
+   * Step081, reworked Step169: consecutive ticks at maximum pressure, 0–10.
+   * A MEASURE since Step169 — thirst no longer removes a colonist, the
+   * satisfaction gauge does.
+   */
   waterCrisisTicks: number;
-  /** Step079: ticks until the next hydric departure; null when none can occur. */
-  waterDepartureTicksAway: number | null;
   /** Workforce fact (Step057 F5): replaces the former permanent alert. */
   staffedWorkplaces: number;
   eligibleWorkplaces: number;

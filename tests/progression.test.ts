@@ -7,6 +7,7 @@ import { AGE_MILESTONES } from "@/content/progression.js";
 import { canAdvanceAge } from "@/domain/progression/progression.js";
 import { hasTech } from "@/domain/progression/progression.js";
 import { satisfactionPalier } from "@/domain/population/satisfaction.js";
+import { DISCONTENT_THRESHOLD } from "@/domain/population/needs.js";
 import { SAVE_VERSION, parseSave, serialize } from "@/application/persistence/save.js";
 import { stockedState, adjacentFree, freeCell, mustOk, stripToAnchor } from "./helpers.js";
 
@@ -121,8 +122,12 @@ describe("age doors (Step167 P4)", () => {
     ] as const) {
       const threshold = milestonesOf(age)[index]?.threshold ?? 0;
       expect(threshold).toBeGreaterThan(0);
-      expect(satisfactionPalier(threshold)).toBe(age === 1 ? "correct" : "prospere");
-      expect(satisfactionPalier(threshold - 1)).not.toBe(age === 1 ? "correct" : "prospere");
+      expect(satisfactionPalier(threshold, DISCONTENT_THRESHOLD)).toBe(
+        age === 1 ? "correct" : "prospere",
+      );
+      expect(satisfactionPalier(threshold - 1, DISCONTENT_THRESHOLD)).not.toBe(
+        age === 1 ? "correct" : "prospere",
+      );
     }
   });
 
@@ -163,7 +168,7 @@ describe("age doors (Step167 P4)", () => {
 describe("progression persistence", () => {
   it("round-trips age + techs, migrates v15, rejects unknown techs, and stays deterministic", () => {
     // v26 (Step158 lot C, 2026-12-07): the age-start population.
-    expect(SAVE_VERSION).toBe(26);
+    expect(SAVE_VERSION).toBe(27);
     const state = freshState();
     state.age = 2;
     state.researchedTechs = ["cropRotation", "masonry"];

@@ -5,6 +5,8 @@ import { cellKey, compareCellsWithId, orthogonalNeighbors } from "@/domain/share
 import type { Deposits } from "@/domain/world/deposits.js";
 import { extractAdjacent, regrowAdjacent } from "@/domain/world/deposits.js";
 import { buildLogisticsMap } from "@/domain/logistics/logistics.js";
+import { adjacentRoom, adjacentWood, cloneDeposits, remainingOf } from "./forest.ground.js";
+import { walkUntilCampsStop } from "./forest.countdown.js";
 import {
   WOOD_PER_COLONY_CENTER_PER_TICK,
   WOOD_PER_LUMBER_CAMP_PER_TICK,
@@ -95,37 +97,6 @@ export interface ForestProjection {
   centerBlocked: boolean;
 }
 
-/** Wood on the four cells orthogonal to (x, y). */
-function adjacentWood(deposits: Deposits, x: number, y: number): number {
-  let total = 0;
-  for (const { x: nx, y: ny } of orthogonalNeighbors(x, y)) {
-    total += deposits[cellKey(nx, ny)]?.remaining ?? 0;
-  }
-  return total;
-}
-
-/** Headroom under capacity on the four cells orthogonal to (x, y). */
-function adjacentRoom(deposits: Deposits, x: number, y: number): number {
-  let total = 0;
-  for (const { x: nx, y: ny } of orthogonalNeighbors(x, y)) {
-    const deposit = deposits[cellKey(nx, ny)];
-    if (deposit) total += Math.max(0, deposit.capacity - deposit.remaining);
-  }
-  return total;
-}
-
-function cloneDeposits(deposits: Deposits): Deposits {
-  const clone: Deposits = {};
-  for (const [key, deposit] of Object.entries(deposits)) clone[key] = { ...deposit };
-  return clone;
-}
-
-function remainingOf(deposits: Deposits): number {
-  let total = 0;
-  for (const deposit of Object.values(deposits)) total += deposit.remaining;
-  return total;
-}
-
 /** Buildings the wood system reads, in the canonical order every phase uses. */
 function woodBuildings(state: GameState): Building[] {
   return Object.values(state.buildings)
@@ -196,45 +167,6 @@ function parkSites(state: GameState, deposits: Deposits = state.woodDeposits): P
       inReach,
     };
   });
-}
-
-/**
- * The player's horizon is when the CAMPS stop, never when the total stock reads
- * zero: a camp runs dry beside a pile it cannot reach, and the ground then
- * settles with timber still in it (measured: 12 units left at (4,4) while the
- * (18,6) camp starved). Treating that fixed point as "sustainable" silenced the
- * countdown and let the warning arrive with no notice at all.
- *
- * A ground can also settle above zero: one park against one camp leaves exactly
- * the last unit in place every tick (extract 1, regrow 1). That fixed point is a
- * sustainable forest, not a countdown, so the walk stops when the stock stops
- * moving instead of running to the iteration cap.
- */
-function walkUntilCampsStop(
-  state: GameState,
-  netPerTick: number,
-  extractInto: (deposits: Deposits) => number,
-  regrowInto: (deposits: Deposits) => number,
-): number | null {
-  if (netPerTick >= 0) return null;
-  const walk = cloneDeposits(state.woodDeposits);
-  let ticks = 0;
-  let previous = remainingOf(walk);
-  let stops: number | null = null;
-  while (previous > 0 && ticks < 10000) {
-    const taken = extractInto(walk);
-    regrowInto(walk);
-    if (taken === 0) {
-      stops = ticks;
-      break;
-    }
-    ticks += 1;
-    const now = remainingOf(walk);
-    if (now >= previous) break;
-    previous = now;
-  }
-  if (stops === null && previous === 0) stops = ticks;
-  return stops;
 }
 
 /**

@@ -1,12 +1,7 @@
 import type { GameState } from "@/domain/simulation/state.js";
-import { ticksUntilWaterDeparture } from "@/domain/population/population.js";
-import { waterEmergencyCostPerTick } from "@/domain/economy/economy.js";
+import { waterEmergencyCostPerTick } from "@/domain/economy/economy.bills.js";
 import { waterProductionPerTick } from "@/domain/production/production.js";
-import {
-  WATER_DEPARTURE_INTERVAL_TICKS,
-  waterPressureLevel,
-  waterServed,
-} from "@/domain/water/water.js";
+import { waterPressureLevel, waterServed } from "@/domain/water/water.js";
 import { waterCapacity } from "@/domain/storage/storage.js";
 import type { ResourceForecast, SurvivalResource } from "../analysis.js";
 import type { Alert } from "./types.js";
@@ -54,17 +49,17 @@ export function waterServedAlert(state: GameState): Alert | null {
  * the same helpers the tick and the panel use, so the copy cannot overstate.
  */
 export function waterPressureAlert(state: GameState): Alert | null {
-  const level = waterPressureLevel(state.waterPressure);
+  const level = waterPressureLevel(state.waterPressure, state.rules.water);
   if (level === "normal") return null;
   const bill = waterEmergencyCostPerTick(state);
   const clauses: string[] = [];
   if (bill > 0) clauses.push(`eau d'urgence -${bill}/tick`);
   if (level === "critical") {
-    const away = ticksUntilWaterDeparture(state);
+    // Step169 : la soif ne retire plus de colon. La ligne dit ce qui se passe
+    // vraiment — la satisfaction baisse tant que l'eau manque — et depuis
+    // combien de ticks la pression est au maximum (le compteur est une mesure).
     clauses.push(
-      away === null
-        ? "plancher de population atteint"
-        : `1 colon part tous les ${WATER_DEPARTURE_INTERVAL_TICKS} ticks (prochain dans ${away})`,
+      `satisfaction en baisse · pression maximale depuis ${String(state.waterCrisisTicks)}/${String(state.rules.water.crisisMaxTicks)} ticks`,
     );
   }
   return {

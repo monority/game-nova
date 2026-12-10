@@ -2,7 +2,7 @@ import { getColonyStats } from "@/application/queries/stats.js";
 import { getAlerts, getResourceSummaries } from "@/application/queries/analysis.js";
 import { getStaffingOverview } from "@/application/queries/staffing.js";
 import { admissionGate, type AdmissionGate } from "@/domain/environment/environment.js";
-import type { FoodReserveForecast } from "@/domain/storage/reserve.js";
+import type { FoodReserveForecast } from "@/domain/storage/reserve.forecast.js";
 import { evaluateMilestones, canAdvanceAge } from "@/domain/progression/progression.js";
 import { AGE_NAMES } from "@/content/progression.js";
 import type { Sample, Session } from "./play.session.js";

@@ -5,7 +5,7 @@ import { playGame, SELFPLAY_CONFIG } from "./selfplay.governor.js";
 import type { EventFrequency } from "@/domain/events/events.js";
 import type { WorldConfig } from "@/domain/world/world.js";
 import { BUILDING_DEFINITIONS } from "@/content/buildings.js";
-import { staffingOrder } from "@/domain/jobs/jobs.js";
+import { staffingOrder } from "@/domain/jobs/jobs.access.js";
 import {
   FOOD_PER_COLONY_CENTER_PER_TICK,
   foodPerFarm,

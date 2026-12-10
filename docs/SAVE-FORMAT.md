@@ -30,14 +30,17 @@ Save
 
 Exact schema is an implementation decision.
 
-> **Current implementation (2026-12-07, Step158):** `SAVE_VERSION = 26`,
+> **Current implementation (2026-12-10, Step170):** `SAVE_VERSION = 27`,
 > `MIGRATABLE_SAVE_VERSION = 13`, sequential migration chain v13 → v22 plus
 > optional fields whose absence means the old behaviour, so they need no step:
 > `wearEnabled` (v23, absent = the shipped law), `building.level` (v24, absent
 > = level 1, which is what every house was), the foraging grounds (v25, absent
-> = regenerated full from the world config) and `ageStartPopulation` (v26,
-> absent = the saved population, the only baseline the file can support). The
-> chain:
+> = regenerated full from the world config), `ageStartPopulation` (v26, absent
+> = the saved population, the only baseline the file can support) and
+> `difficulty` (v27, absent = `standard`, exactly the rules the colony was
+> played under). The difficulty is stored as an **id**, not as a copy of its
+> numbers: rules are content, like building prices, and are re-resolved by
+> `resolveRules` on load. The chain:
 > mothball flag (v14), pollution (v15), age + techs (v16), deposit capacity
 > (v17), controlled events (v18), food spoilage carry (v19), water pressure
 > (v20), water crisis counter (v21), hydric reserve latch (v22). Each step is a
@@ -50,7 +53,8 @@ Exact schema is an implementation decision.
 > folder's public exports); test evidence in
 > `tests/persistence.test.ts` (round trip, migrations, rejection, deterministic
 > continuation) and the `save v22` block of `tests/water-crisis.test.ts`.
-> v25 and v26 are documented in `Step152` and `Step158` respectively.
+> v25 and v26 are documented in `Step152` and `Step158`; v27 is the Step170
+> difficulty id (`tests/rules.test.ts` pins the round trip and the v26 default).
 
 ## 3. Never serialize
 

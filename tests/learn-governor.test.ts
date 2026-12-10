@@ -23,7 +23,7 @@ import {
 } from "./selfplay.objectives.js";
 import type { GameState } from "@/domain/simulation/state.js";
 import { emptyTickFlows, type TickFlows } from "@/domain/simulation/tick.js";
-import { staffingOrder } from "@/domain/jobs/jobs.js";
+import { staffingOrder } from "@/domain/jobs/jobs.access.js";
 import { plankThroughput } from "@/domain/production/transformation.js";
 import {
   waterProductionPerTick,

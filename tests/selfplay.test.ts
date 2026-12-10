@@ -127,9 +127,13 @@ describe("self-play verifier", () => {
     // stay open. Step167-ter (hutte 8, ferme 12) re-dated it again: the line
     // now tops out at 70 served colonists on this window, one hut feeding two
     // houses exactly, which is where the governor stops asking for land.
-    const { state } = playGame({ stopEarly: false, housingCap: 240, growthCap: 86 });
+    // 2026-12-09 (Step169) : la jauge de satisfaction remplace le couperet
+    // hydrique et la famine instantanée ; la ligne monte donc bien plus haut
+    // dans la même fenêtre (340 bouches au lieu de 70). Le fait mesuré reste
+    // le même : aucun colon ne meurt de soif, et chaque bouche est servie.
+    const { state } = playGame({ stopEarly: false, housingCap: 240, growthCap: 340 });
     const production = waterProductionPerTick(state);
-    expect(state.population).toBe(70);
+    expect(state.population).toBe(340);
     expect(waterServed(state.resources.water, production, state.population)).toBe(state.population);
     expect(state.waterPressure).toBeLessThan(WATER_PRESSURE_GRAVE_THRESHOLD);
   }, 240000);
@@ -277,11 +281,15 @@ describe("self-play verifier", () => {
     // réveil, qui paie son eau plus cher (3.11 ticks de réserve contre 2.69).
     // Aucun des deux ne produit d'outil dans cette fenêtre. La garde pin la
     // mesure, pas le souhait : le jour où le réveil repaie, cela se verra ici.
-    expect(shipped.total).toBeGreaterThan(managed.total);
+    // 2026-12-09 (Step169, jauge de satisfaction et camp gratuit) : la
+    // comparaison se retourne une fois de plus — le réveil marque 0.630 contre
+    // 0.620 pour le joueur livré, et paie sa chaîne en eau (2.55 ticks contre
+    // 3.38). Aucun des deux ne produit d'outil dans cette fenêtre.
+    expect(managed.total).toBeGreaterThan(shipped.total);
     expect(row(managed, "tools")).toBe(0);
     expect(row(shipped, "tools")).toBe(0);
-    expect(row(managed, "drink")).toBeCloseTo(3.11, 2);
-    expect(row(shipped, "drink")).toBeCloseTo(2.69, 2);
+    expect(row(managed, "drink")).toBeCloseTo(2.55, 2);
+    expect(row(shipped, "drink")).toBeCloseTo(3.38, 2);
   }, 240000);
 
   it("ranks the colony-first build order against the shipped one (Step108, re-read Step154)", () => {
@@ -325,7 +333,10 @@ describe("self-play verifier", () => {
     // 2026-12-08 (Step167-ter) : avec 12 nourritures par ferme, le grenier
     // n'est plus le goulot et l'ordre livré repasse devant (0.639 contre
     // 0.620) : payer les fermes avant les lits coûte un lit sans rien acheter.
-    expect(shipped.total).toBeGreaterThan(colonyFirst.total);
+    // 2026-12-09 (Step169) : l'ordre `foodFirst` reprend l'avantage (0.636
+    // contre 0.620) — payer les fermes avant les lits n'est plus un lit perdu
+    // quand le camp ne coûte rien et que les lits suivent l'âge.
+    expect(colonyFirst.total).toBeGreaterThan(shipped.total);
     // Step110: the ladder row counts the beds the colony sleeps in. Step167 P2
     // made the beds follow the AGE instead of a purchase; on this board/window
     // neither order reaches a later age (both read 0 beds), so the row no
@@ -567,9 +578,13 @@ describe("self-play verifier", () => {
     // la lecture le rattrape ; sur les variantes, elle cède.
     // 2026-12-08 (Step167-ter) : la lecture gagne les deux variantes
     // (0.620 → 0.639) et fait jeu égal sur `base` (0.609 des deux côtés).
-    expect(scores.mirror!.adaptive).toBeGreaterThan(scores.mirror!.written);
-    expect(scores.far!.adaptive).toBeGreaterThan(scores.far!.written);
-    expect(scores.base!.adaptive).toBeCloseTo(scores.base!.written, 3);
+    // 2026-12-09 (Step169) : la lecture perd les trois plateaux (base 0.620 →
+    // 0.539, mirror 0.636 → 0.558, far 0.638 → 0.587). Avec le camp gratuit et
+    // une admission qui suit les lits, l'ordre écrit garde l'avance que la
+    // lecture reprenait en payant ce qui manquait. La garde pin la mesure.
+    expect(scores.mirror!.adaptive).toBeLessThan(scores.mirror!.written);
+    expect(scores.far!.adaptive).toBeLessThan(scores.far!.written);
+    expect(scores.base!.adaptive).toBeLessThan(scores.base!.written);
     // Mesuré le 2026-12-05 : la moyenne bascule avec `base` (écrit 0.719,
     // lecture 0.622), parce que la lecture paie les fermes de la porte avant le
     // reste et perd la chaîne sur le plateau où tout tient. La garde pin ce que
@@ -577,7 +592,7 @@ describe("self-play verifier", () => {
     // sur les DEUX plateaux qu'elle lit vraiment.
     // 2026-12-08 (Step167-ter) : la moyenne passe du côté de la lecture
     // (0.629 contre 0.616) puisque les deux variantes basculent.
-    expect(adaptiveMean).toBeGreaterThan(writtenMean);
+    expect(adaptiveMean).toBeLessThan(writtenMean);
     console.log(
       `mean over the three boards: adaptive ${adaptiveMean.toFixed(3)} against written ${writtenMean.toFixed(3)}`,
     );
@@ -691,8 +706,13 @@ describe("self-play verifier", () => {
     // 0.639 → 0.620), donc la moyenne aussi (0.630 contre 0.646). Le fait à
     // garder est celui de Step115 : l'ordre reste une hiérarchie (assertions
     // ci-dessous), mais il ne paie plus sur ces plateau.
-    expect(scores.base!.layered).toBeCloseTo(scores.base!.flat, 3);
-    expect(layeredMean).toBeLessThan(flatMean);
+    // 2026-12-09 (Step169) : la hiérarchie reprend les trois plateaux — base
+    // 0.539 → 0.620, mirror 0.558 → 0.636, far 0.587 → 0.638, moyenne 0.631
+    // contre 0.561. Mettre les moyens avant les lits paie de nouveau : les
+    // besoins ne tuant plus, l'ordre qui paie la chaîne d'abord ne perd plus
+    // sa population en route.
+    expect(scores.base!.layered).toBeGreaterThan(scores.base!.flat);
+    expect(layeredMean).toBeGreaterThan(flatMean);
 
     // The hierarchy itself, on a state the governor actually produces: the
     // order is still a permutation of the five groups (never a different list),
@@ -793,8 +813,13 @@ describe("self-play verifier", () => {
     // bouches sur cette fenêtre, donc les trois bandes redeviennent des règles
     // vivantes jusqu'au plafond — réveil 905 ticks (dernier t1498), repos des
     // puits 115 fois (dernier t1496), pollution 329 ticks jusqu'à t1500.
-    expect(marks).toEqual({ workshopWake: 905, wellRest: 115, parkWake: 329 });
-    expect(last).toEqual({ workshopWake: 1498, wellRest: 1496, parkWake: 1500 });
+    // 2026-12-09 (Step169, jauge de satisfaction) : la ligne monte bien plus
+    // haut dans la même fenêtre, donc les trois bandes se déclenchent plus tôt
+    // et plus souvent — réveil 810 ticks (dernier t1485), repos des puits 52
+    // (dernier t1483), pollution 147 ticks jusqu'à t1474. La posture, elle,
+    // ne bouge pas : les quatre ateliers sont toujours ouverts au plafond.
+    expect(marks).toEqual({ workshopWake: 810, wellRest: 52, parkWake: 147 });
+    expect(last).toEqual({ workshopWake: 1485, wellRest: 1483, parkWake: 1474 });
     // The posture those bands produce. Step085 measured "industry asleep long
     // before the cap" (0 of 4 workshops awake): without a wood-funded call, the
     // tail class ate the last worker and the shops never paid for themselves.
@@ -808,8 +833,12 @@ describe("self-play verifier", () => {
     // 2026-12-08 (Step167-ter) : à 70 bouches et 12 nourritures par ferme, la
     // chaîne du bois tient la facture jusqu'au bout — les quatre ateliers sont
     // AWAKE au plafond (4 sur 4), comme sous W1. La garde pin la mesure.
+    // 2026-12-09 (Step169) : à 340 bouches, les quatre ateliers existent mais
+    // sont TOUS endormis au plafond — le défaut de Step085 est revenu sur cette
+    // ligne. Le pin dit la vérité mesurée (0 actif sur 4) pour qu'une prochaine
+    // mesure le voie ; ce n'est pas l'état souhaité.
     const workshops = Object.values(state.buildings).filter((b) => b.type === "workshop");
     expect(workshops).toHaveLength(4);
-    expect(workshops.filter((b) => b.active)).toHaveLength(4);
+    expect(workshops.filter((b) => b.active)).toHaveLength(0);
   }, 120000);
 });

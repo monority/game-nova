@@ -13,6 +13,8 @@ export const PLAYER_SECTION = {
 } as const;
 
 import type { SatisfactionPalier } from "@/domain/population/satisfaction.js";
+import { DISCONTENT_THRESHOLD } from "@/domain/population/needs.js";
+import { DISCONTENT_DEPARTURE_TICKS } from "@/domain/population/satisfaction.js";
 
 export const PLAYER_LABEL = {
   population: "Population",
@@ -33,9 +35,10 @@ export const PLAYER_LABEL = {
 export const PLAYER_TITLE = {
   clock: "Saison et ticks restants avant la suivante.",
   population:
-    "Colons / couchages. Un nouveau colon n'arrive que si un lit, de la nourriture et de l'eau sont disponibles.",
-  satisfaction:
-    "Part des habitants dont les besoins sont couverts : manger, boire et un lit. Sous 50 % pendant 60 ticks, un habitant part.",
+    "Colons / couchages. Un nouveau colon n'arrive que si un lit est libre, la satisfaction au-dessus du seuil et l'air respirable.",
+  // Step170 : les deux nombres sont LUS sur la loi. Ce texte promettait encore
+  // « sous 50 % pendant 60 ticks » alors que le délai est passé à 90 au Step169.
+  satisfaction: `Part des habitants dont les besoins sont couverts : manger, boire et un lit. Sous ${String(DISCONTENT_THRESHOLD)} % pendant ${String(DISCONTENT_DEPARTURE_TICKS)} ticks, un habitant part.`,
   workers:
     "Postes couverts par un ouvrier / postes de la colonie. Chaque colon peut tenir un poste.",
   food: "Nourriture stockée / capacité du grenier. Un colon mange 1 nourriture par tick.",

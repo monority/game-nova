@@ -3,12 +3,11 @@ import { type GameState } from "@/domain/simulation/state.js";
 import { applyCommand } from "@/domain/simulation/commands.js";
 import { stepTicks } from "@/domain/simulation/tick.js";
 import { FOOD_PER_COLONY_CENTER_PER_TICK, foodPerFarm } from "@/domain/production/production.js";
+import { planFoodReserve, FOOD_RESERVE_TICKS } from "@/domain/storage/reserve.js";
 import {
-  planFoodReserve,
   forecastFoodReserve,
   forecastLeanSeason,
-  FOOD_RESERVE_TICKS,
-} from "@/domain/storage/reserve.js";
+} from "@/domain/storage/reserve.forecast.js";
 import { foodEquilibriumStock, foodSpoilageRate } from "@/domain/storage/spoilage.js";
 import { foodCapacity } from "@/domain/storage/storage.js";
 import { stockedState, mustOk, stripToAnchor, freeCell, adjacentFree } from "./helpers.js";
@@ -212,14 +211,14 @@ describe("food reserve doctrine", () => {
   });
 
   it("asks for storage when the target reserve cannot fit", () => {
-    // pop 480 needs a 2 400-unit reserve — exactly the base granary, and the
-    // plan keeps one unit of headroom, so the target genuinely does not fit.
-    // No yield tech: 49 farms fill the cap, 48 leave the stock short of it.
+    // Step169: the base reserve is 600 (one season at the Age-1 door). Pop 130
+    // needs 650 — the target genuinely does not fit, and the plan keeps one
+    // unit of headroom.
     const state = stockedState(CONFIG);
-    state.population = 480;
+    state.population = 130;
     const tight = planFoodReserve(state);
     expect(tight.capacityShort).toBe(true);
-    // the granary can only hold the cap: 2 399 / 480 is under five ticks
+    // the granary can only hold the cap: 599 / 130 is under five ticks
     expect(tight.autonomy).toBeLessThan(FOOD_RESERVE_TICKS);
 
     // a warehouse (+600) opens the target, which the doctrine then holds
@@ -254,13 +253,13 @@ describe("food reserve doctrine", () => {
     stepTicks(state, 3);
 
     const plan = planFoodReserve(state);
-    expect(plan.capacity).toBe(3000); // base 2 400 + one warehouse
+    expect(plan.capacity).toBe(1200); // base 600 + one warehouse
     expect(plan.farms).toBe(2);
     // The house admits a twentieth colonist meanwhile; with 12 food per farm the
     // two farms' fixed point is now far ABOVE the warehouse's cap, so the plan
-    // reports the clamped stock (3 000 − 1). Two farms still reach the target
+    // reports the clamped stock (1 200 − 1). Two farms still reach the target
     // and a third would only fill headroom the clamp eats.
-    expect(plan.equilibrium).toBeCloseTo(2999, 0);
+    expect(plan.equilibrium).toBeCloseTo(1199, 0);
     expect(plan.autonomy).toBeGreaterThanOrEqual(FOOD_RESERVE_TICKS);
   });
 
@@ -272,10 +271,10 @@ describe("food reserve doctrine", () => {
     // lives; a number above the cap would promise units the clamp eats.
     const state = colony(42, 0);
     const plan = planFoodReserve(state);
-    expect(plan.capacity).toBe(2400);
+    expect(plan.capacity).toBe(600);
     expect(plan.capacityShort).toBe(false);
     expect(plan.farms).toBe(4);
-    expect(plan.equilibrium).toBe(2399);
+    expect(plan.equilibrium).toBe(599);
     expect(plan.equilibrium).toBeLessThanOrEqual(plan.capacity - 1);
     expect(plan.equilibrium).toBeGreaterThanOrEqual(plan.target);
   });
@@ -288,7 +287,7 @@ describe("food reserve doctrine", () => {
     state.population = 480;
     const plan = planFoodReserve(state);
     expect(plan.target).toBe(2400);
-    expect(plan.capacity).toBe(2400);
+    expect(plan.capacity).toBe(600);
     expect(plan.capacityShort).toBe(true);
   });
 
@@ -301,7 +300,7 @@ describe("food reserve doctrine", () => {
     fits.population = 79;
     const plan = planFoodReserve(fits);
     expect(plan.farms).toBe(7);
-    expect(plan.equilibrium).toBeCloseTo(2399, 0);
+    expect(plan.equilibrium).toBeCloseTo(599, 0);
     expect(plan.equilibrium).toBeLessThanOrEqual(plan.capacity - 1);
 
     const over = stockedState(CONFIG);

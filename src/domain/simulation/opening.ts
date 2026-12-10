@@ -2,7 +2,7 @@ import { D2_OPENING } from "@/content/openings.js";
 import { COLONY_CENTER_ID, createBuilding } from "@/domain/building/building.js";
 import { spiralSpot } from "@/domain/building/placement.js";
 import { createRoad } from "@/domain/road/road.js";
-import { cellKey } from "@/domain/shared/cells.js";
+import { cellKey, orthogonalNeighbors } from "@/domain/shared/cells.js";
 import { addDepositSeeds } from "@/domain/world/deposits.js";
 import {
   planForagingGrounds,
@@ -74,6 +74,20 @@ export function seedForagingGrounds(
  * (`SHIPPED_FOOD_DEPOSITS`), exactly like wood and stone, so the player can
  * choose a site next to food instead of receiving land from the anchor.
  */
+/**
+ * Le bois de la clairière (Step169) : le Centre s'installe avec quelques arbres
+ * à portée.
+ *
+ * Pourquoi c'est une loi et pas une décoration : le kit de départ est 0/0/0, et
+ * le seul filet anti-blocage est le bois que le Centre ramasse (1/tick) — or ce
+ * ramassage exige un gisement ADJACENT. Mesuré sur le plateau vide : un Centre
+ * posé loin des piles ne rendait rien, le camp gratuit restait sans main faute
+ * de route connectée, et la colonie ne coupait plus jamais (0 bois au tick 200).
+ * La clairière rend le plancher vrai : il y a toujours de quoi poser le premier
+ * camp, et le Centre le ramasse même sans route.
+ */
+const CLEARING_WOOD = 60;
+
 export function placeColonyCenter(state: GameState, x: number, y: number): void {
   const anchor = createBuilding(COLONY_CENTER_ID, "colonyCenter", x, y);
   // Two-tick construction belongs to the buildings the player buys, not to the
@@ -81,6 +95,21 @@ export function placeColonyCenter(state: GameState, x: number, y: number): void 
   anchor.status = "operational";
   anchor.constructionTicksLeft = 0;
   state.buildings[COLONY_CENTER_ID] = anchor;
+  seedClearing(state, x, y);
+}
+
+/** Le premier voisin libre du Centre reçoit une petite pile de bois. */
+function seedClearing(state: GameState, x: number, y: number): void {
+  for (const cell of orthogonalNeighbors(x, y)) {
+    if (cell.x < 0 || cell.y < 0) continue;
+    if (cell.x >= state.world.width || cell.y >= state.world.height) continue;
+    if (isBlocked(state.world, cell.x, cell.y)) continue;
+    const key = cellKey(cell.x, cell.y);
+    if (state.woodDeposits[key] || state.stoneDeposits[key] || state.foodDeposits[key]) continue;
+    if (Object.values(state.buildings).some((b) => b.x === cell.x && b.y === cell.y)) continue;
+    state.woodDeposits[key] = { remaining: CLEARING_WOOD, capacity: CLEARING_WOOD };
+    return;
+  }
 }
 
 type PlacerType = "residence" | "well" | "park";

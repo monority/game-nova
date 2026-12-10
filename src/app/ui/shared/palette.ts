@@ -1,9 +1,6 @@
 import type { BuildingType } from "@/content/buildings.js";
-import {
-  BUILDING_DEFINITIONS,
-  buildingMaterialCost,
-  roadMoneyCostPerCell,
-} from "@/content/buildings.js";
+import { BUILDING_DEFINITIONS, buildingMaterialCost } from "@/content/buildings.js";
+import { roadMoneyCostPerCell } from "@/content/roads.js";
 import { PALETTE_TYPES, row } from "../kit.js";
 import {
   BUILDING_DETAIL,

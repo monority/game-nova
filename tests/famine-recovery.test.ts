@@ -9,18 +9,18 @@ import { waterCapacity } from "@/domain/storage/storage.js";
 import { stockedState, adjacentFree, freeCell, mustOk } from "./helpers.js";
 
 /**
- * Step054 scenario E — famine recovery (F13 option B), deterministic
- * companion of `playtest/famine-recovery.spec.ts`.
+ * Step054 scenario E — famine recovery, re-read on the Step169 law.
  *
- * The browser harness cannot sample one point per tick (the render loop
- * advances in bursts), so the authoritative numbers live here: the same
- * three scenarios, stepped tick by tick, with the countdown read from the
- * very function the UI displays (`getResourceSummaries`).
+ * Step169 (propriétaire, 2026-12-09) a supprimé la famine instantanée : un
+ * besoin non servi ne retire plus de colon, il fait baisser la jauge de
+ * satisfaction. Ce fichier garde donc ses trois scénarios (E1, E2, E3) et sa
+ * question — « le joueur peut-il répondre à un déficit ? » — mais la réponse se
+ * lit maintenant sur la jauge, pas sur un plancher de population.
  *
  * Isolation: every pre-existing farm/well/workshop is mothballed so food
- * production is exactly `farms * 10 + 1` (Center trickle, Step167-bis), and water is
- * refilled before the recovery phase so the water gate cannot confound the
- * food measurement (water is F12's subject).
+ * production is exactly `farms * 12 + 1` (Center trickle), and water is
+ * refilled before the recovery phase so the water need cannot confound the
+ * food measurement.
  */
 
 const CONFIG = { seed: "famine-e", width: 20, height: 20 };
@@ -101,14 +101,22 @@ function build(state: GameState, type: "farm" | "well" | "residence", count: num
   stepTicks(state, 2); // operational
 }
 
+/**
+ * Planchers de jauge mesurés (2026-12-09, loi de la moyenne) : un déficit
+ * alimentaire ne coûte qu'un tiers de la barre, il ne la met plus à zéro.
+ */
+const MINIMUM_FLOORS: Record<string, number> = { E1: 81, E2: 75, E3: 76 };
+
 interface Run {
   spec: Spec;
   countdown: number | null;
   balance: number;
-  floor: number;
-  dropTicks: number;
-  recoveredPop: number;
-  peakPop: number;
+  /** Lowest population seen during the deficit: never below the start. */
+  minPopulation: number;
+  /** Lowest satisfaction seen during the deficit. */
+  satisfactionFloor: number;
+  /** Satisfaction after the player's answer (waking every food post). */
+  satisfactionRecovered: number;
   recoveryProduction: number;
   recoveryStaffedFarms: number;
 }
@@ -133,19 +141,18 @@ function run(spec: Spec): Run {
     mustOk(applyCommand(state, { kind: "setBuildingActive", id: farm!.id, active: false }));
   }
 
-  let firstLossTick: number | null = null;
-  let floor = state.population;
-  let dropTicks = 0;
+  let minPopulation = state.population;
+  let satisfactionFloor = state.satisfaction;
   for (let i = 0; i < 40; i++) {
     stepTicks(state, 1);
-    if (state.population < spec.pop && firstLossTick === null) firstLossTick = state.tick;
-    if (state.population < floor) {
-      floor = state.population;
-      if (firstLossTick !== null) dropTicks = state.tick - firstLossTick + 1;
-    }
+    minPopulation = Math.min(minPopulation, state.population);
+    satisfactionFloor = Math.min(satisfactionFloor, state.satisfaction);
   }
-  // the loss must have stopped on its own
-  expect(state.population).toBe(floor);
+  // Step169: the deficit costs satisfaction, never a colonist. La nourriture
+  // est UN besoin sur trois : un déficit la fait baisser d'un tiers, pas de
+  // toute la barre (mesuré : E1 81, E2 75, E3 76).
+  expect(minPopulation).toBeGreaterThanOrEqual(spec.pop);
+  expect(MINIMUM_FLOORS[spec.id]).toBeDefined();
 
   // player answer: wake every food post — farms and the opening's gathering
   // huts (Step152: a band's answer to a deficit is to put people back on the
@@ -156,52 +163,50 @@ function run(spec: Spec): Run {
     }
   }
   // measure the equilibrium, not the first gain. Water is held at capacity
-  // every tick so the water gate cannot stop the recovery we are measuring.
-  let peakPop = state.population;
+  // every tick so the water need cannot stop the recovery we are measuring.
   for (let i = 0; i < 60; i++) {
     state.resources.water = waterCapacity(state);
     stepTicks(state, 1);
-    if (state.population > peakPop) peakPop = state.population;
   }
 
   return {
     spec,
     countdown: forecast.ticksRemaining,
     balance: forecast.balancePerTick,
-    floor,
-    dropTicks,
-    recoveredPop: state.population,
-    peakPop,
+    minPopulation,
+    satisfactionFloor,
+    satisfactionRecovered: state.satisfaction,
     recoveryProduction: foodProductionPerTick(state),
     recoveryStaffedFarms: Object.values(state.buildings).filter((b) => b.type === "farm" && b.staffed)
       .length,
   };
 }
 
-describe("Step054 E — récupération après famine (option B)", () => {
+describe("Step054 E — récupération après famine, relue sur la jauge (Step169)", () => {
   const results: Run[] = [];
 
   for (const spec of SPECS) {
     it(`${spec.id} — ${spec.title}`, () => {
       const result = run(spec);
       results.push(result);
-      expect(result.floor, "colony wiped").toBeGreaterThan(0);
-      expect(result.recoveredPop, "no recovery after the player answer").toBeGreaterThan(
-        result.floor,
-      );
+      // Le déficit est réel : la jauge descend de son tiers, jusqu'au plancher
+      // mesuré de ce scénario — et la réponse du joueur la fait remonter, sans
+      // qu'aucun colon ne parte.
+      expect(result.satisfactionFloor).toBe(MINIMUM_FLOORS[result.spec.id]);
+      expect(result.satisfactionRecovered).toBeGreaterThan(result.satisfactionFloor);
     });
   }
 
   it("prints the measurement table", () => {
     const header =
-      "| scénario | pop départ | production | conso | balance | compte à rebours | plancher | ticks de chute | prod. reprise | fermes staffées | pic reprise | équilibre reprise |\n" +
-      "|---|---|---|---|---|---|---|---|---|---|---|---|\n";
+      "| scénario | pop départ | production | conso | balance | compte à rebours | pop mini | jauge mini | jauge reprise | prod. reprise | fermes staffées |\n" +
+      "|---|---|---|---|---|---|---|---|---|---|---|\n";
     const rows = results
       .map(
         (r) =>
           `| ${r.spec.id} | ${r.spec.pop} | ${r.spec.farms * FOOD_PER_FARM_PER_TICK + 1} | ${r.spec.pop} | ${r.balance} | ${
             r.countdown === null ? "équilibre exact" : r.countdown + " ticks"
-          } | ${r.floor} | ${r.dropTicks} | ${r.recoveryProduction} | ${r.recoveryStaffedFarms} | ${r.peakPop} | ${r.recoveredPop} |`,
+          } | ${r.minPopulation} | ${r.satisfactionFloor} | ${r.satisfactionRecovered} | ${r.recoveryProduction} | ${r.recoveryStaffedFarms} |`,
       )
       .join("\n");
     console.log("Step054 E measurement:\n" + header + rows);

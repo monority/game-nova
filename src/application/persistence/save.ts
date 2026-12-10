@@ -1,4 +1,5 @@
 import type { GameState } from "@/domain/simulation/state.js";
+import { resolveRules } from "@/content/difficulties.js";
 import {
   MIGRATABLE_SAVE_VERSION,
   SAVE_VERSION,
@@ -9,6 +10,7 @@ import { migrateToCurrent } from "./save-migrations.js";
 import {
   readBuildings,
   readCounters,
+  readDifficulty,
   readEnvironment,
   readSatisfaction,
   readEvents,
@@ -65,19 +67,28 @@ export function parseSave(input: unknown): GameState {
   // the counters that depend on nothing.
   const world = readWorld(doc);
   const bounds = { width: world.config.width, height: world.config.height };
+  // Step170 : la difficulté se lit AVANT le reste, parce que les bornes des
+  // compteurs (pression max, délai de départ) sont celles de SES règles —
+  // valider un compteur contre la difficulté `standard` refuserait une
+  // sauvegarde légitime d'une difficulté plus lente.
+  const difficulty = readDifficulty(doc);
+  const rules = resolveRules(difficulty);
   const { stock, foodSpoilCarry } = readResources(doc);
   const { buildings, buildingCells } = readBuildings(doc, bounds, world.generated, world);
   const roads = readRoads(doc, bounds, world.generated, buildingCells);
   const { population, ageStartPopulation, tick, buildingCounter, roadCounter } = readCounters(doc);
   const { pollution, waterPressure, waterCrisisTicks, waterReserveLatched, age } =
-    readEnvironment(doc);
-  const { satisfaction, satisfactionPalierTicks, mecontentementTicks } = readSatisfaction(doc);
+    readEnvironment(doc, rules.water);
+  const { satisfaction, satisfactionPalierTicks, mecontentementTicks } =
+    readSatisfaction(doc, rules.satisfaction);
   const researchedTechs = readTechs(doc);
   const { events, eventsEnabled, eventFrequency, eventsDrawn, nextEventTick } = readEvents(doc);
 
   return {
     world: world.generated,
     worldConfig: world.config,
+    difficulty,
+    rules,
     tick,
     resources: stock,
     foodSpoilCarry,

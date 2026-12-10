@@ -1,9 +1,9 @@
+import { BUILDING_DEFINITIONS } from "@/content/buildings.js";
 import {
-  BUILDING_DEFINITIONS,
   maxResidenceLevel,
   RESIDENCE_STARTING_LEVEL,
   residenceLevelDefinition,
-} from "@/content/buildings.js";
+} from "@/content/residence.js";
 import { isActive, type Building } from "./building.js";
 import { compareCellsWithId } from "@/domain/shared/cells.js";
 import { deductStone, deductTools } from "@/domain/resource/resource.js";

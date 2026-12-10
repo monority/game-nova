@@ -59,7 +59,10 @@ describe("building removal", () => {
     mustOk(applyCommand(state, { kind: "removeBuilding", id: ids.farm }));
     const m0 = state.resources.money;
     stepTicks(state, 1);
-    expect(state.resources.money).toBe(m0 + 5); // residence only: 5 taxes, no upkeep
+    // Step169 : la maison a quatre lits, et la jauge pleine les remplit — une
+    // quatrième bouche arrive pendant la mesure, donc 6 taxes (4 têtes + 2
+    // niveaux) et pas 5.
+    expect(state.resources.money).toBe(m0 + 6);
   });
 
   it("protects the Colony Center anchor and rejects unknown ids", () => {

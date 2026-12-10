@@ -16,7 +16,7 @@ import type { GameState } from "@/domain/simulation/state.js";
  * legacy migration chain (user decision; no legacy saves exist).
  */
 
-export const SAVE_VERSION = 26;
+export const SAVE_VERSION = 27;
 /** Oldest save version this build can migrate forward. */
 export const MIGRATABLE_SAVE_VERSION = 13;
 /**
@@ -87,6 +87,16 @@ interface SaveDocument {
   satisfaction?: number;
   satisfactionPalierTicks?: number;
   mecontentementTicks?: number;
+  /**
+   * v27 (Step170) : la difficulté de la partie. On persiste l'identifiant, pas
+   * les règles résolues : les règles sont du CONTENU, et une sauvegarde dit
+   * quelle difficulté elle a jouée, pas une copie figée de ses nombres (même
+   * doctrine que les prix des bâtiments, eux aussi relus du contenu).
+   *
+   * Absent (v26 et avant) : `standard`, exactement les règles sous lesquelles
+   * ces colonies ont été jouées.
+   */
+  difficulty?: string;
 }
 
 /**
@@ -143,6 +153,7 @@ export function serialize(state: GameState): SaveDocument {
     satisfaction: state.satisfaction,
     satisfactionPalierTicks: state.satisfactionPalierTicks,
     mecontentementTicks: state.mecontentementTicks,
+    difficulty: state.difficulty,
   };
 }
 

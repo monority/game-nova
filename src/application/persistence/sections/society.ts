@@ -1,11 +1,12 @@
 import { TECH_DEFINITIONS } from "@/content/techs.js";
 import { maxAge } from "@/content/progression.js";
-import { POLLUTION_MAX } from "@/domain/environment/environment.js";
 import {
-  WATER_DEPARTURE_INTERVAL_TICKS,
-  WATER_PRESSURE_MAX,
-} from "@/domain/water/water.js";
-import { DISCONTENT_DEPARTURE_TICKS } from "@/domain/population/satisfaction.js";
+  DEFAULT_DIFFICULTY,
+  isDifficultyId,
+  type DifficultyId,
+} from "@/content/difficulties.js";
+import type { SatisfactionRules, WaterRules } from "@/domain/rules/rules.js";
+import { POLLUTION_MAX } from "@/domain/environment/environment.js";
 import {
   EVENT_FREQUENCIES,
   EVENT_KINDS,
@@ -56,7 +57,24 @@ export function readCounters(doc: Record<string, unknown>): {
 }
 
 /** Pollution, eau sous pression, âge — les stocks bornés par une loi. */
-export function readEnvironment(doc: Record<string, unknown>): {
+/**
+ * La difficulté de la partie (Step170). Un identifiant inconnu est une donnée
+ * corrompue — ou une sauvegarde d'une version qui livrait une difficulté que ce
+ * build ne connaît plus : on refuse plutôt que de rejouer la partie sous
+ * d'autres règles que celles qu'elle a vécues. Absente (v26 et avant), c'est
+ * `standard` : c'est exactement sous ces règles que la colonie a été jouée.
+ */
+export function readDifficulty(doc: Record<string, unknown>): DifficultyId {
+  if (doc.difficulty === undefined) return DEFAULT_DIFFICULTY;
+  if (!isDifficultyId(doc.difficulty)) {
+    throw new SaveValidationError(
+      `save.difficulty is not a known difficulty: ${String(doc.difficulty)}`,
+    );
+  }
+  return doc.difficulty;
+}
+
+export function readEnvironment(doc: Record<string, unknown>, rules: WaterRules): {
   pollution: number;
   waterPressure: number;
   waterCrisisTicks: number;
@@ -67,17 +85,17 @@ export function readEnvironment(doc: Record<string, unknown>): {
   // Hydric pressure (Step078): a bounded integer — a float, a negative value
   // or anything above the ceiling is corrupt data, never plausible state.
   const waterPressure = expectNonNegativeInt(doc.waterPressure, "save.waterPressure");
-  if (waterPressure > WATER_PRESSURE_MAX) {
+  if (waterPressure > rules.pressureMax) {
     throw new SaveValidationError(
-      `waterPressure must be <= ${WATER_PRESSURE_MAX}`,
+      `waterPressure must be <= ${rules.pressureMax}`,
     );
   }
   // Critical-tick counter (Step081): a bounded integer. A value it can never
   // hold is corrupt data, not a plausible crisis.
   const waterCrisisTicks = expectNonNegativeInt(doc.waterCrisisTicks, "save.waterCrisisTicks");
-  if (waterCrisisTicks > WATER_DEPARTURE_INTERVAL_TICKS) {
+  if (waterCrisisTicks > rules.crisisMaxTicks) {
     throw new SaveValidationError(
-      `waterCrisisTicks must be <= ${WATER_DEPARTURE_INTERVAL_TICKS}`,
+      `waterCrisisTicks must be <= ${rules.crisisMaxTicks}`,
     );
   }
   // Reserve latch (Step082b): a pure boolean. Anything else is corrupt data,
@@ -181,7 +199,10 @@ export function readWear(doc: Record<string, unknown>): boolean {
  * pouvait honnêtement affirmer (100, 0, 0), puisqu'aucune loi de satisfaction ne
  * l'a jamais punie.
  */
-export function readSatisfaction(doc: Record<string, unknown>): {
+export function readSatisfaction(
+  doc: Record<string, unknown>,
+  rules: SatisfactionRules,
+): {
   satisfaction: number;
   satisfactionPalierTicks: number;
   mecontentementTicks: number;
@@ -201,9 +222,9 @@ export function readSatisfaction(doc: Record<string, unknown>): {
     doc.mecontentementTicks === undefined
       ? 0
       : expectNonNegativeInt(doc.mecontentementTicks, "save.mecontentementTicks");
-  if (mecontentementTicks > DISCONTENT_DEPARTURE_TICKS) {
+  if (mecontentementTicks > rules.departureTicks) {
     throw new SaveValidationError(
-      `mecontentementTicks must be <= ${DISCONTENT_DEPARTURE_TICKS}`,
+      `mecontentementTicks must be <= ${rules.departureTicks}`,
     );
   }
   return { satisfaction, satisfactionPalierTicks, mecontentementTicks };

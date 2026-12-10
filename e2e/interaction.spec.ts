@@ -256,6 +256,9 @@ test.describe("NOVA interaction flows", () => {
     await page.evaluate(() => {
       const h = window.__nova!;
       const s = h.getState();
+      // Step169 : le kit ne ships plus de bois — le fixture finance les deux
+      // postes qu'il veut voir décrits dans le panneau.
+      s.resources.wood = 100;
       const key = (x: number, y: number) => `${x},${y}`;
       const free = (x: number, y: number) => {
         if (x < 0 || y < 0 || x >= s.world.width || y >= s.world.height) return false;

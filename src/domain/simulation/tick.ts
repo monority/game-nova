@@ -1,24 +1,24 @@
 import type { GameState } from "./state.js";
 import { produceFood, produceWater, consumeFood, consumeWater } from "@/domain/production/production.js";
-import { updatePopulation, updateWaterCrisis } from "@/domain/population/population.js";
+import { updatePopulation } from "@/domain/population/population.js";
 import { updateSatisfaction } from "@/domain/population/satisfaction.js";
 import {
   assignJobs,
   updateWaterReserveLatch,
   type IndustryAllocationPolicy,
 } from "@/domain/jobs/jobs.js";
+import { collectRevenue } from "@/domain/economy/economy.js";
 import {
-  collectRevenue,
   payCrowding,
   payMaintenance,
   payWaterEmergency,
-} from "@/domain/economy/economy.js";
+} from "@/domain/economy/economy.bills.js";
 import { updateEnvironment } from "@/domain/environment/environment.js";
 import { resolveEvents } from "@/domain/events/events.js";
 import { produceStone, produceWood } from "@/domain/production/extraction.js";
 import { produceGatheredFood, regrowFoodGrounds } from "@/domain/production/gathering.js";
 import { producePlanks } from "@/domain/production/transformation.js";
-import { updateWaterPressure } from "@/domain/water/water.js";
+import { advanceWaterCrisis, updateWaterPressure } from "@/domain/water/water.js";
 import { maintainWorkplaces } from "@/domain/building/tools.js";
 import { payResidenceUpkeep, writeResidenceLevels } from "@/domain/building/residence.js";
 import { clampStorage } from "@/domain/storage/storage.js";
@@ -220,22 +220,20 @@ export function stepSimulation(
   // cost one colonist; the admission below then reads the smaller colony.
   updateSatisfaction(state, harvest.fedColonists, harvest.waterServed);
 
-  updatePopulation(
-    state,
-    harvest.foodProduced,
-    harvest.fedColonists,
-    harvest.waterServed,
-  );
+  // Step169 : l'admission lit la jauge que le tick vient d'écrire, plus la
+  // récolte. Un besoin non servi ne retire plus personne ici — la famine
+  // instantanée est morte, seule la jauge fait partir un colon.
+  updatePopulation(state);
   state.waterPressure = updateWaterPressure(
     state.waterPressure,
     harvest.waterServed,
     harvest.waterNeed,
+    state.rules.water,
   );
-  // Rule C, Step081: ONE call advances the consecutive-critical counter and
-  // applies at most one departure. It reads the gauge the tick just wrote — the
-  // tick that reaches 100 is the first critical tick — and the staffing that
-  // follows already uses the smaller colony.
-  updateWaterCrisis(state);
+  // Step169 : le compteur de crise hydrique reste une MESURE (depuis combien de
+  // ticks la pression est au maximum) ; il ne retire plus de colon. La soif
+  // pèse par la jauge de satisfaction, comme les autres besoins.
+  advanceWaterCrisis(state);
   // Step082b: the reserve latch is decided once per tick, on the gauge this
   // tick wrote and on the colony the departures left behind — the assignment
   // below must use this tick's latch, and the order it probes is the one that

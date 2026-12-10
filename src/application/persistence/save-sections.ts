@@ -20,6 +20,7 @@ export { readResources, readWorld } from "./sections/world.js";
 export { readBuildings, readRoads } from "./sections/colony.js";
 export {
   readCounters,
+  readDifficulty,
   readEnvironment,
   readEvents,
   readSatisfaction,

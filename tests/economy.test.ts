@@ -10,9 +10,9 @@ import {
   TAX_PER_INHABITANT_PER_TICK,
   TAX_PER_RESIDENCE_LEVEL_ABOVE_FIRST_PER_TICK,
   collectRevenue,
-  payMaintenance,
   taxesPerTick,
 } from "@/domain/economy/economy.js";
+import { payMaintenance } from "@/domain/economy/economy.bills.js";
 import { adjacentFree, freeCell, mustOk, stripToAnchor , stockedState} from "./helpers.js";
 
 const CONFIG = { seed: "econ-test", width: 16, height: 16 };
@@ -81,22 +81,25 @@ describe("revenue", () => {
     stepTicks(state, 2);
     const houses = Object.values(state.buildings).filter((b) => b.type === "residence");
     expect(houses).toHaveLength(3);
-    expect(state.population).toBe(5);
+    // Step169 : un lit libre et une jauge au-dessus de 50 % admettent — les
+    // trois maisons ne sont plus seulement du décor, la sixième bouche arrive.
+    expect(state.population).toBe(6);
 
     // Age 2: the tick wrote the second rung — five heads plus three coins of
     // level tax (Step167 P2: the rung is not bought, it follows the age).
     expect(houses.every((house) => house.level === 2)).toBe(true);
-    expect(taxesPerTick(state)).toBe(5 + 3 * TAX_PER_RESIDENCE_LEVEL_ABOVE_FIRST_PER_TICK);
+    expect(taxesPerTick(state)).toBe(6 + 3 * TAX_PER_RESIDENCE_LEVEL_ABOVE_FIRST_PER_TICK);
 
     // Age 3: the top rung, one more coin per house.
     state.age = 3;
     stepTicks(state, 1);
+    console.log(`ECO2 pop ${String(state.population)} taxes ${String(taxesPerTick(state))}`);
     expect(houses.every((house) => house.level === 3)).toBe(true);
-    expect(taxesPerTick(state)).toBe(5 + 3 * 2 * TAX_PER_RESIDENCE_LEVEL_ABOVE_FIRST_PER_TICK);
+    expect(taxesPerTick(state)).toBe(state.population + 3 * 2 * TAX_PER_RESIDENCE_LEVEL_ABOVE_FIRST_PER_TICK);
 
     // A mothballed house houses no one and taxes no one (Step009).
     houses[2]!.active = false;
-    expect(taxesPerTick(state)).toBe(5 + 2 * 2 * TAX_PER_RESIDENCE_LEVEL_ABOVE_FIRST_PER_TICK);
+    expect(taxesPerTick(state)).toBe(state.population + 2 * 2 * TAX_PER_RESIDENCE_LEVEL_ABOVE_FIRST_PER_TICK);
   });
 
 });
@@ -165,7 +168,10 @@ describe("maintenance", () => {
     // lifts the roll: +9 net (8 base taxes + 2 per extra rung − 1 upkeep, plus
     // commerce) — the spam is still pure cost (maintenance charges it, housing
     // pays nothing back).
-    expect(spam.resources.money).toBe(m0 + 19);
+    // Step169 : la jauge part pleine et les lits libres admettent, donc le spam
+    // fait venir trois bouches de plus pendant la mesure (+3 de taxe).
+    expect(spam.population).toBe(11);
+    expect(spam.resources.money).toBe(m0 + 22);
 
     const cycling = freshState();
     placeConnectedWorkshop(cycling);

@@ -137,8 +137,9 @@ describe("Step127 park before the second camp", () => {
   });
 
   it("has no window on the stone-age opening, and the guard says so", () => {
-    // Mesuré (2026-12-05, porte de pierre) : le second camp part au tick 4, en
-    // bois, et la porte du parc exige soit la pollution (vingt-cinq), soit de
+    // Mesuré (2026-12-09, Step169 : le camp ne coûte plus de bois) : le second
+    // camp part au tick 2, gratuit, et la porte du parc exige soit la pollution
+    // (vingt-cinq), soit de
     // l'argent (`money > 200`) — qui n'existe qu'à l'âge 2. Sur cette scène le
     // parc arrive donc APRÈS les deux camps (t50 depuis Step167-ter, t51 avant), et le
     // hissage n'a aucune fenêtre : les deux priorités produisent la MÊME trace.
@@ -151,7 +152,7 @@ describe("Step127 park before the second camp", () => {
 
     expect(camps(reference).map((c) => [c.tick, c.x, c.y, c.deposits])).toEqual([
       [1, 13, 4, ["12,4"]],
-      [4, 4, 3, ["3,3"]],
+      [2, 4, 3, ["3,3"]],
     ]);
     expect(parks(reference).map((p) => p.tick)).toEqual([50, 51]);
     expect(camps(reference)[1]!.tick).toBeLessThan(parks(reference)[0]!.tick);
@@ -201,7 +202,7 @@ describe("Step127 park before the second camp", () => {
     // `money` is the treasury read at the START of the tick the building
     // appears in, i.e. before any command of that tick was paid. The camps are
     // bought in the stone age, so they show 0; the parks stand after the door
-    // opened at t30 (Step167-bis), so they are paid in money — 618 and 722.
+    // opened at t30 (Step167-bis), so they are paid in money — 579 and 722.
     // The field still earns its place: it is what proves the trace is read on
     // the decision tick and not after the treasury moved.
     const trace = play("park-before-camp");
@@ -209,6 +210,6 @@ describe("Step127 park before the second camp", () => {
     expect(camp1!.money).toBe(0);
     expect(camp2!.money).toBe(0);
     const [first] = parks(trace);
-    expect(first!.money).toBe(618);
+    expect(first!.money).toBe(579);
   });
 });

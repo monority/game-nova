@@ -15,6 +15,10 @@ import {
 } from "@/domain/water/water.js";
 import { applyCommand } from "@/domain/simulation/commands.js";
 import { techLevel } from "@/domain/progression/progression.js";
+import { resolveRules } from "@/content/difficulties.js";
+
+/** Step170 : la loi d'eau reçoit ses règles ; ces cas testent la difficulté livrée. */
+const WATER_RULES = resolveRules().water;
 import {
   WATER_PER_WELL_PER_TICK,
   nominalWaterPerWell,
@@ -52,7 +56,7 @@ describe("water coverage", () => {
     // 75 % exactly is light — the severe test is 4·served < 3·need.
     expect(waterState(75, 100)).toBe("light");
     expect(isSevereShortage(75, 100)).toBe(false);
-    expect(waterPressureGain(75, 100)).toBe(0);
+    expect(waterPressureGain(75, 100, WATER_RULES)).toBe(0);
     // one colonist short of it is severe.
     expect(waterState(74, 100)).toBe("severe");
     expect(isSevereShortage(74, 100)).toBe(true);
@@ -67,31 +71,31 @@ describe("water coverage", () => {
 describe("water pressure", () => {
   it("rises proportionally to the shortage, with a floor of one point, capped and bounded", () => {
     // the boundary case is the slowest climb there is, but it does climb.
-    expect(waterPressureGain(64, 86)).toBe(1);
-    expect(waterPressureGain(43, 86)).toBe(1); // 50 %
-    expect(waterPressureGain(21, 86)).toBe(3); // 24.4 %
-    expect(waterPressureGain(0, 86)).toBe(4); // blackout
+    expect(waterPressureGain(64, 86, WATER_RULES)).toBe(1);
+    expect(waterPressureGain(43, 86, WATER_RULES)).toBe(1); // 50 %
+    expect(waterPressureGain(21, 86, WATER_RULES)).toBe(3); // 24.4 %
+    expect(waterPressureGain(0, 86, WATER_RULES)).toBe(4); // blackout
     // monotone: a worse shortage never gains less.
-    expect(waterPressureGain(21, 86)).toBeGreaterThanOrEqual(waterPressureGain(43, 86));
-    expect(waterPressureGain(0, 86)).toBeGreaterThanOrEqual(waterPressureGain(21, 86));
+    expect(waterPressureGain(21, 86, WATER_RULES)).toBeGreaterThanOrEqual(waterPressureGain(43, 86, WATER_RULES));
+    expect(waterPressureGain(0, 86, WATER_RULES)).toBeGreaterThanOrEqual(waterPressureGain(21, 86, WATER_RULES));
     // ceiling and floor hold even when the input is not bounded.
-    expect(updateWaterPressure(99, 0, 86)).toBe(WATER_PRESSURE_MAX);
-    expect(updateWaterPressure(WATER_PRESSURE_MAX, 0, 86)).toBe(WATER_PRESSURE_MAX);
-    expect(updateWaterPressure(-5, 10, 10)).toBe(0);
-    expect(updateWaterPressure(150, 10, 10)).toBe(WATER_PRESSURE_MAX - 1);
+    expect(updateWaterPressure(99, 0, 86, WATER_RULES)).toBe(WATER_PRESSURE_MAX);
+    expect(updateWaterPressure(WATER_PRESSURE_MAX, 0, 86, WATER_RULES)).toBe(WATER_PRESSURE_MAX);
+    expect(updateWaterPressure(-5, 10, 10, WATER_RULES)).toBe(0);
+    expect(updateWaterPressure(150, 10, 10, WATER_RULES)).toBe(WATER_PRESSURE_MAX - 1);
   });
 
   it("recovers one point per tick only at full coverage, and holds in a light deficit", () => {
-    expect(updateWaterPressure(40, 10, 10)).toBe(39);
-    expect(updateWaterPressure(40, 80, 100)).toBe(40); // 80 %: held
-    expect(updateWaterPressure(40, 75, 100)).toBe(40); // 75 %: held
-    expect(updateWaterPressure(40, 74, 100)).toBe(41); // severe: accumulates
-    expect(updateWaterPressure(0, 10, 10)).toBe(0); // floored
-    expect(updateWaterPressure(WATER_PRESSURE_MAX, 10, 10)).toBe(99); // never instant
+    expect(updateWaterPressure(40, 10, 10, WATER_RULES)).toBe(39);
+    expect(updateWaterPressure(40, 80, 100, WATER_RULES)).toBe(40); // 80 %: held
+    expect(updateWaterPressure(40, 75, 100, WATER_RULES)).toBe(40); // 75 %: held
+    expect(updateWaterPressure(40, 74, 100, WATER_RULES)).toBe(41); // severe: accumulates
+    expect(updateWaterPressure(0, 10, 10, WATER_RULES)).toBe(0); // floored
+    expect(updateWaterPressure(WATER_PRESSURE_MAX, 10, 10, WATER_RULES)).toBe(99); // never instant
   });
 
   it("names the gauge bands, which are not the coverage bands", () => {
-    const bands = [0, 24, 25, 49, 50, 74, 75, 99, 100].map(waterPressureLevel);
+    const bands = [0, 24, 25, 49, 50, 74, 75, 99, 100].map((pressure) => waterPressureLevel(pressure, WATER_RULES));
     expect(bands).toEqual([
       "normal",
       "normal",
@@ -109,8 +113,8 @@ describe("water pressure", () => {
     // no need: nothing is missing, and the gauge clears.
     expect(waterCoverage(0, 0)).toBe(1);
     expect(waterState(0, 0)).toBe("balanced");
-    expect(waterPressureGain(0, 0)).toBe(0);
-    expect(updateWaterPressure(7, 0, 0)).toBe(6);
+    expect(waterPressureGain(0, 0, WATER_RULES)).toBe(0);
+    expect(updateWaterPressure(7, 0, 0, WATER_RULES)).toBe(6);
     // empty stock with production exactly equal to the need: balanced.
     expect(waterServed(0, 10, 10)).toBe(10);
     expect(waterState(waterServed(0, 10, 10), 10)).toBe("balanced");

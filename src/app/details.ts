@@ -1,4 +1,4 @@
-import { residenceLevelDefinition } from "@/content/buildings.js";
+import { residenceLevelDefinition } from "@/content/residence.js";
 import type { GameState } from "@/domain/simulation/state.js";
 import { residenceLevelText } from "./ui/copy/buildings.js";
 

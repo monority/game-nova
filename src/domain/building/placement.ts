@@ -1,9 +1,5 @@
-import {
-  BUILDING_DEFINITIONS,
-  buildingMaterialCost,
-  roadMoneyCostPerCell,
-  type BuildingType,
-} from "@/content/buildings.js";
+import { BUILDING_DEFINITIONS, buildingMaterialCost, type BuildingType } from "@/content/buildings.js";
+import { roadMoneyCostPerCell } from "@/content/roads.js";
 import { cellKey, parseCellKey } from "@/domain/shared/cells.js";
 import { isBlocked } from "@/domain/world/world.js";
 import { hasDepositAt } from "@/domain/world/deposits.js";
@@ -63,6 +59,64 @@ export type PlacementValidation =
         | "insufficientStone";
     };
 
+type PlacementRefusal = Extract<PlacementValidation, { ok: false }>["reason"];
+
+/**
+ * Le SOL : bordures, obstacle, gisement, occupation (Step170, extrait de
+ * `validatePlacement` : 79 lignes lisaient quatre règles à la fois).
+ *
+ * L'ordre est celui de la loi d'origine — bordures, obstacle, gisement, puis
+ * occupation — parce que c'est le message que le joueur reçoit quand deux
+ * refus s'appliquent, et que des tests le pinent.
+ */
+function siteRefusal(state: GameState, x: number, y: number): PlacementRefusal | null {
+  if (x < 0 || y < 0 || x >= state.world.width || y >= state.world.height) {
+    return "outOfBounds";
+  }
+  if (isBlocked(state.world, x, y)) return "blockedCell";
+  // A building must never overwrite a world feature: a camp on its own
+  // deposit could never extract.
+  if (
+    hasDepositAt(state.woodDeposits, x, y) ||
+    hasDepositAt(state.stoneDeposits, x, y) ||
+    hasDepositAt(state.foodDeposits, x, y)
+  ) {
+    return "depositBlocked";
+  }
+  if (Object.values(state.buildings).some((b) => b.x === x && b.y === y)) {
+    return "occupied";
+  }
+  if (allRoadCells(state.roads).has(cellKey(x, y))) return "occupied";
+  return null;
+}
+
+/**
+ * La BOURSE : argent, eau, puis les trois matériaux dans l'ordre du catalogue.
+ *
+ * Timber is the Age-1 currency (2026-12-04): checked like every other
+ * material, on the stock, never masked by the same-tick camp output. From
+ * Age 2 the light buildings switch to planks (`buildingMaterialCost`), so
+ * this check reads the price of the CURRENT age — never the catalogue's
+ * Age-1 column, which the charge no longer follows.
+ */
+function affordabilityRefusal(
+  state: GameState,
+  type: BuildingType,
+  definition: (typeof BUILDING_DEFINITIONS)[BuildingType],
+): PlacementRefusal | null {
+  if (state.resources.money < definition.moneyCost) return "insufficientMoney";
+  if (state.resources.water < definition.waterCost) return "insufficientWater";
+  const material = buildingMaterialCost(type, state.age);
+  if (state.resources.wood < material.wood) return "insufficientWood";
+  // Planks are never masked by same-tick revenue: direct stock check
+  // (mirrors the Water rule, Step006).
+  if (state.resources.planks < material.planks) return "insufficientPlanks";
+  // Stone mirrors the plank rule: a direct stock check, never masked by the
+  // same-tick quarry output (D3, 2026-11-20).
+  if (state.resources.stone < definition.stoneCost) return "insufficientStone";
+  return null;
+}
+
 export function validatePlacement(
   state: GameState,
   type: string,
@@ -89,57 +143,11 @@ export function validatePlacement(
     return { ok: false, reason: "ageLocked" };
   }
 
-  if (x < 0 || y < 0 || x >= state.world.width || y >= state.world.height) {
-    return { ok: false, reason: "outOfBounds" };
-  }
-  if (isBlocked(state.world, x, y)) {
-    return { ok: false, reason: "blockedCell" };
-  }
-  // A building must never overwrite a world feature: a camp on its own
-  // deposit could never extract.
-  if (
-    hasDepositAt(state.woodDeposits, x, y) ||
-    hasDepositAt(state.stoneDeposits, x, y) ||
-    hasDepositAt(state.foodDeposits, x, y)
-  ) {
-    return { ok: false, reason: "depositBlocked" };
-  }
+  const site = siteRefusal(state, x, y);
+  if (site !== null) return { ok: false, reason: site };
 
-  const key = cellKey(x, y);
-  for (const building of Object.values(state.buildings)) {
-    if (building.x === x && building.y === y) {
-      return { ok: false, reason: "occupied" };
-    }
-  }
-  if (allRoadCells(state.roads).has(key)) {
-    return { ok: false, reason: "occupied" };
-  }
-
-  if (state.resources.money < definition.moneyCost) {
-    return { ok: false, reason: "insufficientMoney" };
-  }
-  if (state.resources.water < definition.waterCost) {
-    return { ok: false, reason: "insufficientWater" };
-  }
-  // Timber is the Age-1 currency (2026-12-04): checked like every other
-  // material, on the stock, never masked by the same-tick camp output. From
-  // Age 2 the light buildings switch to planks (`buildingMaterialCost`), so
-  // this check reads the price of the CURRENT age — never the catalogue's
-  // Age-1 column, which the charge no longer follows.
-  const material = buildingMaterialCost(type as BuildingType, state.age);
-  if (state.resources.wood < material.wood) {
-    return { ok: false, reason: "insufficientWood" };
-  }
-  // Planks are never masked by same-tick revenue: direct stock check
-  // (mirrors the Water rule, Step006).
-  if (state.resources.planks < material.planks) {
-    return { ok: false, reason: "insufficientPlanks" };
-  }
-  // Stone mirrors the plank rule: a direct stock check, never masked by the
-  // same-tick quarry output (D3, 2026-11-20).
-  if (state.resources.stone < definition.stoneCost) {
-    return { ok: false, reason: "insufficientStone" };
-  }
+  const cost = affordabilityRefusal(state, type as BuildingType, definition);
+  if (cost !== null) return { ok: false, reason: cost };
 
   return { ok: true };
 }

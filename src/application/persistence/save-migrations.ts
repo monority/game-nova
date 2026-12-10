@@ -17,8 +17,9 @@ import { SaveValidationError } from "./save-format.js";
 
 /**
  * Applies the steps in order: v13 → … → v22, then the optional fields of v23-v26
- * (wear flag, residence level, foraging grounds, age-start population), whose
- * absence has a value-preserving default in the loader and needs no step.
+ * (wear flag, residence level, foraging grounds, age-start population,
+ * difficulty), whose absence has a value-preserving default in the loader and
+ * needs no step.
  */
 export function migrateToCurrent(document: Record<string, unknown>): Record<string, unknown> {
   let doc = document;

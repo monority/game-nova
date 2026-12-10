@@ -1,14 +1,17 @@
-import { D2_OPENING, START_KIT } from "@/content/openings.js";
+import {
+  DEFAULT_DIFFICULTY,
+  resolveRules,
+  type DifficultyId,
+} from "@/content/difficulties.js";
+import type { Rules } from "@/domain/rules/rules.js";
 import { createInitialResourceStock, type ResourceStock } from "@/domain/resource/resource.js";
 import { createWorld, type World, type WorldConfig } from "@/domain/world/world.js";
 import { normalizeDeposits, type Deposits } from "@/domain/world/deposits.js";
-import { cellKey } from "@/domain/shared/cells.js";
 import { STARTING_AGE } from "@/content/progression.js";
-import { COLONY_CENTER_ID, type Building } from "@/domain/building/building.js";
+import type { Building } from "@/domain/building/building.js";
 import type { Road } from "@/domain/road/road.js";
 import type { ActiveEvent, EventFrequency } from "@/domain/events/events.js";
-import { composeD2Colony, seedForagingGrounds } from "./opening.js";
-import { satisfactionPercent } from "@/domain/population/satisfaction.js";
+import { composeOpening } from "./bootstrap.js";
 
 /**
  * Canonical simulation state: facts only, no derived values, no
@@ -65,6 +68,20 @@ export interface GameState {
    */
   waterCrisisTicks: number;
   /**
+   * Difficulté choisie au démarrage (Step170). Persistée : une partie se
+   * recharge avec la difficulté qu'elle a jouée. Le menu n'expose encore que
+   * `standard` ; c'est `DIFFICULTIES` qui décide de ce qui existe.
+   */
+  difficulty: DifficultyId;
+  /**
+   * Les règles résolues de cette partie (Step170). Les lois lisent `state.rules`
+   * et jamais une constante de module : c'est ce qui permet d'ajouter une
+   * difficulté sans toucher au moteur. Résolues une fois, en copie, au
+   * démarrage — `resolveRules` garantit qu'aucun état ne partage l'objet du
+   * contenu.
+   */
+  rules: Rules;
+  /**
    * Whether the hydric worker reserve is engaged (Step082b, Step082a model B1).
    * Armed by the grave band (pressure 75); released only once the ordinary
    * order can serve at least 75 % of the colony — the band where the gauge
@@ -84,9 +101,10 @@ export interface GameState {
    */
   satisfactionPalierTicks: number;
   /**
-   * Consecutive ticks under `DISCONTENT_THRESHOLD` (0–60). At 60 one colonist
-   * leaves and the counter restarts — the same convention as the hydric
-   * crisis, so a reload cannot launder a discontent village.
+   * Ticks consécutifs sous le seuil de mécontentement de la partie (Step169 :
+   * 90, `state.rules.satisfaction.departureTicks`). Au délai, un colon s'en va
+   * et le compteur repart de zéro — même convention que la crise hydrique, donc
+   * un rechargement ne peut pas blanchir un village mécontent.
    */
   mecontentementTicks: number;
   /** Current civilization age (progression, Step016). */
@@ -129,6 +147,8 @@ export type Opening = "d2" | "empty" | "village";
 export interface InitialStateOptions {
   /** Which opening to compose. Defaults to the shipped D2 colony. */
   opening?: Opening;
+  /** Difficulté à résoudre en règles (Step170). Défaut : la livrée. */
+  difficulty?: DifficultyId;
 }
 
 export function createInitialState(
@@ -137,9 +157,12 @@ export function createInitialState(
 ): GameState {
   const world = createWorld(config);
   const canonicalConfig = canonicalWorldConfig(config);
+  const difficulty = options.difficulty ?? DEFAULT_DIFFICULTY;
   const state: GameState = {
     world,
     worldConfig: canonicalConfig,
+    difficulty,
+    rules: resolveRules(difficulty),
     tick: 0,
     resources: createInitialResourceStock(),
     foodSpoilCarry: 0,
@@ -170,24 +193,19 @@ export function createInitialState(
     restingWorkplaces: {},
   };
 
-  // The village owns no anchor: the player places it (Step167). Every read of
-  // the anchor is guarded, so the ticks before the pose simply produce nothing.
-  if (options.opening !== "village") prePlaceColonyCenter(state);
-  if (options.opening === "empty") grantEmptyOpening(state);
-  else if (options.opening === "village") grantVillageOpening(state);
-  else composeD2Colony(state);
+  composeOpening(state, options.opening);
   // The first age starts with the colony the opening composed: ten colonists
   // for the shipped D2 board, none for `?empty=1`.
   state.ageStartPopulation = state.population;
-  // Tick 0 has measured no harvest, but it has an opening: the starting stock
-  // feeds and waters the colonists it composed, so the bar opens on the truth
-  // the board states — and the village start opens at 0 %, because five
-  // colonists with no house have no roof (Step167 §1.1.1).
-  state.satisfaction = satisfactionPercent(state, state.population, state.population);
+  // Step169 : la jauge part PLEINE et descend. Elle ne se recale plus sur le
+  // ratio du tick 0 (Step167 §1.1.1 la faisait ouvrir à 0 % pour un village
+  // sans toit) : mesuré, un départ à 0 % passait la première minute en
+  // `precaire` et repoussait le premier colon au tick 59, alors que la maison
+  // arrive au tick 10. Une jauge qui part à 100 et glisse de 2 points par tick
+  // laisse le joueur corriger avant que la bande ne se dégrade — c'est le
+  // modèle city builder du Step169, et c'est ce qui rend le 0/0/0 lisible.
   return state;
 }
-
-
 
 /**
  * Canonical config shape: every key always present. Keeps persistence
@@ -203,75 +221,4 @@ function canonicalWorldConfig(config: WorldConfig): WorldConfig {
     stoneDeposits: [...(config.stoneDeposits ?? [])],
     foodDeposits: [...(config.foodDeposits ?? [])],
   };
-}
-
-/**
- * Day-0 bootstrap (Step004 mandate): every new colony owns exactly one
- * Colony Center, operational from tick 0, placed deterministically at the
- * bottom-right-most buildable cell (y desc / x desc, skipping blocked
- * cells and deposits). The anchor is never player-placed and is the
- * anti-self-lock recovery path at any population.
- */
-function prePlaceColonyCenter(state: GameState): void {
-  for (let y = state.world.height - 1; y >= 0; y--) {
-    for (let x = state.world.width - 1; x >= 0; x--) {
-      const key = cellKey(x, y);
-      if (state.world.blockedCells[key]) continue;
-      if (state.woodDeposits[key] || state.stoneDeposits[key] || state.foodDeposits[key]) continue;
-      const anchor: Building = {
-        id: COLONY_CENTER_ID,
-        type: "colonyCenter",
-        x,
-        y,
-        status: "operational",
-        constructionTicksLeft: 0,
-        staffed: false,
-        active: true,
-        // after `active`, like createBuilding: the save is a JSON string and
-        // two states that differ only in key order would not round-trip
-        level: 1,
-      };
-      state.buildings[COLONY_CENTER_ID] = anchor;
-      return;
-    }
-  }
-  throw new Error("world has no buildable cell for the Colony Center");
-}
-
-
-/**
- * The empty opening (?empty=1): the anchor alone, no structures, no roads and
- * no colonists — the admission law brings the first one as soon as a residence
- * stands and the land can feed it (the Center's trickle pays for that first
- * mouth, Step166), so the opening teaches the loop instead of granting it.
- *
- * The stock is the D2 grant and must stay so: since D3 placement is paid in
- * materials, starting at 0 wood closes the loop for good (no lumber camp, so no
- * wood, so nothing), and an empty colony would be a dead colony rather than a
- * hard start. What changes is the STRUCTURES, not the means.
- */
-/**
- * The village start (Step167): five colonists, the measured kit, nothing built.
- * No foraging grounds yet — they are planed around the anchor, and there is no
- * anchor until the player places one (`placeColonyCenter`).
- */
-function grantVillageOpening(state: GameState): void {
-  state.population = START_KIT.population;
-  state.resources.food = START_KIT.food;
-  state.resources.water = START_KIT.water;
-  state.resources.wood = START_KIT.wood;
-  state.resources.planks = START_KIT.planks;
-}
-
-function grantEmptyOpening(state: GameState): void {
-  // Somewhere to forage (Step152): the bare band owns grounds even though it
-  // owns nothing else, so the first hut is a placement, not a miracle.
-  seedForagingGrounds(state);
-  state.resources.food = D2_OPENING.food;
-  state.resources.water = D2_OPENING.water;
-  // A bare anchor needs more timber than the D2 colony's first move: bootstrapping
-  // a working pair costs two houses (6), a farm (3) and a well (5), so 12 would
-  // stop the colony one purchase short of its own first colonist.
-  state.resources.wood = D2_OPENING.wood + 8;
-  state.resources.planks = D2_OPENING.planks;
 }

@@ -3,7 +3,8 @@ import { cellKey } from "@/domain/shared/cells.js";
 import type { GameState } from "@/domain/simulation/state.js";
 import { applyCommand } from "@/domain/simulation/commands.js";
 import { stepTicks } from "@/domain/simulation/tick.js";
-import { assignJobs, staffingDecision, villageAccessCells } from "@/domain/jobs/jobs.js";
+import { assignJobs, staffingDecision } from "@/domain/jobs/jobs.js";
+import { villageAccessCells } from "@/domain/jobs/jobs.access.js";
 import { buildingActivity } from "@/domain/building/activity.js";
 import { getStaffingOverview } from "@/application/queries/staffing.js";
 import {

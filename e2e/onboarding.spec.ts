@@ -50,12 +50,16 @@ test.describe("NOVA onboarding", () => {
     // Step167-bis: the grounds are on the map from tick 0 — the Center does not
     // create them, it decides which ones a hut can reach.
     expect(start.grounds).toBe(16);
-    expect(start.wood).toBe(60);
-    expect(start.food).toBeGreaterThan(1000);
-    expect(start.water).toBeGreaterThan(700);
+    // Step169 : on part de rien. Les 600 de grenier et de citerne sont des
+    // PLAFONDS (une saison à la population de la porte), pas un stock : la
+    // nourriture et l'eau se ramassent, et la jauge de satisfaction est le seul
+    // juge du manque.
+    expect(start.food).toBe(0);
+    expect(start.water).toBe(0);
     expect(start.housing).toBe(0);
-    // Age 1 is moneyless: the opening ships timber, not a treasury.
+    // Age 1 is moneyless: the opening ships no timber either (Step169).
     expect(start.money).toBe(0);
+    expect(start.wood).toBe(0);
 
     /** Click canvas spots until the placed status line names the building. */
     const placeAt = async (
@@ -85,7 +89,31 @@ test.describe("NOVA onboarding", () => {
       { x: 720, y: 300 },
     ]);
 
-    // step one — a home, the purchase the palette offers and the status line names
+    // step one — the free camp. Step169: the age of stone starts with nothing,
+    // so the only way to the first home is to fell the first tree.
+    await page.locator("button[data-build-type='lumberCamp']").click();
+    await expect(page.locator(".nova-status")).toHaveText(
+      "Placement : Camp de bûcherons — clique une case libre",
+    );
+    await placeAt("Camp de bûcherons", [
+      { x: 560, y: 180 },
+      { x: 640, y: 220 },
+      { x: 700, y: 260 },
+      { x: 600, y: 300 },
+    ]);
+    // Le camp ne coupe que si le temps avance : la pause a été posée au départ.
+    await page.getByRole("button", { name: "1x", exact: true }).click();
+    await page.waitForFunction(
+      () => window.__nova!.getState().resources.wood >= 8,
+      undefined,
+      { timeout: 30_000 },
+    );
+    // On repause avant de lire le stock : le camp coupe chaque seconde, et la
+    // maison + le puits doivent être mesurés sur un compte qui ne bouge plus.
+    await pause(page);
+    const woodBefore = await page.evaluate(() => window.__nova!.getState().resources.wood);
+
+    // step two — a home, now that the camp pays for it
     await page.locator("button[data-build-type='residence']").click();
     await expect(page.locator(".nova-status")).toHaveText("Placement : Maison — clique une case libre");
     await placeAt("Maison", [
@@ -95,7 +123,7 @@ test.describe("NOVA onboarding", () => {
       { x: 700, y: 180 },
     ]);
 
-    // step two — the well that waters the newcomer, on the same terms
+    // step three — the well that waters the newcomer, on the same terms
     await page.locator("button[data-build-type='well']").click();
     await expect(page.locator(".nova-status")).toHaveText("Placement : Puits — clique une case libre");
     await placeAt("Puits", [
@@ -104,6 +132,29 @@ test.describe("NOVA onboarding", () => {
       { x: 600, y: 300 },
       { x: 760, y: 240 },
     ]);
+
+    // Step169 : un puits ne produit que s'il est STAFFÉ, et un poste n'est
+    // staffé que si une route (ou le Centre) le touche. L'âge 1 pose ses
+    // chemins gratis : on en pose un à côté du puits, comme le ferait le
+    // joueur — sinon le puits est du décor et la colonie a soif pour rien.
+    await page.evaluate(() => {
+      const state = window.__nova!.getState();
+      const well = Object.values(state.buildings).find((b) => b.type === "well");
+      if (!well) throw new Error("the well is missing");
+      for (const [dx, dy] of [
+        [1, 0],
+        [-1, 0],
+        [0, 1],
+        [0, -1],
+      ] as Array<[number, number]>) {
+        const key = `${String(well.x + dx)},${String(well.y + dy)}`;
+        if (state.world.blockedCells[key]) continue;
+        if (state.woodDeposits[key] || state.stoneDeposits[key] || state.foodDeposits[key]) continue;
+        if (Object.values(state.buildings).some((b) => b.x === well.x + dx && b.y === well.y + dy)) continue;
+        const result = window.__nova!.command({ kind: "placeRoads", cells: [key] });
+        if (result.ok) return;
+      }
+    });
 
     const placed = await page.evaluate(() => {
       const state = window.__nova!.getState();
@@ -118,7 +169,7 @@ test.describe("NOVA onboarding", () => {
     expect(placed.residences).toBe(1);
     expect(placed.wells).toBe(1);
     // Age 1 pays in felled timber: a home is 3 wood, a well 5 — eight in all.
-    expect(placed.wood).toBe(start.wood - 8);
+    expect(placed.wood).toBe(woodBefore - 8);
     expect(placed.money).toBe(start.money);
 
     // the first arrival the game offers: the home opens four beds, and the
@@ -140,6 +191,15 @@ test.describe("NOVA onboarding", () => {
     await expect
       .poll(async () => page.evaluate(() => window.__nova!.getState().tick), { timeout: 25_000 })
       .toBeGreaterThanOrEqual(admittedAt + 20);
+    // Step169 : la colonie a bu zéro pendant la première minute (le puits
+    // n'était pas encore staffé), donc la pression est montée à 100. Ce que le
+    // voyage doit montrer, c'est qu'elle REDESCEND jusqu'à zéro quand l'eau
+    // arrive — pas qu'elle n'a jamais bougé.
+    await expect
+      .poll(async () => page.evaluate(() => window.__nova!.getState().waterPressure), {
+        timeout: 40_000,
+      })
+      .toBe(0);
     await pause(page);
     const settled = await page.evaluate(() => {
       const state = window.__nova!.getState();
@@ -155,10 +215,10 @@ test.describe("NOVA onboarding", () => {
     expect(settled.population).toBe(5);
     expect(settled.waterPressure).toBe(0);
     expect(settled.pollution).toBe(0);
-    // The kit is a discovery reserve (Step167-bis): 1 200 food is ~185 ticks
-    // for six mouths, so the stock cannot run out inside this window. What the
-    // journey owns is that the colonist is admitted and kept.
-    expect(settled.food).toBeGreaterThan(0);
+    // Step169 : le voyage n'a pas encore de poste de nourriture, donc le
+    // grenier reste à zéro — et personne ne meurt de faim pour autant. Ce que
+    // le voyage tient, c'est que la colonie garde ses cinq bouches.
+    expect(settled.food).toBe(0);
     expect(errors).toEqual([]);
   });
 });

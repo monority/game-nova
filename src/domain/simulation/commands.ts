@@ -1,9 +1,5 @@
-import {
-  BUILDING_DEFINITIONS,
-  buildingMaterialCost,
-  roadMoneyCostPerCell,
-  type BuildingType,
-} from "@/content/buildings.js";
+import { BUILDING_DEFINITIONS, buildingMaterialCost, type BuildingType } from "@/content/buildings.js";
+import { roadMoneyCostPerCell } from "@/content/roads.js";
 import { validatePlacement, validateRoads, validateRemoval, validateRoadRemoval, validateSetActivation, type PlacementValidation, type RoadValidation, type RemovalValidation, type RoadRemovalValidation, type ActivationValidation } from "@/domain/building/placement.js";
 import { createBuilding } from "@/domain/building/building.js";
 import { createRoad } from "@/domain/road/road.js";

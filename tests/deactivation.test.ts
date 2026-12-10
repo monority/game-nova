@@ -174,14 +174,14 @@ describe("zero-treasury recovery via mothballing (any composition)", () => {
     }
     stepTicks(state, 5);
     const afterMothball = state.resources.money;
-    expect(afterMothball).toBe(32); // measured under the six-bed house
+    expect(afterMothball).toBe(41); // mesuré (Step169 : la jauge pleine remplit les lits)
     // reactivating refreezes the colony: the saved 5 drains, the population lives
     for (const id of [ids.farm, ids.well, ids.workshop, workshop2]) {
       mustOk(applyCommand(state, { kind: "setBuildingActive", id, active: true }));
     }
     stepTicks(state, 3);
     const afterReactivate = state.resources.money;
-    expect(afterReactivate).toBe(49); // measured: the drain is gone at the top rung
+    expect(afterReactivate).toBe(61); // mesuré : le drain a disparu au dernier échelon
     expect(state.population).toBeGreaterThanOrEqual(1);
 
     // W = F: mothball well + workshop → upkeep 1. Since Step167 P2 the house's
@@ -196,7 +196,7 @@ describe("zero-treasury recovery via mothballing (any composition)", () => {
     stepTicks(even.state, 5);
     expect(even.state.population).toBeGreaterThanOrEqual(1);
     const evenMoney = even.state.resources.money;
-    expect(evenMoney).toBe(28); // measured: five coins a tick with one workplace left
+    expect(evenMoney).toBe(30); // mesuré : cinq pièces par tick, plus l'admission d'une bouche
   });
 });
 

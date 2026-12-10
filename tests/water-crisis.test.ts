@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { cellKey } from "@/domain/shared/cells.js";
+import { createBuilding } from "@/domain/building/building.js";
 import { allRoadCells } from "@/domain/road/road.js";
 import { type GameState } from "@/domain/simulation/state.js";
 import { applyCommand } from "@/domain/simulation/commands.js";
@@ -22,14 +23,9 @@ import {
 } from "@/application/persistence/save.js";
 import { getColonyStats } from "@/application/queries/stats.js";
 import { getAlerts } from "@/application/queries/analysis.js";
+import { housingCapacity } from "@/domain/population/population.js";
 import {
-  housingCapacity,
-  ticksUntilWaterDeparture,
-  waterDepartureDue,
-} from "@/domain/population/population.js";
-import {
-  WATER_DEPARTURE_INTERVAL_TICKS,
-  WATER_DEPARTURE_POPULATION_FLOOR,
+  WATER_CRISIS_MAX_TICKS,
   WATER_PRESSURE_GRAVE_THRESHOLD,
   waterEmergencyCost,
 } from "@/domain/water/water.js";
@@ -38,15 +34,21 @@ import {
   TAX_PER_INHABITANT_PER_TICK,
   maintenancePerTick,
   taxesPerTick,
-  waterEmergencyCostPerTick,
 } from "@/domain/economy/economy.js";
+import { waterEmergencyCostPerTick } from "@/domain/economy/economy.bills.js";
+import { resolveRules } from "@/content/difficulties.js";
 import { stockedState, adjacentFree, freeCell, mustOk, stripToAnchor } from "./helpers.js";
+
+/** Step170 : la facture d'eau reçoit ses règles ; ces cas testent la difficulté livrée. */
+const WATER_RULES = resolveRules().water;
 
 /**
  * Step079 — the consequences of a prolonged hydric crisis, on the tick's own
- * integers. Two rules: the emergency bill from pressure 75 (one coin per
- * colonist the tick could not serve) and one departure every ten ticks at the
- * maximum, with a floor of two colonists.
+ * integers. Step169 (propriétaire, 2026-12-09) a retiré le DÉPART hydrique :
+ * la soif ne retire plus de colon, elle fait baisser la jauge de satisfaction.
+ * Ce qui reste ici est la facture d'urgence (un sou par colon non servi, dès
+ * la pression 75) et le compteur de crise, devenu une MESURE (depuis combien de
+ * ticks la pression est au maximum).
  *
  * The anchor-only colony keeps the money arithmetic legible: no upkeep to pay,
  * no commerce, no housing, so a tick's money delta is exactly `taxes − bill`.
@@ -81,14 +83,14 @@ function stepWater(state: GameState, ticks: number): void {
 
 describe("emergency water bill (rule A)", () => {
   it("charges one coin per unserved colonist, and only from pressure 75", () => {
-    expect(waterEmergencyCost(0, 10)).toBe(0);
-    expect(waterEmergencyCost(74, 4)).toBe(0);
-    expect(waterEmergencyCost(WATER_PRESSURE_GRAVE_THRESHOLD, 4)).toBe(4);
-    expect(waterEmergencyCost(75, 1)).toBe(1);
-    expect(waterEmergencyCost(100, 10)).toBe(10);
+    expect(waterEmergencyCost(0, 10, WATER_RULES)).toBe(0);
+    expect(waterEmergencyCost(74, 4, WATER_RULES)).toBe(0);
+    expect(waterEmergencyCost(WATER_PRESSURE_GRAVE_THRESHOLD, 4, WATER_RULES)).toBe(4);
+    expect(waterEmergencyCost(75, 1, WATER_RULES)).toBe(1);
+    expect(waterEmergencyCost(100, 10, WATER_RULES)).toBe(10);
     // nobody thirsty is no bill, whatever the gauge says.
-    expect(waterEmergencyCost(90, 0)).toBe(0);
-    expect(waterEmergencyCost(90, -3)).toBe(0);
+    expect(waterEmergencyCost(90, 0, WATER_RULES)).toBe(0);
+    expect(waterEmergencyCost(90, -3, WATER_RULES)).toBe(0);
   });
 
   it("leaves the money untouched below 75, even with a thirsty colonist", () => {
@@ -192,23 +194,17 @@ describe("emergency water bill (rule A)", () => {
   });
 });
 
-describe("hydric departures (rules C–E)", () => {
-  it("needs the gauge at its maximum, a mature counter and a colony above the floor", () => {
+describe("hydric crisis is a measure, never a departure (Step169)", () => {
+  it("counts the consecutive ticks at maximum pressure and stops at the ceiling", () => {
     const state = crisisState(10, 0);
-    state.waterPressure = 99;
-    state.waterCrisisTicks = 9;
-    expect(waterDepartureDue(state)).toBe(false);
-    // the counter alone is not enough: the gauge must still be critical.
     state.waterPressure = 100;
-    state.waterCrisisTicks = 9;
-    expect(waterDepartureDue(state)).toBe(false);
-    state.waterCrisisTicks = WATER_DEPARTURE_INTERVAL_TICKS;
-    expect(waterDepartureDue(state)).toBe(true);
-    state.population = WATER_DEPARTURE_POPULATION_FLOOR;
-    expect(waterDepartureDue(state)).toBe(false); // floor reached
+    stepWater(state, 3);
+    expect(state.waterCrisisTicks).toBe(3);
+    stepWater(state, 20);
+    expect(state.waterCrisisTicks).toBe(WATER_CRISIS_MAX_TICKS);
   });
 
-  it("resets the counter at 99 and never departs", () => {
+  it("resets the counter at 99", () => {
     const state = crisisState(10, 9); // 90 %: the gauge holds
     state.waterPressure = 99;
     state.waterCrisisTicks = 9;
@@ -218,17 +214,17 @@ describe("hydric departures (rules C–E)", () => {
     expect(state.population).toBe(10);
   });
 
-  it("removes exactly one colonist every ten ticks, never two in a tick", () => {
+  it("removes nobody, however long the crisis lasts", () => {
     const state = crisisState(10, 0);
     state.waterPressure = 100;
-    stepWater(state, 9);
+    stepWater(state, 40);
+    // Step169: thirst no longer takes a colonist. La jauge de satisfaction est
+    // le seul juge : ici elle tombe à 50 — le seuil lui-même, l'eau n'étant
+    // qu'un besoin sur trois — et le compteur de départ ne court donc jamais.
     expect(state.population).toBe(10);
-    stepWater(state, 1); // tick 10
-    expect(state.population).toBe(9);
-    stepWater(state, 9);
-    expect(state.population).toBe(9);
-    stepWater(state, 1); // tick 20
-    expect(state.population).toBe(8);
+    expect(state.satisfaction).toBe(50);
+    stepWater(state, 200);
+    expect(state.population).toBe(10);
   });
 
   it("stops immediately when the gauge drops below its maximum", () => {
@@ -241,11 +237,11 @@ describe("hydric departures (rules C–E)", () => {
     expect(state.population).toBe(10);
   });
 
-  it("stops at two colonists and keeps the simulation valid", () => {
+  it("keeps the simulation valid at the smallest colony", () => {
     const state = crisisState(2, 0);
     state.waterPressure = 100;
     stepWater(state, 40);
-    expect(state.population).toBe(WATER_DEPARTURE_POPULATION_FLOOR);
+    expect(state.population).toBe(2);
     expect(state.waterPressure).toBe(100);
     expect(Number.isFinite(state.resources.money)).toBe(true);
   });
@@ -254,16 +250,16 @@ describe("hydric departures (rules C–E)", () => {
     const state = crisisState(10, 0);
     state.waterPressure = 100;
     stepWater(state, 20);
-    expect(state.population).toBe(8); // only departures, no admission
+    expect(state.population).toBe(10); // no departure, and no bed to admit into
   });
 
-  it("recalculates the need on the smaller colony", () => {
+  it("recalculates the need on the colony that is still there", () => {
     const state = crisisState(10, 0);
     state.waterPressure = 100;
     stepWater(state, 10);
-    expect(state.population).toBe(9);
-    expect(getColonyStats(state).waterUnserved).toBe(9);
-    expect(ticksUntilWaterDeparture(state)).toBe(WATER_DEPARTURE_INTERVAL_TICKS);
+    expect(state.population).toBe(10);
+    expect(getColonyStats(state).waterUnserved).toBe(10);
+    expect(state.waterCrisisTicks).toBe(WATER_CRISIS_MAX_TICKS);
   });
 });
 
@@ -279,19 +275,22 @@ describe("determinism and persistence (rule D)", () => {
     expect(saveToString(a)).toBe(saveToString(b));
   });
 
-  it("keeps the departure phase across a save taken mid-cadence", () => {
+  it("keeps the crisis counter across a save taken mid-cadence", () => {
+    // Step169 : la soif ne retire plus de colon — le compteur critique reste
+    // une mesure (il plafonne à dix ticks), et il doit survivre à la sauvegarde.
     const straight = crisisState(10, 0);
     straight.waterPressure = 100;
     stepWater(straight, 20);
 
     const saved = crisisState(10, 0);
     saved.waterPressure = 100;
-    stepWater(saved, 15); // one departure at tick 10, next due at tick 20
+    stepWater(saved, 15);
     const reloaded = parseSaveString(saveToString(saved));
     stepWater(reloaded, 5);
 
     expect(reloaded.tick).toBe(20);
-    expect(reloaded.population).toBe(8);
+    expect(reloaded.population).toBe(10);
+    expect(reloaded.waterCrisisTicks).toBe(straight.waterCrisisTicks);
     expect(saveToString(reloaded)).toBe(saveToString(straight));
   });
 });
@@ -309,17 +308,17 @@ describe("crisis copy", () => {
     expect(coveredLine?.message).not.toContain("eau d'urgence");
   });
 
-  it("names the departure cadence at the maximum and the floor once reached", () => {
+  it("names the satisfaction fall at the maximum, with its measured counter", () => {
+    // Step169 : la ligne dit ce qui se passe VRAIMENT — la satisfaction baisse
+    // tant que l'eau manque — et depuis combien de ticks la pression est au
+    // maximum. Elle ne promet plus de départ : la soif n'en cause plus.
     const state = crisisState(10, 0);
-    state.waterCrisisTicks = 3; // seven critical ticks still to go
+    state.waterCrisisTicks = 3;
     state.waterPressure = 100;
     const line = getAlerts(state).find((a) => a.message.startsWith("Pression d'eau :"));
-    expect(line?.message).toContain("1 colon part tous les 10 ticks (prochain dans 7)");
-
-    const floored = crisisState(2, 0);
-    floored.waterPressure = 100;
-    const flooredLine = getAlerts(floored).find((a) => a.message.startsWith("Pression d'eau :"));
-    expect(flooredLine?.message).toContain("plancher de population atteint");
+    expect(line?.message).toContain("satisfaction en baisse");
+    expect(line?.message).toContain(`pression maximale depuis 3/${String(WATER_CRISIS_MAX_TICKS)} ticks`);
+    expect(line?.message).not.toContain("colon part");
   });
 
   it("exposes the unserved count and the bill for the panel", () => {
@@ -346,15 +345,15 @@ describe("consecutive critical ticks (Step081 counting)", () => {
     expect(state.population).toBe(10);
   });
 
-  it("departs on the tenth consecutive critical tick, never on the ninth", () => {
+  it("counts to the ceiling and departs nobody (Step169)", () => {
     const state = crisisState(10, 0);
     state.waterPressure = 100;
     stepWater(state, 9);
     expect(state.waterCrisisTicks).toBe(9);
     expect(state.population).toBe(10);
     stepWater(state, 1);
-    expect(state.population).toBe(9);
-    expect(state.waterCrisisTicks).toBe(0); // the departure resets the count
+    expect(state.population).toBe(10); // the tenth tick is a reading, not a death
+    expect(state.waterCrisisTicks).toBe(WATER_CRISIS_MAX_TICKS);
   });
 
   it("restarts a full count after an interruption, with no premature departure", () => {
@@ -379,16 +378,16 @@ describe("consecutive critical ticks (Step081 counting)", () => {
     expect(state.waterCrisisTicks).toBe(9);
     expect(state.population).toBe(10); // nine ticks, nobody leaves
     stepWater(state, 1);
-    expect(state.population).toBe(9); // the tenth
+    expect(state.population).toBe(10); // the tenth neither (Step169)
+    expect(state.waterCrisisTicks).toBe(WATER_CRISIS_MAX_TICKS);
   });
 
-  it("freezes the counter at the floor instead of banking departures", () => {
+  it("freezes the counter at its ceiling instead of banking departures", () => {
     const state = crisisState(2, 0);
     state.waterPressure = 100;
     stepWater(state, 30);
-    expect(state.population).toBe(WATER_DEPARTURE_POPULATION_FLOOR);
-    expect(state.waterCrisisTicks).toBe(WATER_DEPARTURE_INTERVAL_TICKS);
-    expect(ticksUntilWaterDeparture(state)).toBeNull();
+    expect(state.population).toBe(2);
+    expect(state.waterCrisisTicks).toBe(WATER_CRISIS_MAX_TICKS);
   });
 });
 
@@ -418,7 +417,7 @@ describe("save v21 (Step081 counter)", () => {
     expect(() => parseSave({ ...doc, waterCrisisTicks: -1 })).toThrow(/waterCrisisTicks/);
     expect(() => parseSave({ ...doc, waterCrisisTicks: 3.5 })).toThrow(/waterCrisisTicks/);
     expect(() =>
-      parseSave({ ...doc, waterCrisisTicks: WATER_DEPARTURE_INTERVAL_TICKS + 1 }),
+      parseSave({ ...doc, waterCrisisTicks: WATER_CRISIS_MAX_TICKS + 1 }),
     ).toThrow(/waterCrisisTicks/);
   });
 
@@ -431,16 +430,17 @@ describe("save v21 (Step081 counter)", () => {
     expect(resumed.population).toBe(10);
     expect(resumed.waterCrisisTicks).toBe(9);
     stepWater(resumed, 1);
-    expect(resumed.population).toBe(9);
-    expect(resumed.waterCrisisTicks).toBe(0);
+    expect(resumed.population).toBe(10); // a reading, never a departure
+    expect(resumed.waterCrisisTicks).toBe(WATER_CRISIS_MAX_TICKS);
   });
 
-  it("applies a loaded mature counter on the next critical tick", () => {
+  it("applies a loaded mature counter as a reading, not as a departure", () => {
     const state = crisisState(10, 0);
     state.waterPressure = 100;
-    state.waterCrisisTicks = WATER_DEPARTURE_INTERVAL_TICKS;
+    state.waterCrisisTicks = WATER_CRISIS_MAX_TICKS;
     stepWater(state, 1);
-    expect(state.population).toBe(9);
+    expect(state.population).toBe(10);
+    expect(state.waterCrisisTicks).toBe(WATER_CRISIS_MAX_TICKS);
   });
 });
 
@@ -695,6 +695,18 @@ describe("hydric worker reserve (Step081 rule C)", () => {
       if (building.type !== "residence") continue;
       building.status = "operational";
       building.constructionTicksLeft = 0;
+    }
+    // Step169 : à l'âge 3 le confort entre dans la satisfaction (un parc actif
+    // pour dix habitants). Sans parc, la colonie vise 0 % et perd un colon au
+    // bout de 90 ticks — un fait d'une autre règle que la réserve d'eau que ce
+    // test mesure. Deux parcs couvrent dix-huit bouches.
+    for (let i = 0; i < 2; i++) {
+      const spot = freeCell(state);
+      const id = `park-fixture-${String(i)}`;
+      const park = createBuilding(id, "park", spot.x, spot.y);
+      park.status = "operational";
+      park.constructionTicksLeft = 0;
+      state.buildings[id] = park;
     }
     state.population = 18;
     let changes = 0;

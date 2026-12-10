@@ -22,15 +22,29 @@ import { countActiveOfType } from "@/domain/building/building.js";
  * the starvation boundary. Three stocks give the plan one farm-step of headroom
  * above the five-tick target at every population the game reaches.
  */
-// Step167-bis (propriétaire, 2026-12-08) : le grenier de base était dimensionné
-// sur la colonie D2 offerte (3 × 60 = 180). Le village du joueur démarre avec
-// 1 200 nourriture et 800 eau : sans cette hausse, le kit débordait au premier
-// tick et la réserve de découverte était détruite par le plafond, pas par le
-// jeu. Les entrepôts restent la façon d'aller plus loin, à un rythme utile.
-export const BASE_FOOD_CAPACITY = 2400;
-const BASE_WATER_CAPACITY = 1600;
-const FOOD_PER_WAREHOUSE = 600;
-const WATER_PER_WAREHOUSE = 400;
+// Step169 (propriétaire, 2026-12-09) : un espace de stockage de l'âge de pierre,
+// pas un silo. La règle qui donne le chiffre est la SAISON : une réserve de base
+// tient exactement une saison (30 ticks) à la population que la porte de l'âge 1
+// demande (20 bouches), soit 20 × 30 = 600 nourritures — et autant d'eau, pour
+// que les deux se lisent pareil.
+//
+// Ce que ça change, et pourquoi c'est juste : 2 400 nourritures, c'était 100
+// ticks pour 24 habitants, trois hivers d'avance — la saison ne pouvait jamais
+// se voir, et l'entrepôt ne servait à rien. À 600, l'été remplit le grenier,
+// l'hiver le vide, et le débordement se perd : le joueur découvre qu'une réserve
+// ne s'empile pas indéfiniment, et l'entrepôt (+600) devient la première
+// réponse à ce plafond.
+//
+// Le kit de départ (60/60) fait 10 % de cette réserve : il ne déborde pas, et il
+// ne la remplit pas non plus.
+// Step170 : les valeurs de référence de la difficulté `standard`. Elles ne sont
+// plus lues par la simulation (qui lit `state.rules.storage`), seulement
+// composées dans `content/difficulties.ts` — une seule définition, un seul
+// chiffre, et c'est cette table qui reste la référence citée par les tests.
+export const BASE_FOOD_CAPACITY = 600;
+export const BASE_WATER_CAPACITY = 600;
+export const FOOD_PER_WAREHOUSE = 600;
+export const WATER_PER_WAREHOUSE = 400;
 
 /** Operational warehouses: active flag + operational status (mothball removes). */
 function operationalWarehouses(state: GameState): number {
@@ -38,11 +52,13 @@ function operationalWarehouses(state: GameState): number {
 }
 
 export function foodCapacity(state: GameState): number {
-  return BASE_FOOD_CAPACITY + operationalWarehouses(state) * FOOD_PER_WAREHOUSE;
+  const rules = state.rules.storage;
+  return rules.foodBaseCapacity + operationalWarehouses(state) * rules.foodPerWarehouse;
 }
 
 export function waterCapacity(state: GameState): number {
-  return BASE_WATER_CAPACITY + operationalWarehouses(state) * WATER_PER_WAREHOUSE;
+  const rules = state.rules.storage;
+  return rules.waterBaseCapacity + operationalWarehouses(state) * rules.waterPerWarehouse;
 }
 
 /**

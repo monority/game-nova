@@ -150,7 +150,7 @@ describe("tick integration + alerts + persistence", () => {
 
   it("round-trips an active event, migrates v17 and rejects corrupt ones", () => {
     // v26 (Step158 lot C, 2026-12-07): the age-start population.
-    expect(SAVE_VERSION).toBe(26);
+    expect(SAVE_VERSION).toBe(27);
     expect(MIGRATABLE_SAVE_VERSION).toBe(13);
 
     const state = freshState();

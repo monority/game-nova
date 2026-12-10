@@ -1,10 +1,7 @@
 import type { GameState } from "@/domain/simulation/state.js";
 import type { Building } from "@/domain/building/building.js";
-import { isAdjacentToCells } from "@/domain/network/network.js";
-import { accessCells } from "@/domain/road/road.js";
-import { isActive, isFoodPost } from "@/domain/building/building.js";
-import { compareCellsWithId } from "@/domain/shared/cells.js";
 import { buildLogisticsMap } from "@/domain/logistics/logistics.js";
+import { staffingOrder } from "./jobs.access.js";
 import {
   WOOD_PER_LUMBER_CAMP_PER_TICK,
   projectedExtraction,
@@ -12,10 +9,7 @@ import {
 import { WOOD_PER_PLANK_BATCH } from "@/domain/production/transformation.js";
 import { BUILDING_DEFINITIONS } from "@/content/buildings.js";
 import { waterPerWell } from "@/domain/production/production.js";
-import {
-  WATER_PRESSURE_GRAVE_THRESHOLD,
-  isSevereShortage,
-} from "@/domain/water/water.js";
+import { isGravePressure, isSevereShortage } from "@/domain/water/water.js";
 
 
 /**
@@ -28,67 +22,11 @@ import {
  * Timing contract: assignJobs runs as the LAST phase of a tick, so a
  * newly operational workplace is staffed next tick — production phases
  * read the previous assignment.
- */
-/** One workplace against a road-cell set the caller gathered once. Exported
- * (Step101) so the scene can mark the workplaces no road reaches with the
- * assignment's own rule instead of re-deriving a second one. */
-export function isEligibleWorkplace(building: Building, roadCells: Set<string>): boolean {
-  return (
-    isActive(building) &&
-    BUILDING_DEFINITIONS[building.type].jobCapacity > 0 &&
-    isAdjacentToCells(roadCells, building.x, building.y)
-  );
-}
-
-/**
- * Who gets the workers first (Step070, re-measured by the Phase 0 audit).
  *
- * Placement order used to decide it: a colony whose wells and shops happened to
- * sit on lower cells could leave farms idle next door, and since a staffed farm
- * yields exactly one colonist's food, one unstaffed farm means the granary can
- * never fill. The colony eats first, drinks second.
- *
- * The third class is one bucket ranked by cell, and that is a MEASURED decision,
- * not an oversight: ranking extraction before transformation was tried and
- * rejected on the Phase 0 audit. It bought planks early (3 → 33 by t=400 on the
- * governed line) but capped the run at 60 colonists instead of 86 and left Age 3
- * unreachable, because a camp holding the last worker cannot feed a colony that
- * has no free workers left. Name the cause, do not reorder the bucket: the
- * overview reports an idle workplace as "no-workers", which is the truth a
- * player can act on (build housing, mothball, or wait for a farm tech).
+ * Step170 : l'ÉLIGIBILITÉ et l'ORDRE ont quitté ce fichier pour
+ * `jobs.access.ts` (60 lignes, une seule question). Ce module distribue les
+ * mains ; il lit l'ordre, il ne le redéfinit pas.
  */
-function staffPriority(type: Building["type"]): number {
-  // A gathering hut is a food post like a farm (Step152): the colony eats
-  // before it builds, and the huts are what the opening eats from.
-  if (isFoodPost(type)) return 0;
-  if (type === "well") return 1;
-  return 2;
-}
-
-/** Eligible workplaces in staffing order — the ONE home of that order, read by
- *  the assignment, by the ordinary-order probe of the reserve latch and by the
- *  read-only staffing overview — so the surface cannot disagree with the phase. */
-/**
- * The access network of a village: laid roads plus the Colony Center
- * (Step167-bis). Every surface that asks "does a worker reach this post?" reads
- * THIS set — the assignment, the staffing cause and the overlay — so the center
- * can never count for one and not the other.
- */
-export function villageAccessCells(state: GameState): Set<string> {
-  const centers = Object.values(state.buildings)
-    .filter((building) => building.type === "colonyCenter")
-    .map((building) => ({ x: building.x, y: building.y }));
-  return accessCells(state.roads, centers);
-}
-
-export function staffingOrder(state: GameState): Building[] {
-  // Gathered once per order, not once per building: the road graph is shared
-  // and this order is rebuilt on every tick.
-  const roadCells = villageAccessCells(state);
-  return Object.values(state.buildings)
-    .filter((b) => isEligibleWorkplace(b, roadCells))
-    .sort((a, b) => staffPriority(a.type) - staffPriority(b.type) || compareCellsWithId(a, b));
-}
 
 /**
  * Wells the ORDINARY order staffs, without the reserve (Step082a §3.2).
@@ -144,7 +82,7 @@ export function ordinaryWaterCapacity(state: GameState): number {
  * rule, no new resource.
  */
 export function updateWaterReserveLatch(state: GameState): void {
-  if (state.waterPressure >= WATER_PRESSURE_GRAVE_THRESHOLD) {
+  if (isGravePressure(state.waterPressure, state.rules.water)) {
     state.waterReserveLatched = true;
     return;
   }
@@ -264,6 +202,36 @@ function projectedCampWood(
  * (it used to stop reading at the first empty worker), so the inspector can tell
  * "no worker left" from "no wood to work with" without guessing.
  */
+/**
+ * Premier passage (Step081) : la réserve hydrique, bornée par le besoin, les
+ * mains disponibles et les postes de puits qui existent. Rend les mains qui
+ * restent. Isolé (Step170) pour que `staffingDecision` se lise comme ses deux
+ * passages, et pour que la réserve ait un seul endroit à corriger.
+ */
+function staffHydricReserve(
+  state: GameState,
+  ordered: Building[],
+  remaining: number,
+  assigned: Set<string>,
+): number {
+  const wellPosts = ordered.reduce(
+    (sum, b) => (b.type === "well" ? sum + BUILDING_DEFINITIONS[b.type].jobCapacity : sum),
+    0,
+  );
+  const reserve = Math.min(waterWorkerReserve(state), remaining, wellPosts);
+  let reserved = 0;
+  // Iterating `ordered` keeps the canonical well order of the second pass.
+  for (const well of ordered) {
+    if (well.type !== "well") continue;
+    const capacity = BUILDING_DEFINITIONS[well.type].jobCapacity;
+    if (reserved + capacity > reserve) break;
+    assigned.add(well.id);
+    reserved += capacity;
+    remaining -= capacity;
+  }
+  return remaining;
+}
+
 export function staffingDecision(
   state: GameState,
   policy: IndustryAllocationPolicy = "conditional-wood",
@@ -272,27 +240,7 @@ export function staffingDecision(
   const rejected = new Map<string, AllocationRejection>();
   const ordered = staffingOrder(state);
 
-  let remaining = state.population;
-
-  // First pass (Step081): the hydric reserve, bounded by the need, the workers
-  // available and the well posts that actually exist. Iterating `ordered` keeps
-  // the canonical well order of the second pass.
-  const wellPosts = ordered.reduce(
-    (sum, b) => (b.type === "well" ? sum + BUILDING_DEFINITIONS[b.type].jobCapacity : sum),
-    0,
-  );
-  const reserve = Math.min(waterWorkerReserve(state), remaining, wellPosts);
-  let reserved = 0;
-  if (reserve > 0) {
-    for (const well of ordered) {
-      if (well.type !== "well") continue;
-      const capacity = BUILDING_DEFINITIONS[well.type].jobCapacity;
-      if (reserved + capacity > reserve) break;
-      assigned.add(well.id);
-      reserved += capacity;
-      remaining -= capacity;
-    }
-  }
+  let remaining = staffHydricReserve(state, ordered, state.population, assigned);
 
   // Second pass: the usual order (farms, then the wells the reserve did not
   // cover, then the single tail class ranked by cell), skipping what the first

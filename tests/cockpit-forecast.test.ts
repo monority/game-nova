@@ -4,11 +4,8 @@ import { applyCommand } from "@/domain/simulation/commands.js";
 import { emptyTickFlows, stepSimulation, stepTicks } from "@/domain/simulation/tick.js";
 import { foodCapacity } from "@/domain/storage/storage.js";
 import { foodEquilibriumStock, projectFoodTick } from "@/domain/storage/spoilage.js";
-import {
-  FOOD_RESERVE_TICKS,
-  foodReserveStatus,
-  foodSustainablePopulation,
-} from "@/domain/storage/reserve.js";
+import { FOOD_RESERVE_TICKS, foodReserveStatus } from "@/domain/storage/reserve.js";
+import { foodSustainablePopulation } from "@/domain/storage/reserve.forecast.js";
 import { getResourceSummaries } from "@/application/queries/analysis.js";
 import { getColonyStats } from "@/application/queries/stats.js";
 import { saveToString } from "@/application/persistence/save.js";
@@ -90,8 +87,9 @@ describe("cockpit forecast — the tick's own arithmetic", () => {
     const food = getResourceSummaries(state).food;
     const reserve = food.reserve!;
     expect(reserve.target).toBe(16 * FOOD_RESERVE_TICKS);
-    // 11 food/farm settles far above the granary: the 2 400-unit cap holds it
-    expect(reserve.equilibrium).toBe(2400);
+    // 11 food/farm settles far above the granary: the 600-unit cap holds it
+    // (Step169: one season at the Age-1 door).
+    expect(reserve.equilibrium).toBe(600);
     expect(reserve.equilibrium / reserve.consumptionPerTick).toBeGreaterThanOrEqual(5);
     expect(reserve.status).toBe("building"); // stock still below the target
     expect(food.ticksRemaining).toBeNull(); // never empties at this production

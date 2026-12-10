@@ -1,4 +1,10 @@
 import type { BuildingType } from "@/content/buildings.js";
+import {
+  BASE_FOOD_CAPACITY,
+  BASE_WATER_CAPACITY,
+  FOOD_PER_WAREHOUSE,
+  WATER_PER_WAREHOUSE,
+} from "@/domain/storage/storage.js";
 
 /**
  * What a building type means, in the player's words (Step163, out of
@@ -22,7 +28,9 @@ export const BUILDING_DETAIL: Record<BuildingType, string> = {
   quarry:
     "+2 pierre/tick depuis les gisements adjacents (avec un ouvrier ; la technologie ajoute) · émet de la pollution",
   park: "Absorbe 2 pollution/tick, régénère 1 bois adjacent/tick",
-  warehouse: "+600 nourriture / +400 eau de stockage (base 2 400 / 1 600) · sans ouvrier",
+  // Step170 : les nombres sont LUS, jamais recopiés — ce texte disait encore
+  // « base 2 400 / 1 600 » deux lots après le passage à 600 / 600.
+  warehouse: `+${String(FOOD_PER_WAREHOUSE)} nourriture / +${String(WATER_PER_WAREHOUSE)} eau de stockage (base ${String(BASE_FOOD_CAPACITY)} / ${String(BASE_WATER_CAPACITY)}) · sans ouvrier`,
   colonyCenter: "+1 bois/tick · toujours actif · ne peut être retiré ni mis au repos",
 };
 

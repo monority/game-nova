@@ -1,10 +1,6 @@
 import type { GameState } from "@/domain/simulation/state.js";
-import {
-  commercePerTick,
-  crowdingCostPerTick,
-  maintenancePerTick,
-  taxesPerTick,
-} from "@/domain/economy/economy.js";
+import { commercePerTick, maintenancePerTick, taxesPerTick } from "@/domain/economy/economy.js";
+import { crowdingCostPerTick } from "@/domain/economy/economy.bills.js";
 import type { Alert } from "./types.js";
 
 /**

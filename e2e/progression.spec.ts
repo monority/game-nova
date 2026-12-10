@@ -30,6 +30,9 @@ test.describe("NOVA progression", () => {
       s.satisfaction = 100;
       s.satisfactionPalierTicks = 30;
       s.resources.money = 1500;
+      // Step169 : l'âge de pierre paie ses découvertes en bois, et le kit n'en
+      // ships plus — le fixture finance donc la recherche qu'il mesure.
+      s.resources.wood = 100;
     });
     // research the first Age-1 discovery: a repaint that does not tick
     await page.locator("button[data-action='research-cropRotation']").click();

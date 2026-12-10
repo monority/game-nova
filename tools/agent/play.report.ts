@@ -1,6 +1,6 @@
 import type { GameState } from "@/domain/simulation/state.js";
 import type { AdmissionGate } from "@/domain/environment/environment.js";
-import type { FoodReserveForecast } from "@/domain/storage/reserve.js";
+import type { FoodReserveForecast } from "@/domain/storage/reserve.forecast.js";
 import { getColonyStats } from "@/application/queries/stats.js";
 import { getAlerts, getResourceSummaries } from "@/application/queries/analysis.js";
 import { getStaffingOverview } from "@/application/queries/staffing.js";
@@ -65,8 +65,10 @@ function waterCrisisNote(stats: ReturnType<typeof getColonyStats>): string {
   if (stats.waterEmergencyCostPerTick > 0) {
     parts.push(`bill ${stats.waterEmergencyCostPerTick}/tick (${stats.waterUnserved} unserved)`);
   }
-  if (stats.waterDepartureTicksAway !== null) {
-    parts.push(`departs in ${stats.waterDepartureTicksAway}`);
+  // Step169: thirst no longer removes a colonist; the counter is a measure of
+  // how long the gauge has sat at its maximum.
+  if (stats.waterCrisisTicks > 0) {
+    parts.push(`pressure at max for ${stats.waterCrisisTicks} ticks`);
   }
   return parts.length === 0 ? "" : " · " + parts.join(" · ");
 }

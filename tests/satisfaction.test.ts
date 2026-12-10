@@ -5,6 +5,7 @@ import { createInitialState } from "@/domain/simulation/state.js";
 import { stepSimulation } from "@/domain/simulation/tick.js";
 import {
   DISCONTENT_DEPARTURE_TICKS,
+  DISCONTENT_THRESHOLD,
   satisfactionPalier,
   satisfactionPercent,
   ticksUntilDiscontentDeparture,
@@ -50,7 +51,7 @@ function village(): GameState {
 }
 
 function palierOf(percent: number): SatisfactionPalier {
-  return satisfactionPalier(percent);
+  return satisfactionPalier(percent, DISCONTENT_THRESHOLD);
 }
 
 describe("satisfaction — the percentage", () => {
@@ -66,35 +67,38 @@ describe("satisfaction — the percentage", () => {
     expect(satisfactionPercent(state, 1, 1)).toBe(100);
   });
 
-  it("does not count a colonist the wells could not serve", () => {
+  it("loses the water's third when the wells only serve half the mouths", () => {
+    // Step169 : la cible est la MOYENNE des parts de besoin, pas leur minimum —
+    // un besoin manquant coûte sa part (un tiers à l'âge 1) au lieu de tout.
     const state = settlement(2);
     state.population = 2;
-    expect(satisfactionPercent(state, 2, 1)).toBe(50);
-    expect(satisfactionPercent(state, 2, 0)).toBe(0);
+    expect(satisfactionPercent(state, 2, 1)).toBe(83);
+    expect(satisfactionPercent(state, 2, 0)).toBe(67);
   });
 
-  it("does not count a colonist the granary could not feed", () => {
+  it("loses the granary's third when it only feeds half the mouths", () => {
     const state = settlement(2);
     state.population = 2;
-    expect(satisfactionPercent(state, 1, 2)).toBe(50);
-    expect(satisfactionPercent(state, 0, 2)).toBe(0);
+    expect(satisfactionPercent(state, 1, 2)).toBe(83);
+    expect(satisfactionPercent(state, 0, 2)).toBe(67);
   });
 
-  it("makes the roof a need from the first age: five colonists, no house, 0 %", () => {
+  it("makes the roof a need from the first age: five colonists, no house, 67 %", () => {
     const state = village();
     expect(state.population).toBe(5);
     expect(state.age).toBe(1);
-    // Fed and watered by the starting kit, and still 0 %: nobody has a roof.
-    // This is the owner's rule ("il peut rester, mais…"), not a penalty to hide.
-    expect(satisfactionPercent(state, 5, 5)).toBe(0);
+    // Nourris et abreuvés par le kit, mais sans toit : le toit coûte son tiers.
+    // C'est la règle du propriétaire ("il peut rester, mais…") — pas une
+    // pénalité cachée, et pas non plus la barre entière.
+    expect(satisfactionPercent(state, 5, 5)).toBe(67);
   });
 
-  it("rises with the houses: one house sleeps four out of five mouths, 80 %", () => {
+  it("rises with the houses: one house sleeps four out of five mouths, 93 %", () => {
     // Step167 P2: a house gives FOUR beds, so one house covers four colonists
-    // and the fifth is the one without a roof.
+    // and the fifth is the one without a roof — a quarter of the roof's third.
     const state = settlement(1);
     state.population = 5;
-    expect(satisfactionPercent(state, 5, 5)).toBe(80);
+    expect(satisfactionPercent(state, 5, 5)).toBe(93);
   });
 
   it("reads the air from the second age only", () => {
@@ -104,7 +108,8 @@ describe("satisfaction — the percentage", () => {
     state.age = 1;
     expect(satisfactionPercent(state, 2, 2)).toBe(100);
     state.age = 2;
-    expect(satisfactionPercent(state, 2, 2)).toBe(0);
+    // L'air est le quatrième besoin : un air irrespirable coûte un quart.
+    expect(satisfactionPercent(state, 2, 2)).toBe(75);
   });
 
   it("reads comfort from the third age: one active park per ten inhabitants", () => {
@@ -114,8 +119,9 @@ describe("satisfaction — the percentage", () => {
     expect(satisfactionPercent(state, 12, 12)).toBe(100);
     state.age = 3;
     // One park covers ten of the twelve: the two surplus mouths are not
-    // comfortable, and the bar says so before the player counts the lawns.
-    expect(satisfactionPercent(state, 12, 12)).toBe(83);
+    // comfortable, and the bar says so — one fifth of the target, since the
+    // comfort is the fifth need.
+    expect(satisfactionPercent(state, 12, 12)).toBe(97);
   });
 });
 
@@ -136,25 +142,36 @@ describe("satisfaction — the bands", () => {
 });
 
 describe("satisfaction — the departure", () => {
-  it("leaves on the sixtieth tick under the threshold, never the fifty-ninth", () => {
+  it("leaves on the ninetieth tick under the threshold, never the eighty-ninth", () => {
     const state = village();
+    // Step169: the gauge glides, so the band is stated before the counter runs.
+    state.satisfaction = 0;
+    // Rien n'est servi (ni repas, ni eau, ni lit) : la cible reste à zéro et la
+    // jauge ne remonte pas pendant que le compteur tourne.
     for (let tick = 1; tick < DISCONTENT_DEPARTURE_TICKS; tick++) {
-      expect(updateSatisfaction(state, 5, 5)).toBe(0);
+      expect(updateSatisfaction(state, 0, 0)).toBe(0);
       expect(state.population).toBe(5);
       expect(ticksUntilDiscontentDeparture(state)).toBe(DISCONTENT_DEPARTURE_TICKS - tick);
     }
-    expect(updateSatisfaction(state, 5, 5)).toBe(1);
+    expect(updateSatisfaction(state, 0, 0)).toBe(1);
     expect(state.population).toBe(4);
     // The counter restarts: the colonist who left answered this crisis.
     expect(state.mecontentementTicks).toBe(0);
   });
 
-  it("forgets an interrupted crisis: one happy tick resets the count", () => {
-    const state = village();
-    for (let tick = 0; tick < 30; tick++) updateSatisfaction(state, 5, 5);
+  it("forgets an interrupted crisis: the gauge climbing back resets the count", () => {
+    const state = settlement(2);
+    state.population = 2; // two beds, two mouths: a served village targets 100 %
+    state.satisfaction = 0;
+    // Un toit et rien d'autre : la cible est le tiers du toit (33 %), la jauge
+    // monte d'un point par tick sans sortir de `precaire`.
+    for (let tick = 0; tick < 30; tick++) updateSatisfaction(state, 0, 0);
+    expect(state.satisfaction).toBe(30);
     expect(state.mecontentementTicks).toBe(30);
-    state.population = 0; // nobody left to dissatisfy: the bar is 100 %
-    updateSatisfaction(state, 0, 0);
+    // Le village se met à servir les deux bouches : la cible passe à 100 %, et
+    // la crise se termine quand la jauge franchit le seuil, pas d'un coup.
+    for (let tick = 0; tick < 20; tick++) updateSatisfaction(state, 2, 2);
+    expect(state.satisfaction).toBe(50);
     expect(state.mecontentementTicks).toBe(0);
     expect(ticksUntilDiscontentDeparture(state)).toBeNull();
   });
@@ -162,10 +179,14 @@ describe("satisfaction — the departure", () => {
   it("holds the band's own clock: satisfactionPalierTicks counts, and restarts when the band changes", () => {
     const state = settlement(2);
     state.population = 2; // one satisfied mouth out of two: 50 %, fragile
+    state.satisfaction = 70; // `correct`; the target is 50, so the band changes
     for (let tick = 0; tick < 3; tick++) updateSatisfaction(state, 1, 1);
-    expect(state.satisfaction).toBe(50);
+    // La cible est 67 % (deux parts sur trois) : la jauge descend de 70 à 67 et
+    // s'y arrête, elle ne passe pas dessous.
+    expect(state.satisfaction).toBe(67);
     expect(state.satisfactionPalierTicks).toBe(3);
-    updateSatisfaction(state, 2, 2); // 100 %, prospère: a new band
+    state.satisfaction = 69; // one point under `correct`
+    updateSatisfaction(state, 2, 2); // 70 %, correct: a new band
     expect(state.satisfactionPalierTicks).toBe(1);
     updateSatisfaction(state, 2, 2);
     expect(state.satisfactionPalierTicks).toBe(2);
@@ -173,21 +194,26 @@ describe("satisfaction — the departure", () => {
 });
 
 describe("satisfaction — the tick and the save", () => {
-  it("the tick fills the bar the same tick a house finishes", () => {
+  it("the bar glides toward the house's target, two points down and one up (Step169)", () => {
     const state = village();
+    // Step169: the village start ships no material at all, so the fixture funds
+    // the house it is about to place.
+    state.resources.wood = 10;
     const spot = freeCell(state);
     mustOk(applyCommand(state, { kind: "placeBuilding", type: "colonyCenter", x: spot.x, y: spot.y }));
+    state.satisfaction = 100; // the reading before the first tick
     stepSimulation(state);
-    expect(state.satisfaction).toBe(0);
+    // Five colonists, no bed, no food: the target is 0 and the bar loses two
+    // points a tick instead of falling to zero in one.
+    expect(state.satisfaction).toBe(98);
 
     const homes = freeCell(state);
     mustOk(applyCommand(state, { kind: "placeBuilding", type: "residence", x: homes.x, y: homes.y }));
     stepSimulation(state);
     stepSimulation(state);
-    // Four beds for five colonists: 80 %, correct — the fifth mouth is the one
-    // without a roof, and the bar says so without announcing a departure.
-    // Three ticks have run (the first, with no house, already counted).
-    expect(state.satisfaction).toBe(80);
+    // Four beds for five colonists: the target is 80 %, and the bar climbs
+    // toward it one point per tick — it does not jump there.
+    expect(state.satisfaction).toBe(94);
     expect(state.mecontentementTicks).toBe(0);
     expect(ticksUntilDiscontentDeparture(state)).toBeNull();
   });

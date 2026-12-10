@@ -38,13 +38,13 @@ test.describe("NOVA village start", () => {
     // reach. The board is rich and empty; nothing is placed.
     expect(start.grounds).toBe(16);
     expect(start.population).toBe(5);
-    // Timber is never consumed, so the kit shows exactly; food and water are
-    // already being eaten while the pause lands (one tick is five mouths).
-    expect(start.wood).toBe(60);
-    expect(start.food).toBeGreaterThan(1000);
-    expect(start.food).toBeLessThanOrEqual(1200);
-    expect(start.water).toBeGreaterThan(700);
-    expect(start.water).toBeLessThanOrEqual(800);
+    // Step169 : on part de RIEN. Pas un bois, pas une nourriture, pas une
+    // goutte : le camp de bûcherons est gratuit, et les 600 de grenier et de
+    // citerne sont des plafonds (une saison à la population de la porte), pas
+    // un stock.
+    expect(start.wood).toBe(0);
+    expect(start.food).toBe(0);
+    expect(start.water).toBe(0);
 
     // The first move is named, and it is one act.
     // The note lives in both panels (player screen and cockpit), so the visible
@@ -90,7 +90,9 @@ test.describe("NOVA village start", () => {
     // cell decides is which grounds a hut placed around the square can reach.
     expect(after.status).toBe("operational");
     expect(after.grounds).toBe(16);
-    expect(after.wood).toBe(60);
+    // La pose du Centre ne coûte rien et le kit n'apporte pas de bois : le
+    // stock reste à zéro (Step169).
+    expect(after.wood).toBe(0);
     // One anchor per colony: the offer leaves the palette, and the note goes.
     expect(after.centerOffered).toBe(false);
     expect(after.noteHidden).toBe(true);

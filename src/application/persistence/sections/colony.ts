@@ -1,9 +1,5 @@
-import {
-  BUILDING_DEFINITIONS,
-  RESIDENCE_STARTING_LEVEL,
-  maxResidenceLevel,
-  type BuildingType,
-} from "@/content/buildings.js";
+import { BUILDING_DEFINITIONS, type BuildingType } from "@/content/buildings.js";
+import { RESIDENCE_STARTING_LEVEL, maxResidenceLevel } from "@/content/residence.js";
 import { cellKey, parseCellKey } from "@/domain/shared/cells.js";
 import type { Building, BuildingStatus } from "@/domain/building/building.js";
 import type { Road } from "@/domain/road/road.js";

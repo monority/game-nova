@@ -110,11 +110,13 @@ describe("empty opening (?empty=1)", () => {
     expect(state.resources.water).toBe(40);
     expect(state.resources.money).toBe(0);
 
-    // The admission law is the growth mechanism: one residence, one colonist.
+    // Step169 : l'admission suit les LITS, pas un colon par maison — une
+    // maison de l'âge 1 en ouvre quatre, donc quatre bouches en quatre ticks
+    // (une par tick, la jauge partant pleine).
     const cell = freeCell(state);
     expect(applyCommand(state, { kind: "placeBuilding", type: "residence", x: cell.x, y: cell.y }).ok).toBe(true);
     stepTicks(state, 5);
-    expect(state.population).toBe(1);
+    expect(state.population).toBe(4);
   });
 
   it("holds at eight colonists with two houses, one farm and one well", () => {

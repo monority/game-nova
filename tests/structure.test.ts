@@ -264,6 +264,78 @@ describe("structure", () => {
     );
   });
 
+  it("keeps every source file small: 300 lines, or the file's recorded ceiling", () => {
+    // Step170 : le domaine n'était tenu par aucune borne (seuls `app` et
+    // `application` l'étaient). Le plafond vaut maintenant pour TOUT `src/`.
+    // Les trois derniers dépassements ont été découpés le 2026-12-10 :
+    // `content/buildings.ts` 348 → 290 (la route dans `content/roads.ts`,
+    // l'échelle des maisons dans `content/residence.ts`), `resource/forest.ts`
+    // 320 → 252 (l'arithmétique de gisement dans `forest.ground.ts`, la marche
+    // du compte à rebours dans `forest.countdown.ts`) et `simulation/state.ts`
+    // 304 → 224 (les trois ouvertures dans `simulation/bootstrap.ts`). Le
+    // tableau est vide : une nouvelle exception serait un échec, pas une
+    // tolérance.
+    const BASE = 300;
+    const ceilings: Record<string, number> = {};
+    const oversized: string[] = [];
+    for (const file of filesUnder("src")) {
+      const lines = source(file).replace(/\n$/, "").split("\n").length;
+      const ceiling = Math.max(BASE, ceilings[id(file)] ?? 0);
+      if (lines > ceiling) oversized.push(`${id(file)}: ${lines} lines, ceiling ${ceiling}`);
+    }
+    expect(oversized).toEqual([]);
+  });
+
+  it("keeps functions small: 60 lines, or the function's recorded ceiling", () => {
+    // Step170 : mesuré le 2026-12-10. La mesure lit le texte (comme le
+    // compteur de phrases) : une fonction top-level commence à `function` et
+    // finit à la première ligne égale à `}`. Les méthodes d'objet et les
+    // fonctions imbriquées ne sont pas mesurées — le test relève le coût d'une
+    // régression, il ne prétend pas à l'exhaustivité.
+    const BASE = 60;
+    // Mesuré le 2026-12-10, APRÈS les découpes du lot (planFoodReserve
+    // 86 → 60, validatePlacement 79 → 25, via deux fonctions-étapes). Chaque
+    // entrée est la longueur observée : elle ne peut que baisser, et un nom
+    // absent de cette table doit tenir en 60 lignes.
+    const ceilings: Record<string, number> = {
+      "src/app/boot.ts:boot": 79,
+      "src/app/input/pointer.ts:onHover": 66,
+      "src/app/session.ts:refreshStats": 61,
+      "src/app/ui.ts:createUi": 68,
+      "src/app/ui/shared/cockpitRows.ts:cockpitRows": 74,
+      "src/app/ui/shared/forecastBlock.ts:createForecastBlock": 68,
+      "src/app/ui/shared/palette.ts:createPalette": 84,
+      "src/application/persistence/save.ts:parseSave": 72,
+      "src/application/persistence/sections/colony.ts:readBuildings": 84,
+      "src/application/persistence/sections/world.ts:readWorld": 70,
+      "src/application/queries/analysis.ts:getResourceSummaries": 70,
+      "src/domain/resource/forest.ts:forestProjection": 72,
+      "src/domain/simulation/opening.ts:createPlacer": 85,
+      "src/domain/simulation/tick.ts:stepSimulation": 71,
+      "src/renderer/content.ts:createSceneContent": 66,
+      "src/renderer/hover.ts:createHover": 62,
+      "src/renderer/orbit.ts:createOrbitControls": 74,
+      "src/renderer/orbit.ts:frameBoard": 74,
+      "src/renderer/renderer.ts:createRenderer": 71,
+      "src/renderer/scene/buildings.ts:buildBuildings": 61,
+    };
+    const offenders: string[] = [];
+    for (const file of filesUnder("src")) {
+      const lines = source(file).replace(/\n$/, "").split("\n");
+      for (let index = 0; index < lines.length; index++) {
+        const match = /^(?:export\s+)?(?:async\s+)?function\s+([A-Za-z0-9_$]+)/.exec(lines[index] ?? "");
+        if (match?.[1] === undefined) continue;
+        let end = index + 1;
+        while (end < lines.length && lines[end] !== "}") end += 1;
+        const length = end - index;
+        const name = `${id(file)}:${match[1]}`;
+        const ceiling = Math.max(BASE, ceilings[name] ?? 0);
+        if (length > ceiling) offenders.push(`${name}: ${length} lines, ceiling ${ceiling}`);
+      }
+    }
+    expect(offenders).toEqual([]);
+  });
+
   it("keeps unused exports from accumulating: a ratchet over the source tree", () => {
     // Ratchet, measured 2026-12-04: 60 exported symbols had no consumer.
     // 2026-12-05, R2 in three passes: the nineteen FUNCTIONS only their own

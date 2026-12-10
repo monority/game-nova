@@ -2,12 +2,8 @@ import { describe, expect, it } from "vitest";
 import { cellKey } from "@/domain/shared/cells.js";
 import { type GameState } from "@/domain/simulation/state.js";
 import { applyCommand } from "@/domain/simulation/commands.js";
-import { stepSimulation, stepTicks } from "@/domain/simulation/tick.js";
-import {
-  harvestAllowsAdmission,
-  housingCapacity,
-  updatePopulation,
-} from "@/domain/population/population.js";
+import { stepTicks } from "@/domain/simulation/tick.js";
+import { housingCapacity, updatePopulation } from "@/domain/population/population.js";
 import { stockedState, freeCell, mustOk, stripToAnchor } from "./helpers.js";
 
 const CONFIG = { seed: "pop-test", width: 16, height: 16 };
@@ -96,109 +92,64 @@ describe("population", () => {
     expect(housingCapacity(state)).toBe(4);
   });
 
-  it("starvation is gradual, feeding stops it, and a granary alone no longer re-grows (Step015/Step055 B, Step166)", () => {
-    const gradual = freshState();
-    twoHomes(gradual);
-    stepTicks(gradual, 2); // the two residences finish building
-    gradual.population = 2; // growth is not this test's subject
-    gradual.resources.water = 10;
-    stepTicks(gradual, 4);
-    expect(gradual.population).toBe(2);
-    gradual.resources.food = 0;
-    stepTicks(gradual, 1); // one unfed tick → one colonist lost
-    expect(gradual.population).toBe(1);
-    gradual.resources.food = 20; // the granary recovers
-    stepTicks(gradual, 1); // fed again: no further loss…
-    expect(gradual.population).toBe(1); // …but a granary is not a harvest
-    expect(harvestAllowsAdmission(gradual, 1)).toBe(false); // the Center's trickle
-    updatePopulation(gradual, 5, 1, 1); // the land pays for the newcomer
-    expect(gradual.population).toBe(2);
-
-    const terminal = freshState();
-    twoHomes(terminal);
-    stepTicks(terminal, 2); // the two residences finish building
-    terminal.resources.water = 10;
-    terminal.population = 2;
-    terminal.resources.food = 0;
-    stepTicks(terminal, 1);
-    expect(terminal.population).toBe(1);
-    // the Center trickle keeps feeding the last colonist → a stall, never a wipe
-    const pops: number[] = [];
-    for (let i = 0; i < 12; i++) {
-      stepSimulation(terminal);
-      pops.push(terminal.population);
-    }
-    expect(Math.max(...pops)).toBeGreaterThanOrEqual(1);
+  it("an unfed tick costs no colonist: the gauge falls, and only 90 ticks below 50 remove one (Step169)", () => {
+    const state = freshState();
+    twoHomes(state);
+    stepTicks(state, 2); // the two residences finish building
+    // Eight beds, eight colonists: admission cannot add anyone, so the only
+    // thing this test measures is what an empty granary does to the village.
+    state.population = housingCapacity(state);
+    state.resources.water = 0;
+    state.resources.food = 0;
+    stepTicks(state, 1);
+    expect(state.population).toBe(10); // Step169: nobody dies of hunger
+    expect(state.satisfaction).toBe(98); // the gauge glides down by two points
+    // Le grenier est vide (un besoin sur trois) : la cible est 53 %, et la
+    // jauge s'y arrête — elle ne tombe pas à zéro, elle glisse jusqu'à sa part.
+    stepTicks(state, 40);
+    expect(state.satisfaction).toBe(53);
+    // Deux cents ticks de grenier vide : la jauge reste à sa part, et pas une
+    // bouche ne s'en va. Le seuil de départ (90 ticks sous 50) est mesuré au
+    // tick près dans `satisfaction.test.ts` ; ici c'est la faim qui est jugée.
+    stepTicks(state, 200);
+    expect(state.population).toBe(10);
   });
 
-  it("admits at exact water balance and refuses one colonist short (Step077)", () => {
+  it("admits on the satisfaction gauge, not on the water served (Step169)", () => {
     const state = freshState();
     stripToAnchor(state);
     state.age = 1; // one house, four beds: the age would give it a fifth
     state.population = 0;
-    // One house is enough for the four beds this test needs (Step167 P2).
     const spot = freeCell(state);
     mustOk(applyCommand(state, { kind: "placeBuilding", type: "residence", x: spot.x, y: spot.y }));
     stepTicks(state, 2); // the residence finishes building
     expect(housingCapacity(state)).toBe(4);
 
     state.population = 2;
-    state.resources.food = 20;
-    // served === population with an empty stock: the old rule (stock > 0)
-    // froze growth here for good. A harvest that pays for the newcomer resumes
-    // it (Step166: the new argument is the HARVEST, not the granary).
-    updatePopulation(state, 3, 2, 2);
+    state.satisfaction = 100; // a content village grows
+    expect(updatePopulation(state)).toBe(true);
     expect(state.population).toBe(3);
-    // one colonist unserved: coverage below 100 %, admission suspended.
-    updatePopulation(state, 6, 3, 2);
+    // An unhappy village does not, even with a bed free and a full granary.
+    state.satisfaction = 49;
+    state.resources.food = 500;
+    state.resources.water = 500;
+    expect(updatePopulation(state)).toBe(false);
     expect(state.population).toBe(3);
   });
 
-  it("pays the newcomer from the harvest, never from the granary (Step166)", () => {
+  it("a full granary does not admit into unhappiness (Step169)", () => {
     const state = freshState();
     twoHomes(state);
     stepTicks(state, 2); // the two residences finish building
     state.population = 1;
-    state.resources.food = 500; // a full granary changes nothing
+    state.resources.food = 500;
     state.resources.water = 500;
-    expect(harvestAllowsAdmission(state, 1)).toBe(false); // 1 < 1 + 1
-    updatePopulation(state, 1, 1, 1);
+    state.satisfaction = 30;
+    expect(updatePopulation(state)).toBe(false);
     expect(state.population).toBe(1);
-    updatePopulation(state, 2, 1, 1); // the land pays for the newcomer
+    state.satisfaction = 70; // the gauge is the gate, and nothing else
+    expect(updatePopulation(state)).toBe(true);
     expect(state.population).toBe(2);
-  });
-
-  it("stops at the harvest, not at the beds — the E1 famine, closed (Step166)", () => {
-    // The shipped board gathers 11/tick. Six extra houses open 16 beds; the old
-    // rule grew to them, emptied the granary and lost a colonist by tick 10
-    // (Step165 §10.1, E1). The law now stops the colony where the land does.
-    const state = freshState();
-    for (let i = 0; i < 6; i++) {
-      const spot = freeCell(state);
-      mustOk(
-        applyCommand(state, { kind: "placeBuilding", type: "residence", x: spot.x, y: spot.y }),
-      );
-    }
-    stepTicks(state, 2); // the houses finish building
-    // Step167 P2: the fixture is Age 2, where every house sleeps five — the
-    // plateau's ten and the six added are eighty beds. The beds are no longer
-    // the wall; the harvest is.
-    expect(housingCapacity(state)).toBe(80);
-    state.population = 10; // the shipped colony, before a house was added
-    state.resources.food = 60; // the shipped granary
-    let previous = state.population;
-    let losses = 0;
-    for (let i = 0; i < 12; i++) {
-      stepSimulation(state);
-      if (state.population < previous) losses += 1;
-      previous = state.population;
-    }
-    expect(losses).toBe(0); // the growth never overshot the land
-    // Step167-bis : cinq huttes à 5/tick plus le filet du Centre font 26
-    // bouches nourries — la colonie s'arrête à 22 pendant la fenêtre mesurée,
-    // jamais en perdant quelqu'un.
-    expect(state.population).toBe(22); // exactly what the land feeds
-    expect(state.resources.food).toBeGreaterThan(0);
   });
 
 });

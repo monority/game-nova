@@ -7,7 +7,8 @@ import {
   projectedExtraction,
   stonePerQuarry,
 } from "@/domain/production/extraction.js";
-import { staffingDecision, villageAccessCells, type StaffingDecision } from "@/domain/jobs/jobs.js";
+import { staffingDecision, type StaffingDecision } from "@/domain/jobs/jobs.js";
+import { villageAccessCells } from "@/domain/jobs/jobs.access.js";
 import { groundInReach } from "@/domain/production/gathering.js";
 import { isRestingForTools } from "@/domain/building/tools.js";
 

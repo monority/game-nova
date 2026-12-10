@@ -1,7 +1,8 @@
 import type { GameState } from "@/domain/simulation/state.js";
 import type { Building } from "@/domain/building/building.js";
 import type { BuildingType } from "@/content/buildings.js";
-import { staffingDecision, staffingOrder } from "@/domain/jobs/jobs.js";
+import { staffingDecision } from "@/domain/jobs/jobs.js";
+import { staffingOrder } from "@/domain/jobs/jobs.access.js";
 import {
   buildingActivity,
   type BuildingActivityReason,

@@ -44,12 +44,12 @@ function mutating(
 }
 
 describe("save format", () => {
-  it("is SAVE_VERSION 26", () => {
+  it("is SAVE_VERSION 27", () => {
     // v23 (D7, 2026-11-21): the tool stock and the wear flag.
     // v25 (Step152, 2026-12-04): the foraging grounds the opening seeds.
     // v26 (Step158 lot C, 2026-12-07): the population the current age began
     // with, read by the end-of-age bilan.
-    expect(SAVE_VERSION).toBe(26);
+    expect(SAVE_VERSION).toBe(27);
   });
 
   it("keeps the age-start population, and never invents a loss in an older save", () => {

@@ -159,7 +159,13 @@ export const BUILDING_DEFINITIONS: Record<BuildingType, BuildingDefinition> = {
     displayNamePlural: "Camps de bûcherons",
     constructionTicks: 2,
     moneyCost: 0,
-    woodCost: 2,
+    // Step169 (propriétaire, 2026-12-09) : GRATUIT. C'est la seule construction
+    // à prix nul du catalogue, et c'est le sens de l'âge 1 : couper est le
+    // premier geste, donc il ne peut jamais être refusé. Un camp payé laissait
+    // une colonie sans bois dépendre du seul filet du Centre (1/tick),
+    // c'est-à-dire attendre ; l'âge doit commencer par un geste, pas par une
+    // attente.
+    woodCost: 0,
     plankCost: 0,
     stoneCost: 0,
     waterCost: 0,
@@ -281,62 +287,4 @@ export function buildingMaterialCost(
     return { wood: 0, planks: definition.woodCost };
   }
   return { wood: definition.woodCost, planks: definition.plankCost };
-}
-
-/**
- * What one road cell costs, from Age 3 on.
- *
- * Age 1 lays trampled paths for nothing: money does not exist before Age 2
- * (owner, 2026-12-04). Age 2 lays them for nothing too (owner, 2026-12-05 :
- * « les routes seront dispo plus tard pour améliorer la vitesse mais en âge
- * simple ce n'est pas nécessaire ») : la route de base est un CHEMIN, pas un
- * ouvrage, et elle est de toute façon obligatoire pour staffer un atelier — la
- * facturer à l'âge où la colonie arrive sans un sou la privait de tout moyen
- * de construire. Ce qui s'achète plus tard, c'est la route qui améliore la
- * vitesse (pavés, `cobbledRoads`), pas le sentier.
- */
-export const ROAD_MONEY_COST_PER_CELL = 5;
-
-/** L'âge à partir duquel une cellule de route se paie. */
-const ROAD_PRICE_START_AGE = 3;
-
-export function roadMoneyCostPerCell(state: { age: number }): number {
-  return state.age >= ROAD_PRICE_START_AGE ? ROAD_MONEY_COST_PER_CELL : 0;
-}
-
-interface ResidenceLevelDefinition {
-  level: number;
-  /** Colonists this house sleeps at that level. */
-  housing: number;
-}
-
-/**
- * The residence ladder (Step167 P2, owner decision D4): a house sleeps four,
- * five, then six colonists — one rung per age. The level is NO LONGER BOUGHT:
- * the village grows and its houses grow with it (`writeResidenceLevels`, tick
- * phase). The price of a bed is therefore always one house, 3 wood, exactly as
- * the owner asked ("maisons à 4 lits", "payées en bois").
- *
- * The old ladder sold 1 → 2 → 3 slots for stone and tools, which only made
- * sense while a house held one colonist: an upgrade priced above a new house
- * is a trap dressed as progress. With four slots at the first rung, housing is
- * no longer the constraint — food and water are — and the age sets the rest.
- */
-export const RESIDENCE_LEVELS: readonly ResidenceLevelDefinition[] = [
-  { level: 1, housing: 4 },
-  { level: 2, housing: 5 },
-  { level: 3, housing: 6 },
-];
-
-/** The level a house is built at, and the last one it can reach. */
-export const RESIDENCE_STARTING_LEVEL = 1;
-export function maxResidenceLevel(): number {
-  return RESIDENCE_LEVELS.length;
-}
-
-/** The definition for a level, or undefined when the level does not exist. */
-export function residenceLevelDefinition(
-  level: number,
-): ResidenceLevelDefinition | undefined {
-  return RESIDENCE_LEVELS.find((definition) => definition.level === level);
 }

@@ -28,15 +28,18 @@ test.describe("NOVA smoke", () => {
     expect(state.tick).toBeGreaterThanOrEqual(3);
     expect(Object.keys(state.buildings)).toHaveLength(0);
     expect(state.population).toBe(5);
-    expect(state.resources.wood).toBe(60); // the kit's timber, untouched
+    // Step169 : le kit ne ships plus de bois — le camp de bûcherons est gratuit,
+    // et le Centre ramasse la première bûche de sa clairière.
+    expect(state.resources.wood).toBe(0);
     // Age 1 is the stone age (owner, 2026-12-04): no treasury, no taxes and no
     // upkeep — money starts at 0 and the opening neither earns nor spends any.
     // Re-pinned 2026-12-04 (Step153): this asserted "10 taxes beat upkeep" from
     // the money era, which no longer exists before Age 2.
     expect(state.resources.money).toBe(0);
-    expect(state.resources.wood).toBeGreaterThan(0); // the Age-1 currency
     expect(state.resources.planks).toBe(0); // planks need the workshop (Age 2)
-    expect(state.resources.food).toBeGreaterThan(0);
+    // Step169 : rien à manger au tick 3 non plus — la nourriture se ramasse, et
+    // la jauge de satisfaction dit le manque sans tuer personne.
+    expect(state.resources.food).toBe(0);
 
     // Step065: the market left with the money trade — no palette entry at any age
     await expect(page.locator("button[data-build-type='market']")).toHaveCount(0);

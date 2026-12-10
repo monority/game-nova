@@ -29,15 +29,15 @@ describe("storage capacity (Step031)", () => {
   it("counts operational warehouses only, gates on planks, and reaches the stats surface", () => {
     const state = freshState();
     const id = placeWarehouse(state);
-    // Step167-bis: the base granary is a discovery reserve (2 400 food,
-    // 1 600 water); one warehouse adds 600 / 400.
-    expect(foodCapacity(state)).toBe(3000);
-    expect(waterCapacity(state)).toBe(2000);
-    expect(getColonyStats(state)).toMatchObject({ foodCapacity: 3000, waterCapacity: 2000 });
+    // Step169: the base reserve is ONE SEASON at the Age-1 door (20 mouths x
+    // 30 ticks = 600), food and water alike; one warehouse adds 600 / 400.
+    expect(foodCapacity(state)).toBe(1200);
+    expect(waterCapacity(state)).toBe(1000);
+    expect(getColonyStats(state)).toMatchObject({ foodCapacity: 1200, waterCapacity: 1000 });
 
     mustOk(applyCommand(state, { kind: "setBuildingActive", id, active: false }));
-    expect(foodCapacity(state)).toBe(2400);
-    expect(waterCapacity(state)).toBe(1600);
+    expect(foodCapacity(state)).toBe(600);
+    expect(waterCapacity(state)).toBe(600);
 
     const building = freshState();
     stripToAnchor(building);
@@ -45,7 +45,7 @@ describe("storage capacity (Step031)", () => {
     building.resources.planks = 10;
     const spot = freeCell(building);
     mustOk(applyCommand(building, { kind: "placeBuilding", type: "warehouse", x: spot.x, y: spot.y }));
-    expect(foodCapacity(building)).toBe(2400); // under construction adds nothing
+    expect(foodCapacity(building)).toBe(600); // under construction adds nothing
 
     const broke = freshState();
     stripToAnchor(broke);
@@ -60,21 +60,21 @@ describe("storage capacity (Step031)", () => {
   it("discards overflow, clamps after consumption, and never exceeds capacity", () => {
     const overflow = freshState();
     stripToAnchor(overflow);
-    overflow.resources.food = 2500;
-    overflow.resources.water = 1700;
+    overflow.resources.food = 700;
+    overflow.resources.water = 700;
     expect(clampStorage(overflow)).toEqual({ foodWasted: 100, waterWasted: 100 });
-    expect(overflow.resources).toMatchObject({ food: 2400, water: 1600 });
+    expect(overflow.resources).toMatchObject({ food: 600, water: 600 });
 
     const pinned = freshState();
     stripToAnchor(pinned);
     pinned.population = 0; // no consumption: pure production vs cap
-    pinned.resources.food = 2400;
-    pinned.resources.water = 1600;
+    pinned.resources.food = 600;
+    pinned.resources.water = 600;
     stepTicks(pinned, 1); // colony-center trickle +1, then clamp
     // Step101: conservation needs inhabitants, and this colony has none, so
-    // the 2 401 units are clamped to the cap untouched: the granary pins at
-    // 2 400. Water is unchanged (no degradation) and pins at 1 600 the same way.
-    expect(pinned.resources).toMatchObject({ food: 2400, water: 1600 });
+    // the 601 units are clamped to the cap untouched: the granary pins at
+    // 600. Water is unchanged (no degradation) and pins at 600 the same way.
+    expect(pinned.resources).toMatchObject({ food: 600, water: 600 });
 
     const grown = freshState();
     stepTicks(grown, 50);

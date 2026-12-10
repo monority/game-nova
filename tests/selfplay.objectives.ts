@@ -1,6 +1,6 @@
 import type { GameState } from "@/domain/simulation/state.js";
 import { housingCapacity } from "@/domain/population/population.js";
-import { maxResidenceLevel, residenceLevelDefinition } from "@/content/buildings.js";
+import { maxResidenceLevel, residenceLevelDefinition } from "@/content/residence.js";
 import { FOOD_PER_COLONIST_PER_TICK } from "@/domain/production/production.js";
 import { FOOD_RESERVE_TICKS } from "@/domain/storage/reserve.js";
 

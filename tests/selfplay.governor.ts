@@ -5,12 +5,8 @@ import { applyCommand } from "@/domain/simulation/commands.js";
 import { stepTicks, type TickFlows } from "@/domain/simulation/tick.js";
 import type { IndustryAllocationPolicy } from "@/domain/jobs/jobs.js";
 import { allRoadCells } from "@/domain/road/road.js";
-import {
-  BUILDING_DEFINITIONS,
-  buildingMaterialCost,
-  roadMoneyCostPerCell,
-  type BuildingType,
-} from "@/content/buildings.js";
+import { BUILDING_DEFINITIONS, buildingMaterialCost, type BuildingType } from "@/content/buildings.js";
+import { roadMoneyCostPerCell } from "@/content/roads.js";
 import {
   FOOD_PER_COLONIST_PER_TICK,
   foodProductionPerTick,
@@ -21,9 +17,8 @@ import { canAdvanceAge } from "@/domain/progression/progression.js";
 import { moneyExists } from "@/domain/economy/economy.js";
 import { foodCapacity, waterCapacity } from "@/domain/storage/storage.js";
 import { housingCapacity } from "@/domain/population/population.js";
-import { COMFORT_POPULATION_PER_PARK } from "@/domain/population/satisfaction.js";
 import { isActive } from "@/domain/building/building.js";
-import { maxResidenceLevel, residenceLevelDefinition } from "@/content/buildings.js";
+import { maxResidenceLevel, residenceLevelDefinition } from "@/content/residence.js";
 import { canPay, retireDeadHuts } from "./selfplay.stoneage.js";
 import { applyMothballBands, type MothballReport } from "./selfplay.mothballs.js";
 import { growthGroups, groupOf, planOrder, type GrowthDeps } from "./selfplay.growth.js";
@@ -1453,6 +1448,13 @@ export interface PlayOptions {
    * pose lui-même son Centre. Défaut `d2`, donc aucun appelant existant ne bouge.
    */
   opening?: "d2" | "village";
+  /**
+   * Plafond d'âge, pour un banc qui veut RESTER dans un âge au lieu de
+   * traverser le jeu. `undefined` (défaut) garde la politique du joueur —
+   * `village` joue les trois âges ; `1` tient l'âge 1 indéfiniment, ce qu'il
+   * faut pour mesurer l'économie de départ sur la longueur.
+   */
+  advanceCeiling?: number;
 }
 
 export function playGame({
@@ -1532,6 +1534,7 @@ export function playGame({
   // quatre ateliers pour la banque, la pollution atteint 64 et le village meurt
   // d'air ; avec `grow`, il tient 70 bouches à 100 % (plan §14.3).
   opening = "d2" as "d2" | "village",
+  advanceCeiling,
   bankingRule = (opening === "village" ? "grow" : "shipped") as "shipped" | "grow",
   // P0 (2026-12-04) : le joueur déménage-t-il son camp quand sa pile est morte ?
   // Défaut FAUX, donc aucun pin des Steps 032–151 ne bouge : c'est le banc qui
@@ -1806,7 +1809,11 @@ export function playGame({
     // satisfaction et ne franchit jamais l'âge 3 — le banc s'arrête sur sa
     // propre posture, pas sur une loi du jeu.
     const mayAdvance =
-      opening === "village" || tuning.advance === "opportunist" ? state.age < 3 : state.age === 1;
+      advanceCeiling === undefined
+        ? opening === "village" || tuning.advance === "opportunist"
+          ? state.age < 3
+          : state.age === 1
+        : state.age < advanceCeiling;
     // Step167 P5 : on ne franchit pas une porte qu'on ne tiendra pas. L'âge
     // suivant écrit un niveau de plus sur TOUTES les maisons (4 → 5 lits à
     // l'âge 2), donc les bouches gagnées arrivent d'un coup : le joueur attend
@@ -1821,7 +1828,8 @@ export function playGame({
     // ne tiendra pas — c'est la règle de l'eau, étendue au besoin neuf.
     const parks = countType(state, "park");
     const parksHoldNextAge =
-      state.age + 1 < 3 || parks * COMFORT_POPULATION_PER_PARK >= nextAgeBeds;
+      state.age + 1 < 3 ||
+      parks * state.rules.needs.comfortPopulationPerPark >= nextAgeBeds;
     if (canAdvanceAge(state) && mayAdvance && waterHoldsNextAge && parksHoldNextAge) {
       mark("ready");
       mustOk(applyCommand(state, { kind: "advanceAge" }));

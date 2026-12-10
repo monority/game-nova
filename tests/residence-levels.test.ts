@@ -15,7 +15,7 @@ import {
   residenceUpkeepDue,
   writeResidenceLevels,
 } from "@/domain/building/residence.js";
-import { RESIDENCE_LEVELS } from "@/content/buildings.js";
+import { RESIDENCE_LEVELS } from "@/content/residence.js";
 import { parseSave, serialize } from "@/application/persistence/save.js";
 import { getColonyStats } from "@/application/queries/stats.js";
 

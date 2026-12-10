@@ -7,8 +7,7 @@ import {
   pollutionFlows,
   pollutionTicksToAdmissionBlock,
 } from "@/domain/environment/environment.js";
-import { harvestAllowsAdmission, housingCapacity } from "@/domain/population/population.js";
-import { foodProductionPerTick } from "@/domain/production/production.js";
+import { housingCapacity } from "@/domain/population/population.js";
 import type { Alert } from "./types.js";
 
 /**
@@ -35,11 +34,13 @@ export function environmentAlerts(state: GameState): Alert[] {
   if (
     admissionGate(state).blocked &&
     state.population < housingCapacity(state) &&
-    // Step166: the food half of the gate is the domain's predicate, read on the
-    // coming tick's harvest (farms + huts + the Center). The alert used to own
-    // a copy of it (`food > 0`) and would have stated a rule the population
-    // phase no longer applies.
-    harvestAllowsAdmission(state, foodProductionPerTick(state))
+    // Step169: the air is its own gate, and it is the one this line explains.
+    // It no longer waits on the satisfaction gauge: bad air SETS satisfaction
+    // to zero (`needs.ts`), so requiring a content village here would make the
+    // line unreachable — the mood line would speak and the cause would stay
+    // silent. A free bed is the only other condition: with no bed, growth is
+    // blocked by housing and this line would name the wrong cause.
+    true
   ) {
     alerts.push({
       severity: "warning",

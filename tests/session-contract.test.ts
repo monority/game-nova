@@ -68,17 +68,20 @@ function research(state: GameState, techId: string): void {
 const TECHS = ["cropRotation", "masonry"] as const;
 
 describe("session contract (docs/game/12-SESSION-CONTRACT.md)", () => {
-  it("passive line: 120 ticks with the five starting colonists, none lost", () => {
+  it("passive line: 120 ticks cost exactly one colonist, announced by the gauge (Step169)", () => {
     const state = boot();
     const floor = runTicks(state, SESSION_TICKS);
 
     expect(state.tick).toBe(SESSION_TICKS);
-    expect(floor, "a colonist was lost without a single command").toBe(START_KIT.population);
-    expect(state.population).toBe(START_KIT.population);
-    // Nothing built, so nobody has a roof — the bar is the tutorial's 0 %, and
-    // the discontent countdown (240 ticks) has not reached a departure yet.
+    // Step169: the village ships nothing, so a player who does nothing sits at
+    // 0 % and the gauge announces the departure before it happens. One colon
+    // leaves at tick 91 — never a wipe, and never a surprise.
+    expect(floor, "a passive village lost more than one colonist").toBe(START_KIT.population - 1);
+    expect(state.population).toBe(START_KIT.population - 1);
     expect(state.satisfaction).toBe(0);
-    expect(state.resources.food).toBeGreaterThan(0);
+    // Nothing is produced and five mouths eat the Center's trickle: the granary
+    // is empty, and nobody dies of it (Step169).
+    expect(state.resources.food).toBe(0);
   });
 
   it("active line: the player opens the Age-1 gate within the first season", () => {
@@ -91,6 +94,9 @@ describe("session contract (docs/game/12-SESSION-CONTRACT.md)", () => {
       stopEarly: true,
       config: SHIPPED_WORLD_CONFIG,
       tickBudget: SESSION_TICKS,
+      // The Age-1 door asks 20 people; the governor's default cap (14 beds) is
+      // the old D2 size and would measure a door that cannot open.
+      housingCap: 24,
       tuning: SHIPPED_TUNING,
       onTick: (tickState) => {
         if (!gate.state && canAdvanceAge(tickState)) gate.state = structuredClone(tickState);
@@ -124,7 +130,7 @@ describe("session contract (docs/game/12-SESSION-CONTRACT.md)", () => {
     const state = boot();
     runTicks(state, SESSION_TICKS);
 
-    expect(state.population).toBe(START_KIT.population);
+    expect(state.population).toBe(START_KIT.population - 1);
     expect(canAdvanceAge(state)).toBe(false);
     expect(applyCommand(state, { kind: "advanceAge" }).ok).toBe(false);
   });
@@ -132,9 +138,10 @@ describe("session contract (docs/game/12-SESSION-CONTRACT.md)", () => {
   it("the village is required: research alone never finishes the gate", () => {
     const state = boot();
     const day0 = Object.keys(state.buildings).sort();
-    // Buy whatever the timber permits, tick after tick. The village ships 60
-    // wood and cuts none, so both Age-1 technologies are affordable — and they
+    // Step169: the village ships no timber at all, so the fixture funds the
+    // research it is about. Both Age-1 technologies are affordable — and they
     // change neither the people nor the roofs the door asks about.
+    state.resources.wood = 60;
     const bought: string[] = [];
     for (let i = 0; i < SESSION_TICKS; i++) {
       const next = TECHS.find((tech) => !state.researchedTechs.includes(tech));
@@ -148,7 +155,10 @@ describe("session contract (docs/game/12-SESSION-CONTRACT.md)", () => {
 
     expect(Object.keys(state.buildings).sort(), "a building was built").toEqual(day0);
     expect(bought.length, "no technology was affordable").toBeGreaterThan(0);
-    expect(state.population).toBe(START_KIT.population);
+    // Step169 : la recherche ne nourrit personne. Sans ferme ni puits la jauge
+    // tombe à zéro et, au bout de 90 ticks, un colon s'en va — la colonie perd
+    // une bouche, et la porte reste fermée pour autant.
+    expect(state.population).toBe(START_KIT.population - 1);
     expect(canAdvanceAge(state), "research alone opened the gate").toBe(false);
   });
 });

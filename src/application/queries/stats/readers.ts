@@ -2,14 +2,16 @@ import type { GameState } from "@/domain/simulation/state.js";
 import {
   commercePerTick,
   connectedWorkshops,
-  crowdingCostPerTick,
   maintenancePerTick,
   operationalBuildingCount,
   taxesPerTick,
-  waterEmergencyCostPerTick,
 } from "@/domain/economy/economy.js";
+import {
+  crowdingCostPerTick,
+  waterEmergencyCostPerTick,
+} from "@/domain/economy/economy.bills.js";
 import { plankThroughput } from "@/domain/production/transformation.js";
-import { housingCapacity, ticksUntilWaterDeparture } from "@/domain/population/population.js";
+import { housingCapacity } from "@/domain/population/population.js";
 import {
   satisfactionPalier,
   ticksUntilDiscontentDeparture,
@@ -30,7 +32,7 @@ import { waterProductionPerTick, workingFarms } from "@/domain/production/produc
 import { workingGatheringHuts } from "@/domain/production/gathering.js";
 import { ticksUntilToolBill, toolReserveTarget } from "@/domain/building/tools.js";
 import { waterPressureLevel, waterServed } from "@/domain/water/water.js";
-import { forecastFoodReserve, forecastLeanSeason } from "@/domain/storage/reserve.js";
+import { forecastFoodReserve, forecastLeanSeason } from "@/domain/storage/reserve.forecast.js";
 import type { TickFlows } from "@/domain/simulation/tick.js";
 import type { BuildingActivityReason } from "@/domain/building/activity.js";
 import { BUILDING_DEFINITIONS, type BuildingType } from "@/content/buildings.js";
@@ -146,7 +148,6 @@ type SurvivalStats = Pick<
   | "waterUnserved"
   | "waterEmergencyCostPerTick"
   | "waterCrisisTicks"
-  | "waterDepartureTicksAway"
 >;
 
 /** Food, water, season: the four things that end a colony. */
@@ -177,11 +178,10 @@ export function readSurvival(state: GameState, flows: TickFlows | undefined, inp
     waterCoveragePercent:
       state.population === 0 ? 100 : Math.round((100 * servedWater) / state.population),
     waterPressure: state.waterPressure,
-    waterPressureLevel: waterPressureLevel(state.waterPressure),
+    waterPressureLevel: waterPressureLevel(state.waterPressure, state.rules.water),
     waterUnserved: Math.max(0, state.population - servedWater),
     waterEmergencyCostPerTick: waterBill,
     waterCrisisTicks: state.waterCrisisTicks,
-    waterDepartureTicksAway: ticksUntilWaterDeparture(state),
   };
 }
 
@@ -205,7 +205,10 @@ export function readPeople(state: GameState, inputs: StatsInputs): PeopleStats {
     population: state.population,
     housingCapacity: housingCapacity(state),
     satisfaction: state.satisfaction,
-    satisfactionPalier: satisfactionPalier(state.satisfaction),
+    satisfactionPalier: satisfactionPalier(
+      state.satisfaction,
+      state.rules.satisfaction.discontentThreshold,
+    ),
     discontentTicksAway: ticksUntilDiscontentDeparture(state),
     staffedWorkplaces: overview.staffed,
     eligibleWorkplaces: overview.eligible,

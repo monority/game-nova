@@ -80,10 +80,12 @@ describe("village start (step 167)", () => {
     expect(Object.keys(state.buildings)).toHaveLength(0);
     expect(state.population).toBe(START_KIT.population);
     expect(state.population).toBe(5);
-    // Step167-bis : le kit est une réserve de découverte, pas le plafond.
-    expect(state.resources.wood).toBe(60);
-    expect(state.resources.food).toBe(1200);
-    expect(state.resources.water).toBe(800);
+    // Step169 : le kit est 0 / 0 / 0 — « au début on a rien ». Le camp de
+    // bûcherons est gratuit, et le Centre rend 1 bois/tick : la colonie peut
+    // toujours repartir.
+    expect(state.resources.wood).toBe(0);
+    expect(state.resources.food).toBe(0);
+    expect(state.resources.water).toBe(0);
     // Nothing is wasted at the first tick: the caps are wider than the kit.
     expect(state.resources.food).toBeLessThan(foodCapacity(state));
     expect(state.resources.water).toBeLessThan(waterCapacity(state));
@@ -106,8 +108,8 @@ describe("village start (step 167)", () => {
     expect(center.status).toBe("operational");
     expect(center.constructionTicksLeft).toBe(0);
     // Free: the kit and the land are untouched by the pose.
-    expect(state.resources.wood).toBe(60);
-    expect(state.resources.food).toBe(1200);
+    expect(state.resources.wood).toBe(0);
+    expect(state.resources.food).toBe(0);
     expect(state.foodDeposits).toEqual(before.foodDeposits);
   });
 
@@ -229,11 +231,11 @@ describe("village start (step 167)", () => {
     const spot = freeCellFor(state);
     mustOk(applyCommand(state, { kind: "placeBuilding", type: "colonyCenter", x: spot.x, y: spot.y }));
 
+    // Step169: the kit ships no timber at all, so the fixture funds the loop it
+    // measures — five houses (15), one well (5), two huts (4) = 24 wood.
+    state.resources.wood = 30;
     // Five houses for five mouths: the roof is a need (Step167 P3), and the
-    // ladder still gives ONE bed per house. The plan's "two houses" is written
-    // for the four-bed law of P2; this test writes the law that actually runs,
-    // so it stays true either way — five houses house five colonists under
-    // both ladders. Fifteen wood out of the thirty the kit grants.
+    // ladder gives four beds per house from the first age.
     for (let i = 0; i < 5; i++) {
       const cell = freeCellFor(state);
       mustOk(applyCommand(state, { kind: "placeBuilding", type: "residence", x: cell.x, y: cell.y }));

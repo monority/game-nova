@@ -3,7 +3,8 @@ import type { TickFlows } from "@/domain/simulation/tick.js";
 import { cellKey, orthogonalNeighbors } from "@/domain/shared/cells.js";
 import { isActive } from "@/domain/building/building.js";
 import { isRestingForTools } from "@/domain/building/tools.js";
-import { isEligibleWorkplace, staffingDecision } from "@/domain/jobs/jobs.js";
+import { staffingDecision } from "@/domain/jobs/jobs.js";
+import { isEligibleWorkplace } from "@/domain/jobs/jobs.access.js";
 import { allRoadCells } from "@/domain/road/road.js";
 
 /**
