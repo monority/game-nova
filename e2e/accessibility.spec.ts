@@ -73,6 +73,28 @@ test.describe("accessibility (Tier2)", () => {
     // race the second announcement, not the rule.
     await expect(announcer).toContainText("Grenier :");
     await expect(announcer).toContainText("Village mécontent");
+    // The observation window is BOUNDED, and the fixture is made stable inside
+    // it (2026-12-10; 6 of 6 repeats were red before). Two causes, one shape:
+    // the village has no producer, so the granary drains 5/tick and its
+    // spoilage line only exists while the stock sits above the floor its rate
+    // crosses — read seconds after the waits above it hovered at the boundary
+    // and legitimately vanished, which is a KIND change, so the live region was
+    // right to speak and the assertion was comparing against a stale list. The
+    // fix tops the granary back to its cap (a whole unit of spoilage every
+    // tick, no boundary to cross) and drops the clock to 1x so the whole window
+    // spans two ticks instead of a second of 8x.
+    await pause(page);
+    await page.evaluate(() => {
+      window.__nova!.getState().resources.food = 600;
+    });
+    // One tick at 1x so the panel is read on the refilled granary, not on the
+    // render that preceded the refill.
+    const before = await page.evaluate(() => window.__nova!.getState().tick);
+    await page.getByRole("button", { name: "1x", exact: true }).click();
+    await expect
+      .poll(async () => page.evaluate(() => window.__nova!.getState().tick), { timeout: 5_000 })
+      .toBeGreaterThan(before);
+    await pause(page);
     const [first, seen] = await page.evaluate(() => {
       const a = document.querySelector("[data-announcer='alerts']")?.textContent ?? "";
       const v = document.querySelector("#stats [data-section='alerts']")?.textContent ?? "";
@@ -84,6 +106,7 @@ test.describe("accessibility (Tier2)", () => {
     // stable. Compare the VISUAL panel with its own previous text, never with
     // the announcer: the two surfaces use different separators, so a
     // cross-surface comparison "changes" without any number moving.
+    await page.getByRole("button", { name: "1x", exact: true }).click();
     await expect
       .poll(async () => ((await visual.textContent()) ?? "").trim(), { timeout: 5_000 })
       .not.toBe(seen);
