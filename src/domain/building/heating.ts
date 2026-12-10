@@ -60,18 +60,22 @@ function activeHouses(state: GameState): number {
 }
 
 /**
- * Bois que le feu ne prend JAMAIS : le prix d'une maison par maison active.
+ * Part de la pile que le feu ne prend JAMAIS : l'autre moitié reste au chantier
+ * et aux planches.
  *
- * Mesuré (2026-12-10) : sans cette réserve, la chaleur vide la pile de bois des
- * colonies pauvres à chaque hiver, et cinq gardes de posture du banc self-play
- * changeaient de valeur — la chaîne des planches n'avait plus de tampon. Une
- * règle qui empêche de construire pour se chauffer n'est pas « non punitive »,
- * elle est bloquante. Le feu consomme donc le SURPLUS : une maison garde de quoi
- * s'en construire une autre (le prix d'une maison à l'âge 1), et l'hiver ne met
- * jamais le chantier à zéro. Aucune valeur de jeu n'est touchée : c'est une
- * borne de prélèvement, pas un rendement.
+ * Step175 (mesuré le 2026-12-10) : la règle précédente — une réserve de 3 bois
+ * PAR MAISON, donc 42 bois pour 14 maisons — rendait le chauffage VACANT. Sur
+ * les deux lignes de référence (D2 et village, 400 ticks), la colonie vit avec
+ * 1 à 6 bois : elle était sous la réserve à **90 ticks d'hiver sur 90**, et le
+ * feu n'a pas brûlé une seule bûche. Un coût qu'un joueur pauvre ne paie jamais
+ * et qu'un joueur riche paie est à la fois invisible et régressif.
+ *
+ * La borne est donc une PART, pas un prix : le feu prend au plus la moitié de ce
+ * qu'il y a. Elle s'allume à toute richesse (une pile de 6 bois donne 1 bûche),
+ * elle ne peut jamais vider le chantier (la moitié reste), et elle ne dépend
+ * d'aucun prix de bâtiment qu'un rééquilibrage déplacerait.
  */
-export const HEATING_RESERVE_WOOD_PER_HOUSE = 3;
+export const HEATING_MAX_STOCK_SHARE = 0.5;
 
 /** Rounding down is the rule, named once: a partial log is not a log. */
 function demandOf(houses: number, rate: number): number {
@@ -98,11 +102,11 @@ export function burnHeatingWood(state: GameState): HeatingBurn {
   const demand = demandOf(houses, currentSeason(state).heatingWoodPerHousePerTick);
   if (demand === 0) return { houses, demand: 0, burned: 0, warmth: null };
   // The stock is a whole number by construction (deposits are); floor keeps a
-  // hand-edited save from taking a fraction of a log. Only the SURPLUS burns
-  // (`HEATING_RESERVE_WOOD_PER_HOUSE`): the fire never eats the building wood.
+  // hand-edited save from taking a fraction of a log. Only HALF the pile can
+  // burn (`HEATING_MAX_STOCK_SHARE`): the other half stays to the chain.
   const available = Math.max(0, Math.floor(state.resources.wood));
-  const reserve = houses * HEATING_RESERVE_WOOD_PER_HOUSE;
-  const burned = Math.min(demand, Math.max(0, available - reserve));
+  const burnable = Math.floor(available * HEATING_MAX_STOCK_SHARE);
+  const burned = Math.min(demand, burnable);
   state.resources.wood -= burned;
   return { houses, demand, burned, warmth: burned / demand };
 }

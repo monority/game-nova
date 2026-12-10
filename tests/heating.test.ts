@@ -6,7 +6,7 @@ import { stepSimulation, emptyTickFlows } from "@/domain/simulation/tick.js";
 import {
   burnHeatingWood,
   heatingDemand,
-  HEATING_RESERVE_WOOD_PER_HOUSE,
+  HEATING_MAX_STOCK_SHARE,
   type HeatingBurn,
 } from "@/domain/building/heating.js";
 import { satisfactionPercent } from "@/domain/population/satisfaction.js";
@@ -72,30 +72,27 @@ describe("le chauffage lit la saison", () => {
     expect(state.resources.wood).toBe(100 - Math.floor(10 * WINTER_RATE));
   });
 
-  it("ne mange jamais le bois de charpente", () => {
-    // Réserve = le prix d'une maison par maison : sous elle, le feu ne prend
-    // rien — mesuré, sans cette borne l'hiver vidait la pile des colonies
-    // pauvres et cassait la chaîne des planches.
-    const houses = 10;
-    const reserve = houses * HEATING_RESERVE_WOOD_PER_HOUSE;
-    const state = colony(houses, reserve, WINTER_TICK);
+  it("ne mange jamais plus de la moitié de la pile", () => {
+    // Step175 : la borne est une PART, pas un prix par maison. Mesuré (D2 et
+    // village, 400 ticks) : la réserve de 3 bois par maison (42 pour 14
+    // maisons) laissait la colonie sous la borne à 90 ticks d'hiver sur 90 —
+    // le feu ne brûlait jamais. Une part s'allume à toute richesse.
+    const state = colony(10, 3, WINTER_TICK);
     const burn = burnHeatingWood(state);
-    expect(burn.burned).toBe(0);
-    expect(burn.warmth).toBe(0);
-    expect(state.resources.wood).toBe(reserve);
+    expect(burn.burned).toBe(Math.floor(3 * HEATING_MAX_STOCK_SHARE));
+    expect(state.resources.wood).toBeGreaterThanOrEqual(2);
   });
 
-  it("ne prend jamais plus que le surplus, et le dit par la part couverte", () => {
+  it("ne prend jamais plus que sa part, et le dit par la part couverte", () => {
     const state = colony(10, 40, WINTER_TICK);
     const burn = burnHeatingWood(state);
     const demand = Math.floor(10 * WINTER_RATE);
-    expect(burn.burned).toBe(Math.min(demand, 40 - 30));
+    const burnable = Math.floor(40 * HEATING_MAX_STOCK_SHARE);
+    expect(burn.burned).toBe(Math.min(demand, burnable));
     expect(burn.warmth).toBeCloseTo(burn.burned / demand, 6);
-    expect(state.resources.wood).toBeGreaterThanOrEqual(30);
-    // Le feu s'arrête à la réserve de charpente, jamais en dessous.
-    for (let i = 0; i < 10; i++) burnHeatingWood(state);
-    expect(state.resources.wood).toBe(30);
-    expect(burnHeatingWood(state).burned).toBe(0);
+    expect(state.resources.wood).toBe(40 - burn.burned);
+    // La moitié restante est toujours là après le feu.
+    expect(state.resources.wood).toBeGreaterThanOrEqual(20);
   });
 
   it("ignore les maisons au repos ou en chantier", () => {

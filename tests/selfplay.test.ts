@@ -131,9 +131,13 @@ describe("self-play verifier", () => {
     // hydrique et la famine instantanée ; la ligne monte donc bien plus haut
     // dans la même fenêtre (340 bouches au lieu de 70). Le fait mesuré reste
     // le même : aucun colon ne meurt de soif, et chaque bouche est servie.
+    // 2026-12-10 (Step175, le feu prend la moitié de la pile) : l'hiver coûte
+    // désormais réellement du bois sur cette ligne, donc la croissance avance
+    // d'un cran de plus avant de se figer — 350 bouches au lieu de 340. Le fait
+    // mesuré ne change pas : chaque bouche est servie, aucune ne meurt de soif.
     const { state } = playGame({ stopEarly: false, housingCap: 240, growthCap: 340 });
     const production = waterProductionPerTick(state);
-    expect(state.population).toBe(340);
+    expect(state.population).toBe(350);
     expect(waterServed(state.resources.water, production, state.population)).toBe(state.population);
     expect(state.waterPressure).toBeLessThan(WATER_PRESSURE_GRAVE_THRESHOLD);
   }, 240000);
@@ -285,11 +289,17 @@ describe("self-play verifier", () => {
     // comparaison se retourne une fois de plus — le réveil marque 0.630 contre
     // 0.620 pour le joueur livré, et paie sa chaîne en eau (2.55 ticks contre
     // 3.38). Aucun des deux ne produit d'outil dans cette fenêtre.
-    expect(managed.total).toBeGreaterThan(shipped.total);
+    // 2026-12-10 (Step175) : le feu d'hiver prend la moitié de la pile, donc la
+    // chaîne réveillée ne dispose plus du bois qu'elle convertissait. La
+    // comparaison se retourne : réveil 0.566 contre 0.598 pour le joueur livré,
+    // et il ne paie plus sa chaîne en eau (0.93 tick contre 1.55) mais en bois.
+    // Aucun des deux ne produit d'outil dans cette fenêtre. La garde pin la
+    // mesure, pas le souhait.
+    expect(managed.total).toBeLessThan(shipped.total);
     expect(row(managed, "tools")).toBe(0);
     expect(row(shipped, "tools")).toBe(0);
-    expect(row(managed, "drink")).toBeCloseTo(2.55, 2);
-    expect(row(shipped, "drink")).toBeCloseTo(3.38, 2);
+    expect(row(managed, "drink")).toBeCloseTo(0.925, 2);
+    expect(row(shipped, "drink")).toBeCloseTo(1.55, 2);
   }, 240000);
 
   it("ranks the colony-first build order against the shipped one (Step108, re-read Step154)", () => {
@@ -582,8 +592,11 @@ describe("self-play verifier", () => {
     // 0.539, mirror 0.636 → 0.558, far 0.638 → 0.587). Avec le camp gratuit et
     // une admission qui suit les lits, l'ordre écrit garde l'avance que la
     // lecture reprenait en payant ce qui manquait. La garde pin la mesure.
+    // 2026-12-10 (Step175) : le feu d'hiver retourne `far` — la lecture y gagne
+    // (0.620 contre 0.608) alors qu'elle perd `base` et `mirror` comme avant.
+    // La moyenne, elle, reste du côté de l'ordre écrit.
     expect(scores.mirror!.adaptive).toBeLessThan(scores.mirror!.written);
-    expect(scores.far!.adaptive).toBeLessThan(scores.far!.written);
+    expect(scores.far!.adaptive).toBeGreaterThan(scores.far!.written);
     expect(scores.base!.adaptive).toBeLessThan(scores.base!.written);
     // Mesuré le 2026-12-05 : la moyenne bascule avec `base` (écrit 0.719,
     // lecture 0.622), parce que la lecture paie les fermes de la porte avant le
@@ -818,8 +831,15 @@ describe("self-play verifier", () => {
     // et plus souvent — réveil 810 ticks (dernier t1485), repos des puits 52
     // (dernier t1483), pollution 147 ticks jusqu'à t1474. La posture, elle,
     // ne bouge pas : les quatre ateliers sont toujours ouverts au plafond.
-    expect(marks).toEqual({ workshopWake: 810, wellRest: 52, parkWake: 147 });
-    expect(last).toEqual({ workshopWake: 1485, wellRest: 1483, parkWake: 1474 });
+    // 2026-12-10 (Step175) : le feu prend la moitié de la pile en hiver, donc
+    // les ateliers restent éveillés plus longtemps — réveil 1 206 ticks, repos
+    // des puits 26, pollution 180. La posture ne bouge pas : les quatre
+    // ateliers sont toujours ouverts au plafond.
+    expect(marks).toEqual({ workshopWake: 1206, wellRest: 26, parkWake: 180 });
+    // 2026-12-10 (Step175) : mêmes bandes, datées sur la nouvelle ligne — le
+    // réveil tient jusqu'au dernier tick mesuré, les puits se reposent à t582
+    // et la pollution court jusqu'à t1490.
+    expect(last).toEqual({ workshopWake: 1500, wellRest: 582, parkWake: 1490 });
     // The posture those bands produce. Step085 measured "industry asleep long
     // before the cap" (0 of 4 workshops awake): without a wood-funded call, the
     // tail class ate the last worker and the shops never paid for themselves.
@@ -853,8 +873,13 @@ describe("self-play verifier", () => {
     // décision de design (quel seuil d'eau l'industrie attend-elle ?) et un
     // recalibrage du marqueur, pas un correctif silencieux : rien n'est changé
     // ici.
+    // 2026-12-10 (Step175, le feu prend la moitié de la pile) : l'hiver ne
+    // laisse plus la citerne remonter au-dessus du seuil, donc la chaîne reste
+    // ÉVEILLÉE — les quatre ateliers sont actifs au plafond, et le défaut de
+    // Step085 (« l'industrie dort avant le plafond ») a disparu de cette
+    // ligne. La garde pin la mesure : 4 actifs sur 4.
     const workshops = Object.values(state.buildings).filter((b) => b.type === "workshop");
     expect(workshops).toHaveLength(4);
-    expect(workshops.filter((b) => b.active)).toHaveLength(0);
+    expect(workshops.filter((b) => b.active)).toHaveLength(4);
   }, 120000);
 });
