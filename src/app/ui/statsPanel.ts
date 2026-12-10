@@ -29,22 +29,27 @@ interface StatsPanel {
   setStartHint(text: string | null): void;
 }
 
-export function createStatsPanel(callbacks: {
-  onForecastRowClick(resource: SurvivalResource): void;
-  onShowPlayerView(): void;
-}): StatsPanel {
-  const { element } = panel("stats");
-
-  // The view switch sits above everything, including the alerts: a player who
-  // cannot find it is stuck in a cockpit they did not choose.
+/**
+ * The view switch sits above everything, including the alerts: a player who
+ * cannot find it is stuck in a cockpit they did not choose.
+ */
+function mountViewButton(element: HTMLElement, onShowPlayerView: () => void): void {
   const playerButton = document.createElement("button");
   playerButton.type = "button";
   playerButton.className = "nova-btn nova-mode-btn";
   playerButton.dataset.action = "view-player";
   playerButton.textContent = VIEW_MODE_COPY.playerLabel;
   playerButton.title = VIEW_MODE_COPY.playerTitle;
-  playerButton.addEventListener("click", () => callbacks.onShowPlayerView());
+  playerButton.addEventListener("click", () => onShowPlayerView());
   element.appendChild(playerButton);
+}
+
+export function createStatsPanel(callbacks: {
+  onForecastRowClick(resource: SurvivalResource): void;
+  onShowPlayerView(): void;
+}): StatsPanel {
+  const { element } = panel("stats");
+  mountViewButton(element, callbacks.onShowPlayerView);
 
   // Alerts come FIRST (D7, 2026-11-21): the panel scrolls at 60vh and the block
   // sat after every row, so the tool-bill warning was in the DOM and below the

@@ -177,42 +177,52 @@ function parkSites(state: GameState, deposits: Deposits = state.woodDeposits): P
  * walks the real order instead (camps in canonical order, then parks), which is
  * also the order the tick applies.
  */
+/** Phase 3 on a clone: staffed camps in canonical order, then the anchor. */
+function extractOnClone(
+  state: GameState,
+  camps: readonly Building[],
+  anchor: Building | undefined,
+  deposits: Deposits,
+  map: ReturnType<typeof buildLogisticsMap>,
+): number {
+  let taken = 0;
+  for (const camp of camps) {
+    if (!camp.staffed) continue;
+    // The same bound the phase uses, read against the clone as it drains: two
+    // camps on one deposit cannot each count the same remainder twice.
+    const share = projectedExtraction(
+      state,
+      camp,
+      deposits,
+      WOOD_PER_LUMBER_CAMP_PER_TICK,
+      map,
+    );
+    taken += extractAdjacent(deposits, camp.x, camp.y, share);
+  }
+  if (anchor) {
+    taken += extractAdjacent(deposits, anchor.x, anchor.y, WOOD_PER_COLONY_CENTER_PER_TICK);
+  }
+  return taken;
+}
+
+/** The environment phase on a clone: parks tend what the extraction opened. */
+function regrowOnClone(parks: readonly Building[], deposits: Deposits): number {
+  let grown = 0;
+  for (const park of parks) {
+    grown += regrowAdjacent(deposits, park.x, park.y, WOOD_REGROWTH_PER_PARK_PER_TICK);
+  }
+  return grown;
+}
+
 export function forestProjection(state: GameState): ForestProjection {
   const map = buildLogisticsMap(state);
   const camps = woodBuildings(state).filter((b) => b.type === "lumberCamp");
   const anchor = woodBuildings(state).find((b) => b.type === "colonyCenter");
   const parks = parkBuildings(state);
 
-  /** Phase 3 on a clone: staffed camps in canonical order, then the anchor. */
-  const extractInto = (deposits: Deposits): number => {
-    let taken = 0;
-    for (const camp of camps) {
-      if (!camp.staffed) continue;
-      // The same bound the phase uses, read against the clone as it drains:
-      // two camps on one deposit cannot each count the same remainder twice.
-      const share = projectedExtraction(
-        state,
-        camp,
-        deposits,
-        WOOD_PER_LUMBER_CAMP_PER_TICK,
-        map,
-      );
-      taken += extractAdjacent(deposits, camp.x, camp.y, share);
-    }
-    if (anchor) {
-      taken += extractAdjacent(deposits, anchor.x, anchor.y, WOOD_PER_COLONY_CENTER_PER_TICK);
-    }
-    return taken;
-  };
-
-  /** The environment phase on a clone: parks tend what the extraction opened. */
-  const regrowInto = (deposits: Deposits): number => {
-    let grown = 0;
-    for (const park of parks) {
-      grown += regrowAdjacent(deposits, park.x, park.y, WOOD_REGROWTH_PER_PARK_PER_TICK);
-    }
-    return grown;
-  };
+  const extractInto = (deposits: Deposits): number =>
+    extractOnClone(state, camps, anchor, deposits, map);
+  const regrowInto = (deposits: Deposits): number => regrowOnClone(parks, deposits);
 
   const clone = cloneDeposits(state.woodDeposits);
   const extractionPerTick = extractInto(clone);

@@ -32,16 +32,67 @@ export interface SeasonDefinition {
   ticks: number;
   /** The lean season: farms rest as far as the granary allows. */
   lean: boolean;
+  /**
+   * Bois brûlé par maison active et par tick pour se chauffer (Step173).
+   *
+   * Step173 (propriétaire, 2026-12-10) : « le bois peut être utilisé pour
+   * chauffer les habitations en hiver. En été, la consommation de bois est
+   * moindre car il n'y a pas besoin de chauffer. » Le taux vit donc DANS la
+   * saison, pas dans une condition « if winter » recopiée aux quatre coins :
+   * ajouter une saison ou retoucher l'hiver est une ligne de données.
+   *
+   * Mesuré sur la ligne d'âge 1 du banc (13 maisons au premier hiver, ~10
+   * bois/tick produits) : un feu d'hiver coûte 13/tick — plus que la coupe,
+   * donc la pile fond et l'hiver se prépare. **Hors hiver, le taux est zéro,
+   * et c'est une mesure, pas une facilité** : un quart de bûche par maison
+   * (2/tick dès le premier tick, dix maisons) brûlait la clairière de 60 bois
+   * semée par le Centre avant que le camp soit staffé ; la colonie ne montait
+   * plus (self-play bloqué à 40 bouches, plus d'âge 2). On ne chauffe pas en
+   * été — la phrase du propriétaire le dit elle-même — et l'ouverture reste
+   * intacte : le premier feu s'allume au premier hiver, quand le bois existe.
+   */
+  heatingWoodPerHousePerTick: number;
 }
 
 export const SEASON_LENGTH_TICKS = 30;
 
 /** Canonical order; the year starts at `tick` 0 in the first entry. */
 export const SEASONS: readonly SeasonDefinition[] = [
-  { id: "spring", label: "Printemps", ticks: SEASON_LENGTH_TICKS, lean: false },
-  { id: "summer", label: "Été", ticks: SEASON_LENGTH_TICKS, lean: false },
-  { id: "autumn", label: "Automne", ticks: SEASON_LENGTH_TICKS, lean: false },
-  { id: "winter", label: "Hiver", ticks: SEASON_LENGTH_TICKS, lean: true },
+  {
+    id: "spring",
+    label: "Printemps",
+    ticks: SEASON_LENGTH_TICKS,
+    lean: false,
+    heatingWoodPerHousePerTick: 0,
+  },
+  {
+    id: "summer",
+    label: "Été",
+    ticks: SEASON_LENGTH_TICKS,
+    lean: false,
+    // No fire in summer: measured, a quarter-log per house from tick 1 burned
+    // the 60-wood clearing the Center seeds before the camp was staffed, and
+    // the colony stopped growing (self-play stuck at 40 mouths, no Age 2).
+    heatingWoodPerHousePerTick: 0,
+  },
+  {
+    id: "autumn",
+    label: "Automne",
+    ticks: SEASON_LENGTH_TICKS,
+    lean: false,
+    heatingWoodPerHousePerTick: 0,
+  },
+  {
+    id: "winter",
+    label: "Hiver",
+    ticks: SEASON_LENGTH_TICKS,
+    lean: true,
+    // One log per four houses: measured on the Age-1 line, the first winter
+    // (13 houses, ~10 wood/tick cut) burns ~90 wood, visible in the pile and
+    // never a crisis. Winter is the only season that asks, so the discovery is
+    // a date, not a permanent tax.
+    heatingWoodPerHousePerTick: 0.25,
+  },
 ];
 
 /**

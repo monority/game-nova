@@ -18,8 +18,8 @@ import {
  * them by name, so inserting a line cannot shift a value onto its neighbour.
  */
 
-/** The named rows, each a persistent node the panel appends in table order. */
-export function cockpitRows(): Record<CockpitRowKey, LiveStatRow> {
+/** The time, the season and the people: the cockpit's opening block. */
+function colonyRows() {
   return {
     tick: liveStatRow("Tick"),
     // Step070: the calendar is a rule the player must be able to see — the
@@ -37,6 +37,12 @@ export function cockpitRows(): Record<CockpitRowKey, LiveStatRow> {
     // name and split by cause, so the panel never names a post the tick
     // staffed — and never hides why a vacant post is vacant (Step143).
     workforceIdle: liveStatRow("  sans poste"),
+  };
+}
+
+/** What the colony holds and spends, then what the world answers. */
+function stockRows() {
+  return {
     money: liveStatRow("Argent"),
     food: liveStatRow("Nourriture"),
     // Step067: conservation and storage-cap losses are permanent rows (0
@@ -93,6 +99,17 @@ export function cockpitRows(): Record<CockpitRowKey, LiveStatRow> {
     waterBill: liveStatRow("  eau"),
     net: liveStatRow("Net argent/tick"),
   };
+}
+
+/**
+ * The named rows, each a persistent node the panel appends in table order.
+ *
+ * The table is split in two blocks that are SPREAD in reading order: object
+ * insertion order is defined, so the visual order is still the literal order of
+ * the two functions above, read top to bottom (Step171).
+ */
+export function cockpitRows(): Record<CockpitRowKey, LiveStatRow> {
+  return { ...colonyRows(), ...stockRows() };
 }
 
 type CockpitRows = ReturnType<typeof cockpitRows>;

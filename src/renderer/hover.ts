@@ -26,6 +26,34 @@ export interface Hover {
  */
 const REACH_POOL = 2 * FOOD_HUT_REACH * (FOOD_HUT_REACH + 1);
 
+/**
+ * The reach pool: one thin translucent quad per cell, allocated once and
+ * shown/hidden — a hover must never allocate geometry per pointer move.
+ */
+function createReachMarkers(): {
+  group: THREE.Group;
+  markers: THREE.Mesh[];
+  geometry: THREE.BoxGeometry;
+  material: THREE.MeshBasicMaterial;
+} {
+  const material = new THREE.MeshBasicMaterial({
+    color: 0xffe066,
+    transparent: true,
+    opacity: 0.28,
+    depthWrite: false,
+  });
+  const geometry = new THREE.BoxGeometry(TILE * 0.9, 0.04, TILE * 0.9);
+  const group = new THREE.Group();
+  const markers: THREE.Mesh[] = [];
+  for (let i = 0; i < REACH_POOL; i += 1) {
+    const marker = new THREE.Mesh(geometry, material);
+    marker.visible = false;
+    markers.push(marker);
+    group.add(marker);
+  }
+  return { group, markers, geometry, material };
+}
+
 export function createHover(): Hover {
   const material = new THREE.MeshBasicMaterial({
     color: 0x44ff88,
@@ -39,23 +67,8 @@ export function createHover(): Hover {
   );
   mesh.visible = false;
 
-  // Reach markers: one thin translucent quad per cell, allocated once and
-  // shown/hidden — a hover must never allocate geometry per pointer move.
-  const reachMaterial = new THREE.MeshBasicMaterial({
-    color: 0xffe066,
-    transparent: true,
-    opacity: 0.28,
-    depthWrite: false,
-  });
-  const reachGeometry = new THREE.BoxGeometry(TILE * 0.9, 0.04, TILE * 0.9);
-  const reachGroup = new THREE.Group();
-  const markers: THREE.Mesh[] = [];
-  for (let i = 0; i < REACH_POOL; i += 1) {
-    const marker = new THREE.Mesh(reachGeometry, reachMaterial);
-    marker.visible = false;
-    markers.push(marker);
-    reachGroup.add(marker);
-  }
+  const reach = createReachMarkers();
+  const { group: reachGroup, markers, geometry: reachGeometry, material: reachMaterial } = reach;
 
   return {
     mesh,

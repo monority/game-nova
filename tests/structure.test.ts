@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import * as ts from "typescript";
 
 /**
  * Structural guards (Step146 §9, executed as R0).
@@ -28,6 +29,21 @@ const SOURCE = import.meta.glob("/src/**/*.ts", {
   import: "default",
   eager: true,
 }) as Record<string, string>;
+
+/**
+ * L'IA de banc (Step174) : les joueurs qui prennent les décisions — le
+ * gouverneur, sa croissance, ses bandes, la pierre, les objectifs. Les sondes
+ * (`selfplay.woodchain.ts`) en sont exclues : ce sont des transcriptions de
+ * mesure, pas des décisions, et une sonde peut légitimement être longue.
+ *
+ * Alias globs resolve to the same sources the bundler sees, exactly like
+ * `SOURCE`; the rule is the same 60 lines, because a 400-line `playGame` is
+ * how the AI became impossible to reason about (Step174 measured it at 421).
+ */
+const AI_SOURCE = import.meta.glob(
+  "/tests/selfplay.{governor,growth,mothballs,stoneage,objectives}.ts",
+  { query: "?raw", import: "default", eager: true },
+) as Record<string, string>;
 
 /**
  * Everything that may legitimately consume a `src/` export. `tools/` belongs
@@ -84,6 +100,25 @@ function targetOf(file: string, spec: string): string | null {
   if (spec.startsWith(".")) return id(resolveFrom(file, spec));
   if (spec.startsWith("@/")) return `src/${spec.slice(2).replace(/\.js$/, ".ts")}`;
   return null;
+}
+
+/**
+ * Name of a function-like node, as the pin table writes it: the declared name,
+ * else the variable it is assigned to, else the property key, else
+ * `<anonymous>`. A computed key has no stable name and says so.
+ */
+function functionName(node: ts.Node): string {
+  const named = (node as { name?: ts.Node }).name;
+  if (named !== undefined && ts.isIdentifier(named)) return named.text;
+  const parent = node.parent;
+  if (parent !== undefined && ts.isVariableDeclaration(parent) && ts.isIdentifier(parent.name)) {
+    return parent.name.text;
+  }
+  if (parent !== undefined && ts.isPropertyAssignment(parent)) {
+    const key = parent.name;
+    if (ts.isIdentifier(key) || ts.isStringLiteral(key)) return key.text;
+  }
+  return "<anonymous>";
 }
 
 function isDirectChild(file: string, directory: string): boolean {
@@ -287,53 +322,117 @@ describe("structure", () => {
   });
 
   it("keeps functions small: 60 lines, or the function's recorded ceiling", () => {
-    // Step170 : mesuré le 2026-12-10. La mesure lit le texte (comme le
-    // compteur de phrases) : une fonction top-level commence à `function` et
-    // finit à la première ligne égale à `}`. Les méthodes d'objet et les
-    // fonctions imbriquées ne sont pas mesurées — le test relève le coût d'une
-    // régression, il ne prétend pas à l'exhaustivité.
+    // Step171 : la mesure lit l'AST TypeScript, pas le texte. La version
+    // précédente ne voyait que les `function` de premier niveau, jusqu'à la
+    // première ligne `}` : une flèche de 200 lignes, une méthode de classe et
+    // un accesseur lui échappaient entièrement. Ici, TOUTE fonction est
+    // mesurée — déclaration, expression, flèche, méthode, getter, setter,
+    // constructeur — par sa longueur physique en lignes (première à dernière).
+    //
+    // Mesuré le 2026-12-10 sur l'AST : 915 fonctions dans `src/`, 23 au-dessus
+    // de 60 lignes. Le lot du même jour les a toutes découpées, et la table des
+    // exceptions est VIDE. Elle reste dans le test comme le seul chemin
+    // documenté pour une régression acceptée un jour — et une entrée devenue
+    // inutile (fonction ≤ 60 lignes ou disparue) fait échouer le test, pour
+    // que la table ne puisse pas vieillir en mémoire.
     const BASE = 60;
-    // Mesuré le 2026-12-10, APRÈS les découpes du lot (planFoodReserve
-    // 86 → 60, validatePlacement 79 → 25, via deux fonctions-étapes). Chaque
-    // entrée est la longueur observée : elle ne peut que baisser, et un nom
-    // absent de cette table doit tenir en 60 lignes.
-    const ceilings: Record<string, number> = {
-      "src/app/boot.ts:boot": 79,
-      "src/app/input/pointer.ts:onHover": 66,
-      "src/app/session.ts:refreshStats": 61,
-      "src/app/ui.ts:createUi": 68,
-      "src/app/ui/shared/cockpitRows.ts:cockpitRows": 74,
-      "src/app/ui/shared/forecastBlock.ts:createForecastBlock": 68,
-      "src/app/ui/shared/palette.ts:createPalette": 84,
-      "src/application/persistence/save.ts:parseSave": 72,
-      "src/application/persistence/sections/colony.ts:readBuildings": 84,
-      "src/application/persistence/sections/world.ts:readWorld": 70,
-      "src/application/queries/analysis.ts:getResourceSummaries": 70,
-      "src/domain/resource/forest.ts:forestProjection": 72,
-      "src/domain/simulation/opening.ts:createPlacer": 85,
-      "src/domain/simulation/tick.ts:stepSimulation": 71,
-      "src/renderer/content.ts:createSceneContent": 66,
-      "src/renderer/hover.ts:createHover": 62,
-      "src/renderer/orbit.ts:createOrbitControls": 74,
-      "src/renderer/orbit.ts:frameBoard": 74,
-      "src/renderer/renderer.ts:createRenderer": 71,
-      "src/renderer/scene/buildings.ts:buildBuildings": 61,
-    };
-    const offenders: string[] = [];
+    const ceilings: Record<string, number> = {};
+
+    /** Physical line span of every function in `src/`, keyed `path:name`. */
+    const measured = new Map<string, number>();
     for (const file of filesUnder("src")) {
-      const lines = source(file).replace(/\n$/, "").split("\n");
-      for (let index = 0; index < lines.length; index++) {
-        const match = /^(?:export\s+)?(?:async\s+)?function\s+([A-Za-z0-9_$]+)/.exec(lines[index] ?? "");
-        if (match?.[1] === undefined) continue;
-        let end = index + 1;
-        while (end < lines.length && lines[end] !== "}") end += 1;
-        const length = end - index;
-        const name = `${id(file)}:${match[1]}`;
-        const ceiling = Math.max(BASE, ceilings[name] ?? 0);
-        if (length > ceiling) offenders.push(`${name}: ${length} lines, ceiling ${ceiling}`);
-      }
+      const parsed = ts.createSourceFile(id(file), source(file), ts.ScriptTarget.Latest, true);
+      const visit = (node: ts.Node): void => {
+        if (
+          ts.isFunctionDeclaration(node) ||
+          ts.isFunctionExpression(node) ||
+          ts.isArrowFunction(node) ||
+          ts.isMethodDeclaration(node) ||
+          ts.isGetAccessor(node) ||
+          ts.isSetAccessor(node) ||
+          ts.isConstructorDeclaration(node)
+        ) {
+          const lines =
+            parsed.getLineAndCharacterOfPosition(node.getEnd()).line -
+            parsed.getLineAndCharacterOfPosition(node.getStart(parsed)).line +
+            1;
+          const key = `${id(file)}:${functionName(node)}`;
+          // Two same-named functions in one file (two `read` methods, two
+          // anonymous callbacks) are judged by the longest of them: the rule is
+          // about a ceiling, not about a headcount.
+          measured.set(key, Math.max(measured.get(key) ?? 0, lines));
+        }
+        ts.forEachChild(node, visit);
+      };
+      visit(parsed);
     }
-    expect(offenders).toEqual([]);
+
+    const offenders: string[] = [];
+    for (const [name, lines] of measured) {
+      const ceiling = Math.max(BASE, ceilings[name] ?? 0);
+      if (lines > ceiling) offenders.push(`${name}: ${lines} lines, ceiling ${ceiling}`);
+    }
+    // A pin whose function shrank or left the tree is stale: removing it is the
+    // only way to keep the table a measurement instead of a memory.
+    const stale = Object.keys(ceilings).filter(
+      (name) => (measured.get(name) ?? 0) <= BASE || !measured.has(name),
+    );
+    expect(offenders, "functions over their ceiling").toEqual([]);
+    expect(stale, "stale pins: remove these entries").toEqual([]);
+  });
+
+  it("keeps the AI's decisions small: 60 lines, no exception", () => {
+    // Step174. The governor's `playGame` had grown to 421 lines — a single loop
+    // holding the readings, the tool guard, the growth groups, the research,
+    // the warehouses, the door and the stop conditions. The split (same
+    // behaviour, proven by the 16 self-play guards reading the same marks and
+    // printing the same numbers) named the steps: `readTurn` reads, `runMothballs`
+    // guards, `buildActions` decides (core, then the five growth groups),
+    // `advanceDoor` opens, `recordTrajectory` traces, `closeRun` stops, and
+    // `playGame` composes them in eight lines.
+    //
+    // The table is EMPTY, exactly like the `src/` ratchet above: no exception
+    // for the measurement instrument. The mechanism stays, because a future
+    // exception must be written here, measured, and forced down — and a stale
+    // entry (the function shrank under 60 or disappeared) fails this test.
+    const BASE = 60;
+    const ceilings: Record<string, number> = {};
+
+    const measured = new Map<string, number>();
+    for (const [path, text] of Object.entries(AI_SOURCE)) {
+      const parsed = ts.createSourceFile(id(path), text, ts.ScriptTarget.Latest, true);
+      const visit = (node: ts.Node): void => {
+        if (
+          ts.isFunctionDeclaration(node) ||
+          ts.isFunctionExpression(node) ||
+          ts.isArrowFunction(node) ||
+          ts.isMethodDeclaration(node) ||
+          ts.isGetAccessorDeclaration(node) ||
+          ts.isSetAccessorDeclaration(node) ||
+          ts.isConstructorDeclaration(node)
+        ) {
+          const lines =
+            parsed.getLineAndCharacterOfPosition(node.getEnd()).line -
+            parsed.getLineAndCharacterOfPosition(node.getStart(parsed)).line +
+            1;
+          const key = `${id(path)}:${functionName(node)}`;
+          measured.set(key, Math.max(measured.get(key) ?? 0, lines));
+        }
+        ts.forEachChild(node, visit);
+      };
+      visit(parsed);
+    }
+
+    const offenders: string[] = [];
+    for (const [name, lines] of measured) {
+      const ceiling = Math.max(BASE, ceilings[name] ?? 0);
+      if (lines > ceiling) offenders.push(`${name}: ${lines} lines, ceiling ${ceiling}`);
+    }
+    const stale = Object.keys(ceilings).filter(
+      (name) => (measured.get(name) ?? 0) <= BASE || !measured.has(name),
+    );
+    expect(offenders, "AI functions over their ceiling").toEqual([]);
+    expect(stale, "stale AI pins: remove these entries").toEqual([]);
   });
 
   it("keeps unused exports from accumulating: a ratchet over the source tree", () => {

@@ -16,6 +16,48 @@ import { sceneSignatures } from "./scene/signature.js";
  * atmosphere. The renderer keeps the stage and the clock; this keeps the
  * content, so the two no longer share one 159-line function.
  */
+/** The three rebuilt-per-tick groups, and the signature each one last showed. */
+interface SceneGroups {
+  buildings: THREE.Group;
+  roads: THREE.Group;
+  deposits: THREE.Group;
+}
+
+interface SceneSignatures {
+  buildings: string;
+  roads: string;
+  deposits: string;
+}
+
+/**
+ * Step105: rebuild only what a viewer could notice, group by group (see
+ * `scene/signature.ts`). A deposit shrinking no longer rebuilds the colony.
+ * The `seen` record is the caller's memory, updated in place only for the
+ * groups actually rebuilt.
+ */
+function rebuildChanged(
+  groups: SceneGroups,
+  seen: SceneSignatures,
+  state: GameState,
+  overlayMode: OverlayMode,
+  atmosphere: ReturnType<typeof ageAtmosphere>,
+  cache: BuildingMaterialCache,
+): void {
+  const signatures = sceneSignatures(state, overlayMode);
+  if (signatures.roads !== seen.roads) {
+    rebuildGroup(groups.roads, state, (s) => buildRoads(s, atmosphere));
+    seen.roads = signatures.roads;
+  }
+  if (signatures.deposits !== seen.deposits) {
+    rebuildGroup(groups.deposits, state, (s) => buildDeposits(s));
+    seen.deposits = signatures.deposits;
+  }
+  if (signatures.buildings !== seen.buildings) {
+    rebuildGroup(groups.buildings, state, (s) => buildBuildings(s, overlayMode, cache));
+    seen.buildings = signatures.buildings;
+  }
+}
+
 export function createSceneContent(
   scene: THREE.Scene,
   sun: THREE.DirectionalLight,
@@ -40,9 +82,7 @@ export function createSceneContent(
    * changes nothing visible skips that group's rebuild; the first update always
    * runs because the signatures start empty.
    */
-  let lastBuildings = "";
-  let lastRoads = "";
-  let lastDeposits = "";
+  const seen: SceneSignatures = { buildings: "", roads: "", deposits: "" };
 
   function update(state: GameState, overlayMode: OverlayMode): void {
     // age atmosphere (Step041): each age is a visible chapter; palettes
@@ -51,24 +91,14 @@ export function createSceneContent(
     (scene.fog as THREE.Fog).color.setHex(atmosphere.fog);
     (scene.background as THREE.Color).setHex(atmosphere.background);
     sun.color.setHex(atmosphere.directional);
-
-    // Step105: rebuild only what a viewer could notice, group by group (see
-    // scene/signature.ts). A deposit shrinking no longer rebuilds the colony.
-    const signatures = sceneSignatures(state, overlayMode);
-    if (signatures.roads !== lastRoads) {
-      rebuildGroup(roadGroup, state, (s) => buildRoads(s, atmosphere));
-      lastRoads = signatures.roads;
-    }
-    if (signatures.deposits !== lastDeposits) {
-      rebuildGroup(depositGroup, state, (s) => buildDeposits(s));
-      lastDeposits = signatures.deposits;
-    }
-    if (signatures.buildings !== lastBuildings) {
-      rebuildGroup(buildingGroup, state, (s) =>
-        buildBuildings(s, overlayMode, buildingMaterialCache),
-      );
-      lastBuildings = signatures.buildings;
-    }
+    rebuildChanged(
+      { buildings: buildingGroup, roads: roadGroup, deposits: depositGroup },
+      seen,
+      state,
+      overlayMode,
+      atmosphere,
+      buildingMaterialCache,
+    );
   }
 
   function dispose(): void {

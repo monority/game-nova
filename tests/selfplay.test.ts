@@ -837,6 +837,22 @@ describe("self-play verifier", () => {
     // sont TOUS endormis au plafond — le défaut de Step085 est revenu sur cette
     // ligne. Le pin dit la vérité mesurée (0 actif sur 4) pour qu'une prochaine
     // mesure le voie ; ce n'est pas l'état souhaité.
+    //
+    // 2026-12-10 (diagnostic, aucun pin relâché) : la cause n'est pas une
+    // lecture cassée mais le SEUIL de réveil lui-même. La bande exige deux
+    // ticks d'eau au réservoir (`water > pop * 2`, soit 680) ; la citerne de
+    // cette ligne en contient 551 pour 335-340 bouches (capacité 1 800, 38
+    // puits staffés, production 380/tick), parce que la construction boit le
+    // surplus. Le premier couchage a lieu à t59 et le réveil, jamais atteint,
+    // ne revient pas : 0 sur 4 jusqu'au t1500. Abaisser la cible à un tick (ou
+    // à « les puits produisent plus qu'on ne boit ») réveille bien les quatre
+    // ateliers et change la fin de partie mesurée (335 bouches, nourriture
+    // 2 400, planches 781 au lieu de 0 et 125) — mais rend CINQ gardes de
+    // posture vacillantes, dont trois à égalité exacte : le marqueur sature une
+    // fois l'industrie vivante, il ne classe plus les postures. C'est une
+    // décision de design (quel seuil d'eau l'industrie attend-elle ?) et un
+    // recalibrage du marqueur, pas un correctif silencieux : rien n'est changé
+    // ici.
     const workshops = Object.values(state.buildings).filter((b) => b.type === "workshop");
     expect(workshops).toHaveLength(4);
     expect(workshops.filter((b) => b.active)).toHaveLength(0);

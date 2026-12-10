@@ -151,54 +151,104 @@ interface Palette {
   clearSelection(): void;
 }
 
-export function createPalette(callbacks: {
-  onBuildTypeSelected(type: BuildingType | null): void;
-}): Palette {
-  let selectedType: BuildingType | null = null;
-  let roadsEnabled = false;
-  /** Last selection announced through onBuildTypeSelected (undefined = road mode). */
-  let announcedSelection: BuildingType | null | undefined;
+/**
+ * What the age makes available, what it holds back, and the price label the
+ * row prints. One object, one source of truth, and every real change repaints
+ * through the palette's own `refresh`.
+ */
+function createInventory(
+  element: HTMLElement,
+  roadButton: HTMLButtonElement,
+  refresh: () => void,
+): {
+  age(): number;
+  setAvailable(types: BuildingType[]): void;
+  setAgeLocked(types: BuildingType[]): void;
+  setAge(age: number): void;
+} {
   let availableTypes: BuildingType[] = [...PALETTE_TYPES];
   let ageLockedTypes: BuildingType[] = [];
   let currentAge = 1;
 
-  const element = row("nova-row--gap");
-  for (const type of PALETTE_TYPES) {
-    element.appendChild(createBuildButton(type, currentAge, toggleBuild));
-  }
-  const roadButton = createRoadButton(currentAge, () => {
-    setRoads(!roadsEnabled);
-    refresh();
-  });
-
-  function toggleBuild(type: BuildingType): void {
-    selectedType = selectedType === type ? null : type;
-    if (selectedType) setRoads(false);
-    refresh();
-  }
-
-  function applyVisibility(): void {
+  const applyVisibility = (): void => {
     reconcilePalette(element, roadButton, {
       available: availableTypes,
       locked: ageLockedTypes,
       age: currentAge,
     });
+  };
+
+  return {
+    age: () => currentAge,
+    setAvailable(types) {
+      if (sameTypes(availableTypes, types)) return;
+      availableTypes = [...types];
+      applyVisibility();
+      refresh();
+    },
+    setAgeLocked(types) {
+      if (sameTypes(ageLockedTypes, types)) return;
+      ageLockedTypes = [...types];
+      applyVisibility();
+      refresh();
+    },
+    setAge(age) {
+      if (age === currentAge) return;
+      currentAge = age;
+      // The price is part of the label, so an age change re-labels the row.
+      applyVisibility();
+    },
+  };
+}
+
+/** What the palette is pointing at: a build type, road mode, or nothing. */
+interface Selection {
+  type: BuildingType | null;
+  roads: boolean;
+  /** Last selection announced (undefined = road mode). */
+  announced: BuildingType | null | undefined;
+}
+
+function paintSelectionState(
+  element: HTMLElement,
+  roadButton: HTMLButtonElement,
+  selection: Selection,
+  announce: (type: BuildingType | null) => void,
+): void {
+  paintSelection(element, roadButton, selection.type, selection.roads);
+  // Announce only on effective change (Step053): refresh runs on every tick
+  // via setAvailable — per-tick callbacks would wipe unrelated status.
+  const effective = selection.type ?? (selection.roads ? undefined : null);
+  if (effective === selection.announced) return;
+  selection.announced = effective;
+  if (effective !== undefined) announce(effective);
+}
+
+export function createPalette(callbacks: {
+  onBuildTypeSelected(type: BuildingType | null): void;
+}): Palette {
+  const selection: Selection = { type: null, roads: false, announced: undefined };
+  const element = row("nova-row--gap");
+  const refresh = (): void =>
+    paintSelectionState(element, roadButton, selection, callbacks.onBuildTypeSelected);
+  const roadButton = createRoadButton(1, () => {
+    setRoads(!selection.roads);
+    refresh();
+  });
+  const inventory = createInventory(element, roadButton, refresh);
+  for (const type of PALETTE_TYPES) {
+    element.appendChild(createBuildButton(type, inventory.age(), toggleBuild));
   }
 
-  function refresh(): void {
-    paintSelection(element, roadButton, selectedType, roadsEnabled);
-    // Announce only on effective change (Step053): refresh runs on every tick
-    // via setAvailable — per-tick callbacks would wipe unrelated status.
-    const effective = selectedType ?? (roadsEnabled ? undefined : null);
-    if (effective !== announcedSelection) {
-      announcedSelection = effective;
-      if (effective !== undefined) callbacks.onBuildTypeSelected(effective);
-    }
+  function toggleBuild(type: BuildingType): void {
+    selection.type = selection.type === type ? null : type;
+    if (selection.type) setRoads(false);
+    refresh();
   }
 
   function setRoads(enabled: boolean): void {
-    roadsEnabled = enabled;
-    if (enabled) selectedType = null;
+    selection.roads = enabled;
+    if (enabled) selection.type = null;
   }
 
   // initial paint: createUi's caller (boot) runs a refreshStats() right after
@@ -208,30 +258,20 @@ export function createPalette(callbacks: {
   return {
     element,
     roadButton,
-    activeBuildType: () => selectedType,
-    roadMode: () => roadsEnabled,
+    activeBuildType: () => selection.type,
+    roadMode: () => selection.roads,
     setAvailable: (types) => {
-      if (sameTypes(availableTypes, types)) return;
-      availableTypes = [...types];
-      if (selectedType && !availableTypes.includes(selectedType)) selectedType = null;
-      applyVisibility();
-      refresh();
+      if (selection.type && !types.includes(selection.type)) {
+        selection.type = null;
+        refresh();
+      }
+      inventory.setAvailable(types);
     },
-    setAgeLocked: (types) => {
-      if (sameTypes(ageLockedTypes, types)) return;
-      ageLockedTypes = [...types];
-      applyVisibility();
-      refresh();
-    },
-    setAge: (age) => {
-      if (age === currentAge) return;
-      currentAge = age;
-      // The price is part of the label, so an age change re-labels the whole row.
-      applyVisibility();
-    },
+    setAgeLocked: inventory.setAgeLocked,
+    setAge: inventory.setAge,
     clearSelection: () => {
-      if (selectedType === null) return;
-      selectedType = null;
+      if (selection.type === null) return;
+      selection.type = null;
       refresh();
     },
   };

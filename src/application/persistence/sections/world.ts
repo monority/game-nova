@@ -1,5 +1,5 @@
 import { createWorld, inBounds } from "@/domain/world/world.js";
-import { normalizeDeposits, type Deposits } from "@/domain/world/deposits.js";
+import { normalizeDeposits, type DepositSeed, type Deposits } from "@/domain/world/deposits.js";
 import { parseCellKey } from "@/domain/shared/cells.js";
 import type { WorldConfig } from "@/domain/world/world.js";
 import type { ResourceStock } from "@/domain/resource/resource.js";
@@ -36,16 +36,8 @@ export interface WorldParts {
 /** Les trois tables de gisements, pour les contrôles de cellule. */
 export type DepositTables = Pick<WorldParts, "woodDeposits" | "stoneDeposits" | "foodDeposits">;
 
-/**
- * The world half of a save: terrain is REGENERATED from the configuration
- * (ADR-005), so the config and every deposit cell must be consistent with the
- * map before any colony field is read. Extracted verbatim (Step097) — the
- * loader below is now a readable sequence: world, then stock, then the grid,
- * then the counters.
- */
-export function readWorld(doc: Record<string, unknown>): WorldParts {
-  const world = doc.world;
-  if (!isRecord(world)) throw new SaveValidationError("save.world missing");
+/** La configuration du monde, et les bornes qu'elle autorise. */
+function readWorldConfig(world: Record<string, unknown>): WorldConfig {
   const width = expectPositiveInt(world.width, "world.width");
   const height = expectPositiveInt(world.height, "world.height");
   if (width * height > MAX_SAVE_CELLS) {
@@ -78,7 +70,7 @@ export function readWorld(doc: Record<string, unknown>): WorldParts {
       throw new SaveValidationError(`world deposit is out of bounds: ${seed.x},${seed.y}`);
     }
   }
-  const config: WorldConfig = {
+  return {
     seed: expectString(world.seed, "world.seed"),
     width,
     height,
@@ -87,14 +79,23 @@ export function readWorld(doc: Record<string, unknown>): WorldParts {
     stoneDeposits: stoneSeeds,
     foodDeposits: foodSeeds,
   };
-  const generated = createWorld(config); // deterministic regeneration (ADR-005)
+}
 
+/**
+ * Les trois tables de gisements, chacune vérifiée dans les bornes du monde.
+ * v25 (Step152) : une sauvegarde antérieure aux clairières les charge PLEINES
+ * depuis sa propre config — les graines sont celles du monde, rien n'est
+ * inventé.
+ */
+function readDepositTables(
+  doc: Record<string, unknown>,
+  foodSeeds: readonly DepositSeed[],
+  bounds: { width: number; height: number },
+): DepositTables {
   const deposits = doc.deposits;
   if (!isRecord(deposits)) throw new SaveValidationError("save.deposits missing");
   const woodDeposits = expectDeposits(deposits.wood, "deposits.wood");
   const stoneDeposits = expectDeposits(deposits.stone, "deposits.stone");
-  // v25 (Step152): a save written before the grounds existed loads them FULL
-  // from its own config — the seeds are the world's, so nothing is invented.
   const foodDeposits =
     deposits.food === undefined
       ? normalizeDeposits(foodSeeds)
@@ -111,8 +112,22 @@ export function readWorld(doc: Record<string, unknown>): WorldParts {
       }
     }
   }
+  return { woodDeposits, stoneDeposits, foodDeposits };
+}
 
-  return { config, generated, woodDeposits, stoneDeposits, foodDeposits };
+/**
+ * The world half of a save: terrain is REGENERATED from the configuration
+ * (ADR-005), so the config and every deposit cell must be consistent with the
+ * map before any colony field is read.
+ */
+export function readWorld(doc: Record<string, unknown>): WorldParts {
+  const world = doc.world;
+  if (!isRecord(world)) throw new SaveValidationError("save.world missing");
+  const config = readWorldConfig(world);
+  const generated = createWorld(config); // deterministic regeneration (ADR-005)
+  const bounds = { width: config.width, height: config.height };
+  const tables = readDepositTables(doc, config.foodDeposits ?? [], bounds);
+  return { config, generated, ...tables };
 }
 
 /** Le stock et le report de pourrissement (Step067). */

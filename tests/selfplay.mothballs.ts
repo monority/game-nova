@@ -19,6 +19,7 @@ import { foodProductionPerTick, nominalWaterPerWell } from "@/domain/production/
 import { buildingMaterialCost } from "@/content/buildings.js";
 import { moneyExists } from "@/domain/economy/economy.js";
 import { planFoodReserve, type FoodReservePlan } from "@/domain/storage/reserve.js";
+import { waterCapacity } from "@/domain/storage/storage.js";
 import { TOOLS_PER_WORKSHOP_BATCH } from "@/domain/building/tools.js";
 import { WOOD_PER_PLANK_BATCH } from "@/domain/production/transformation.js";
 import { buildLogisticsMap } from "@/domain/logistics/logistics.js";
@@ -128,7 +129,7 @@ function workshopBand(
   const pop = state.population;
   const workshops = Object.values(state.buildings)
     .filter((b) => b.type === "workshop")
-    .sort(byPosition);
+    .sort(byPosition);  const counters = freshBillCounters();
   // Step107: the input shortage is what makes a dormant workshop the wrong
   // answer — it is the only building that turns wood into planks and planks
   // into tools, so a colony that rests it for lack of a comfortable cistern
@@ -137,51 +138,21 @@ function workshopBand(
     state.resources.wood < pop * 2 ||
     state.resources.planks < pop ||
     state.resources.tools < pop;
-  // Step121 : la preuve que la politique est exercée, pas seulement passée.
-  let guardWoken = 0;
-  // Step123 : la décision du plafond, mesurée là où elle est prise.
-  let guardGapShops = 0;
-  let guardWoodCapShops = 0;
-  let guardNeeded = 0;
-  let guardCapBinding = false;
-  let guardPrevented = 0;
-  // 2026-12-05 (devise de l'âge 2) : la bande ci-dessous met TOUS les ateliers
-  // au repos tant que l'eau manque — mesuré sur `far` : eau 0 à l'âge 2, les
-  // quatre ateliers couchés à chaque tick, donc zéro planche, donc aucun puits
-  // (⌈19/3⌉ + 1 = 8 réclamés, 5 posés), donc aucune eau. Une boucle fermée :
-  // l'atelier était un luxe tant qu'il ne vendait que des planches, il est
-  // devenu la seule monnaie de la survie à l'âge 2 (maison, ferme, hutte, camp,
-  // puits, parc — `PLANKS_AT_AGE_2`).
-  //
-  // La boucle mesurée, écrite telle qu'elle se lit. Deux moitiés :
-  //   1. la colonie ne couvre pas ses bouches (ni l'eau des puits, ni la
-  //      nourriture des fermes) — mesuré : eau 0 sur `far`, 24 bouches pour 21
-  //      d'eau, 5 fermes pour 24 nourritures sur la ligne principale ;
-  //   2. elle ne peut pas payer le bâtiment qui répare ça, parce qu'à l'âge 2
-  //      il se paie en planches (`buildingMaterialCost`).
-  // Coucher l'atelier dans ce cas précis, c'est choisir la soif : l'eau et la
-  // nourriture ne reviennent que par un puits et une ferme, et un puits sans
-  // planche n'existe pas. Hors de ce cas, la bande reste celle qui a été
-  // mesurée en 2026-11-17 — elle repose tout.
   const wells = Object.values(state.buildings).filter((b) => b.type === "well").length;
+  // The wake band asks for two ticks of water in the cistern. That target
+  // presupposes a cistern that can HOLD two ticks; where it cannot (`pop * 2`
+  // above the storage capacity) the band can never fire, so the rest it follows
+  // is permanent by construction — the vacuity this file refuses elsewhere.
+  const comfortTarget = pop * 2 > waterCapacity(state) ? pop : pop * 2;
   const growthBill = Math.max(
     buildingMaterialCost("well", state.age).planks,
     buildingMaterialCost("farm", state.age).planks,
   );
   // `<=`, pas `<` (mesuré le 2026-12-05). Une couverture EXACTE n'est pas une
-  // couverture : 8 puits x 3 = 24 pour 24 bouches, le stock finit chaque tick à
-  // zéro, donc la bande d'eau couche les quatre ateliers et l'exception ci-dessus
-  // ne voyait pas la boucle — planches figées à 2, outils 0, colonie vivante mais
-  // sans industrie (Step107). La borne `<=` dit la même chose que la bande qui
-  // repose : il n'y a pas une goutte de marge, donc la bouche n'est pas couverte
-  // au sens de la survie.
+  // couverture : le stock finit chaque tick à zéro, donc la bande d'eau couche
+  // les ateliers et l'exception ci-dessous ne voyait pas la boucle (Step107).
   const mouthsUncovered =
     wells * nominalWaterPerWell(state) <= pop || foodProductionPerTick(state) < pop;
-  // La réserve alimentaire, dans les chiffres de sa propre doctrine : mesuré au
-  // plafond de logements, cinq fermes tenaient 30 nourritures pour 24 bouches,
-  // soit 1,25 tick de autonomie contre les cinq visés — une colonie qui n'a pas
-  // de quoi manger demain est aussi démunie qu'une colonie assoiffée, et c'est
-  // la même planche qui paie la ferme et le puits.
   const reserveShort = reserve.autonomy < reserve.targetTicks;
   const plankDeadlock =
     state.age >= 2 &&
@@ -189,70 +160,115 @@ function workshopBand(
     state.resources.planks <= growthBill &&
     state.resources.wood >= WOOD_PER_PLANK_BATCH;
   if (ctx.guardWorkshops && ctx.billShort !== null) {
-    // The guard, and only the guard's own reason for waking a workshop: the
-    // reserve. It never rests anything (the water band may not touch the tool
-    // source this close to a bill) and it tops the awake set up to the batches
-    // the gap actually needs, in canonical order, never past the wood that can
-    // feed them — a workshop that cannot transform still owes its tool.
-    //
-    // Sound because the staffing order serves farms and wells BEFORE workshops
-    // (src/domain/jobs/jobs.ts, `staffPriority`): waking a workshop takes a free
-    // hand, never a well's.
-    // Step123 : les deux bornes sont gardées séparées. Le plafond bois n'est
-    // PAS la physique redite : `transformingWorkshops` lit le bois de la phase
-    // 4, alors que cette lecture-ci est prise avant le tick, donc avant la coupe
-    // du camp et avant l'affectation — mesurer l'écart est le but de l'étape.
-    const gapShops = Math.min(
-      workshops.length,
-      Math.ceil(ctx.billShort / TOOLS_PER_WORKSHOP_BATCH),
-    );
-    const woodCapShops =
-      ctx.woodWakeCap === "gap"
-        ? gapShops
-        : ctx.woodWakeCap === "projected"
-          ? Math.floor((state.resources.wood + projectedCampCut(state)) / WOOD_PER_PLANK_BATCH)
-          : Math.floor(state.resources.wood / WOOD_PER_PLANK_BATCH);
-    const needed = Math.min(gapShops, woodCapShops);
-    guardGapShops = gapShops;
-    guardWoodCapShops = woodCapShops;
-    guardNeeded = needed;
-    guardCapBinding = woodCapShops < gapShops;
-    guardPrevented = gapShops - needed;
-    let awake = 0;
-    for (const b of workshops) if (b.active) awake += 1;
-    for (const b of workshops) {
-      if (awake >= needed) break;
-      if (b.active) continue;
-      if (wake(state, b)) guardWoken += 1;
-      awake += 1;
-    }
+    awakenForBill(state, ctx, workshops, counters);
   } else if (plankDeadlock) {
-    // The exception has to WAKE and not merely spare: by the time it is read,
-    // the band has already rested every workshop, so "leave one standing" left
-    // zero of them (measured: 0 of 3 awake for 1050 ticks, planks parked at 2,
-    // pop parked at the cap). Exactly one, the first by position — a second
-    // one would owe a second hand for nothing at this price.
-    const awake = workshops.filter((b) => b.active);
-    if (awake.length === 0) {
-      const first = workshops[0];
-      if (first) wake(state, first);
-    }
-    for (const b of awake.slice(1)) rest(state, b);
-  } else if (state.resources.water < pop && !ctx.guardWorkshops) {
-    for (const b of workshops) if (b.active) rest(state, b);
-  } else if (state.resources.water > pop * 2 || (ctx.tuning.workshops === "managed" && shortsInputs)) {
-    for (const b of workshops) if (!b.active) wake(state, b);
+    keepOneAwake(state, workshops);
+  } else if (state.resources.water < pop && !ctx.guardWorkshops) restAll(state, workshops);
+  else if (
+    state.resources.water > comfortTarget ||
+    (ctx.tuning.workshops === "managed" && shortsInputs)
+  ) {
+    wakeAll(state, workshops);
   }
   return {
     guardUrgent: ctx.guardWorkshops,
-    guardWoken,
-    guardGapShops,
-    guardWoodCapShops,
-    guardNeeded,
-    guardCapBinding,
-    guardPrevented,
+    guardWoken: counters.woken,
+    guardGapShops: counters.gapShops,
+    guardWoodCapShops: counters.woodCapShops,
+    guardNeeded: counters.needed,
+    guardCapBinding: counters.capBinding,
+    guardPrevented: counters.prevented,
     guardWoodWakeCap: ctx.woodWakeCap,
   };
+}
+
+/** Les compteurs de la garde outil, tenus là où la décision est prise. */
+interface BillCounters {
+  woken: number;
+  gapShops: number;
+  woodCapShops: number;
+  needed: number;
+  capBinding: boolean;
+  prevented: number;
+}
+
+function freshBillCounters(): BillCounters {
+  return { woken: 0, gapShops: 0, woodCapShops: 0, needed: 0, capBinding: false, prevented: 0 };
+}
+
+/**
+ * La garde outil : réveille ce que le déficit demande, borné par le bois.
+ *
+ * The guard, and only the guard's own reason for waking a workshop: the
+ * reserve. It never rests anything (the water band may not touch the tool
+ * source this close to a bill) and it tops the awake set up to the batches the
+ * gap actually needs, in canonical order, never past the wood that can feed
+ * them — a workshop that cannot transform still owes its tool.
+ *
+ * Sound because the staffing order serves farms and wells BEFORE workshops
+ * (src/domain/jobs/jobs.ts, `staffPriority`): waking a workshop takes a free
+ * hand, never a well's.
+ *
+ * Step123 : les deux bornes sont gardées séparées. Le plafond bois n'est PAS la
+ * physique redite : `transformingWorkshops` lit le bois de la phase 4, alors
+ * que cette lecture-ci est prise avant le tick, donc avant la coupe du camp et
+ * avant l'affectation — mesurer l'écart est le but de l'étape.
+ */
+function awakenForBill(
+  state: GameState,
+  ctx: MothballContext,
+  workshops: Building[],
+  counters: BillCounters,
+): void {
+  const short = ctx.billShort;
+  if (short === null) return;
+  const gapShops = Math.min(workshops.length, Math.ceil(short / TOOLS_PER_WORKSHOP_BATCH));
+  const woodCapShops =
+    ctx.woodWakeCap === "gap"
+      ? gapShops
+      : ctx.woodWakeCap === "projected"
+        ? Math.floor((state.resources.wood + projectedCampCut(state)) / WOOD_PER_PLANK_BATCH)
+        : Math.floor(state.resources.wood / WOOD_PER_PLANK_BATCH);
+  const needed = Math.min(gapShops, woodCapShops);
+  counters.gapShops = gapShops;
+  counters.woodCapShops = woodCapShops;
+  counters.needed = needed;
+  counters.capBinding = woodCapShops < gapShops;
+  counters.prevented = gapShops - needed;
+  let awake = 0;
+  for (const b of workshops) if (b.active) awake += 1;
+  for (const b of workshops) {
+    if (awake >= needed) break;
+    if (b.active) continue;
+    if (wake(state, b)) counters.woken += 1;
+    awake += 1;
+  }
+}
+
+/**
+ * Le verrou de planches : une seule maison à planches reste debout.
+ *
+ * The exception has to WAKE and not merely spare: by the time it is read, the
+ * band has already rested every workshop, so "leave one standing" left zero of
+ * them (measured: 0 of 3 awake for 1050 ticks, planks parked at 2, pop parked
+ * at the cap). Exactly one, the first by position — a second one would owe a
+ * second hand for nothing at this price.
+ */
+function keepOneAwake(state: GameState, workshops: Building[]): void {
+  const awake = workshops.filter((b) => b.active);
+  if (awake.length === 0) {
+    const first = workshops[0];
+    if (first) wake(state, first);
+  }
+  for (const b of awake.slice(1)) rest(state, b);
+}
+
+function restAll(state: GameState, workshops: Building[]): void {
+  for (const b of workshops) if (b.active) rest(state, b);
+}
+
+function wakeAll(state: GameState, workshops: Building[]): void {
+  for (const b of workshops) if (!b.active) wake(state, b);
 }
 
 /**

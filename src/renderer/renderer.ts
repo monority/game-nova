@@ -1,5 +1,7 @@
 
+import type * as THREE from "three";
 import type { GameState } from "@/domain/simulation/state.js";
+import type { OrbitPose } from "./orbit.js";
 import type { OverlayMode } from "./overlay.js";
 import type { BuildingMaterialCache } from "./shapes.js";
 import { createStage } from "./stage.js";
@@ -58,6 +60,20 @@ export interface Renderer {
   dispose(): void;
 }
 
+/** The camera facts the diagnostics read, without a pixel (Step060). */
+function cameraViewOf(camera: THREE.PerspectiveCamera, orbit: OrbitPose): CameraView {
+  return {
+    position: { x: camera.position.x, y: camera.position.y, z: camera.position.z },
+    target: { x: orbit.target.x, y: orbit.target.y, z: orbit.target.z },
+    radius: orbit.radius,
+    phi: orbit.phi,
+    theta: orbit.theta,
+    fov: camera.fov,
+    aspect: camera.aspect,
+    offsetY: camera.view?.offsetY ?? 0,
+  };
+}
+
 export function createRenderer(container: HTMLElement, state: GameState): Renderer {
   const stage = createStage(container, state);
   const { scene, camera, renderer, orbit } = stage;
@@ -90,43 +106,26 @@ export function createRenderer(container: HTMLElement, state: GameState): Render
 
   const stopFrameLoop = startFrameLoop(orbit, renderer, scene, camera);
 
-  function dispose(): void {
-    stopFrameLoop();
-    content.dispose();
-    hover.dispose();
-    stage.dispose();
-  }
-
   update(state);
-
-  function cameraView(): CameraView {
-    return {
-      position: { x: camera.position.x, y: camera.position.y, z: camera.position.z },
-      target: { x: orbit.target.x, y: orbit.target.y, z: orbit.target.z },
-      radius: orbit.radius,
-      phi: orbit.phi,
-      theta: orbit.theta,
-      fov: camera.fov,
-      aspect: camera.aspect,
-      offsetY: camera.view?.offsetY ?? 0,
-    };
-  }
-
-  function frameBoard(bottomInset: number): void {
-    orbit.frame(bottomInset);
-    orbit.apply();
-  }
 
   return {
     update,
-    frameBoard,
+    frameBoard(bottomInset: number): void {
+      orbit.frame(bottomInset);
+      orbit.apply();
+    },
     setOverlay,
     currentOverlay: () => overlayMode,
     pickCell,
     setHover: hover.set,
     setReach: hover.setReach,
-    dispose,
+    dispose(): void {
+      stopFrameLoop();
+      content.dispose();
+      hover.dispose();
+      stage.dispose();
+    },
     perfStats: () => perf.stats(renderer.info),
-    cameraView,
+    cameraView: () => cameraViewOf(camera, orbit),
   };
 }

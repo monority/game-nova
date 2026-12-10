@@ -1,10 +1,30 @@
 import type { BuildingType } from "@/content/buildings.js";
+import { RESIDENCE_LEVELS } from "@/content/residence.js";
 import {
   BASE_FOOD_CAPACITY,
   BASE_WATER_CAPACITY,
   FOOD_PER_WAREHOUSE,
   WATER_PER_WAREHOUSE,
 } from "@/domain/storage/storage.js";
+import {
+  FOOD_PER_COLONIST_PER_TICK,
+  FOOD_PER_FARM_PER_TICK,
+  WATER_PER_SERVED_COLONIST_PER_TICK,
+  WATER_PER_WELL_PER_TICK,
+} from "@/domain/production/production.js";
+import { FOOD_PER_GATHERING_HUT_PER_TICK } from "@/domain/production/gathering.js";
+import {
+  STONE_PER_QUARRY_PER_TICK,
+  WOOD_PER_COLONY_CENTER_PER_TICK,
+  WOOD_PER_LUMBER_CAMP_PER_TICK,
+} from "@/domain/production/extraction.js";
+import {
+  PLANKS_PER_WORKSHOP_PER_TICK,
+  WOOD_PER_PLANK_BATCH,
+} from "@/domain/production/transformation.js";
+import { COMMERCE_PER_CONNECTED_WORKSHOP_PER_TICK } from "@/domain/economy/economy.js";
+import { pollutionContributionPerTick } from "@/domain/environment/environment.js";
+import { WOOD_REGROWTH_PER_PARK_PER_TICK } from "@/domain/resource/forest.js";
 
 /**
  * What a building type means, in the player's words (Step163, out of
@@ -12,26 +32,44 @@ import {
  * only says them, so the inspection panel has no prose of its own.
  */
 
+/** A number and its word, pluralised by the number itself. */
+function counted(value: number, word: string): string {
+  return `${String(value)} ${word}${value > 1 ? "s" : ""}`;
+}
+
+/** The house's beds, one per rung: the ladder is content, read not copied. */
+function residenceBeds(): string {
+  const rungs = RESIDENCE_LEVELS.map(
+    ({ level, housing }) => `${String(housing)} lits en âge ${String(level)}`,
+  );
+  return rungs.join(", ");
+}
+
+/**
+ * What a building type means, in the player's words (Step163, out of
+ * `app/details.ts`). The rules behind each line are in the domain; this file
+ * only says them, so the inspection panel has no prose of its own.
+ *
+ * Step172 : les nombres sont LUS dans la loi qui les applique, jamais recopiés.
+ * Le texte de l'entrepôt avait déjà été corrigé ainsi ; les onze autres lignes
+ * portaient encore des chiffres écrits à la main, qui auraient menti au premier
+ * rééquilibrage. `tests/building-copy.test.ts` compare chaque nombre affiché à
+ * celui de sa source : une valeur dérivée suit, une valeur recopiée échoue.
+ */
 export const BUILDING_DETAIL: Record<BuildingType, string> = {
-  residence:
-    "4 lits en âge 1, 5 en âge 2, 6 en âge 3 · 1 nourriture et 1 eau/tick par habitant",
-  // The full story — staffed, 8/tick (Step167-ter), a finite ground — is on
-  // the board: red berries whose patch thins, and the "insufficient input"
-  // activity reason once the ground is empty.
-  gatheringHut:
-    "8 nourriture/tick depuis les terrains à portée (ils s'épuisent, puis repoussent)",
-  farm: "+12 nourriture/tick avec un ouvrier (la technologie ajoute) · ne s'épuise jamais",
-  well: "+10 eau/tick avec un ouvrier",
-  workshop:
-    "+2 commerce/tick s'il est relié (fonctionne sans ouvriers) · +2/tick en produisant des planches · 2 bois → 2 planches · émet 1 pollution/tick",
-  lumberCamp: "+2 bois/tick depuis les gisements à portée (avec un ouvrier)",
-  quarry:
-    "+2 pierre/tick depuis les gisements adjacents (avec un ouvrier ; la technologie ajoute) · émet de la pollution",
-  park: "Absorbe 2 pollution/tick, régénère 1 bois adjacent/tick",
-  // Step170 : les nombres sont LUS, jamais recopiés — ce texte disait encore
-  // « base 2 400 / 1 600 » deux lots après le passage à 600 / 600.
+  residence: `${residenceBeds()} · ${counted(FOOD_PER_COLONIST_PER_TICK, "nourriture")} et ${counted(WATER_PER_SERVED_COLONIST_PER_TICK, "eau")}/tick par habitant`,
+  // The full story — staffed, a finite ground — is on the board: red berries
+  // whose patch thins, and the "insufficient input" activity reason once the
+  // ground is empty.
+  gatheringHut: `${String(FOOD_PER_GATHERING_HUT_PER_TICK)} nourriture/tick depuis les terrains à portée (ils s'épuisent, puis repoussent)`,
+  farm: `+${String(FOOD_PER_FARM_PER_TICK)} nourriture/tick avec un ouvrier (la technologie ajoute) · ne s'épuise jamais`,
+  well: `+${String(WATER_PER_WELL_PER_TICK)} eau/tick avec un ouvrier`,
+  workshop: `+${String(COMMERCE_PER_CONNECTED_WORKSHOP_PER_TICK)} commerce/tick s'il est relié (fonctionne sans ouvriers) · +${String(PLANKS_PER_WORKSHOP_PER_TICK)}/tick en produisant des planches · ${String(WOOD_PER_PLANK_BATCH)} bois → ${String(PLANKS_PER_WORKSHOP_PER_TICK)} planches · émet ${String(pollutionContributionPerTick("workshop"))} pollution/tick`,
+  lumberCamp: `+${String(WOOD_PER_LUMBER_CAMP_PER_TICK)} bois/tick depuis les gisements à portée (avec un ouvrier)`,
+  quarry: `+${String(STONE_PER_QUARRY_PER_TICK)} pierre/tick depuis les gisements adjacents (avec un ouvrier ; la technologie ajoute) · émet de la pollution`,
+  park: `Absorbe ${String(-pollutionContributionPerTick("park"))} pollution/tick, régénère ${String(WOOD_REGROWTH_PER_PARK_PER_TICK)} bois adjacent/tick`,
   warehouse: `+${String(FOOD_PER_WAREHOUSE)} nourriture / +${String(WATER_PER_WAREHOUSE)} eau de stockage (base ${String(BASE_FOOD_CAPACITY)} / ${String(BASE_WATER_CAPACITY)}) · sans ouvrier`,
-  colonyCenter: "+1 bois/tick · toujours actif · ne peut être retiré ni mis au repos",
+  colonyCenter: `+${String(WOOD_PER_COLONY_CENTER_PER_TICK)} bois/tick · toujours actif · ne peut être retiré ni mis au repos`,
 };
 
 /**

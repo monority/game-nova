@@ -47,8 +47,8 @@ export {
   serialize,
 } from "./save-format.js";
 
-export function parseSave(input: unknown): GameState {
-  if (!isRecord(input)) throw new SaveValidationError("save is not an object");
+/** Le garde du format : absent, non numérique, trop ancien ou trop récent. */
+function checkSaveVersion(input: Record<string, unknown>): void {
   const version = input.formatVersion;
   if (typeof version !== "number" || !Number.isFinite(version)) {
     throw new SaveValidationError(`unsupported save version: ${String(version)}`);
@@ -58,6 +58,25 @@ export function parseSave(input: unknown): GameState {
       `unsupported save version: ${String(version)} (expected ${SAVE_VERSION}, migratable from ${MIGRATABLE_SAVE_VERSION})`,
     );
   }
+}
+
+/**
+ * La difficulté de la sauvegarde et les règles qu'elle résout. Lue AVANT le
+ * reste, parce que les bornes des compteurs (pression max, délai de départ)
+ * sont celles de SES règles — valider un compteur contre la difficulté
+ * `standard` refuserait une sauvegarde légitime d'une difficulté plus lente.
+ */
+function readSaveRules(doc: Record<string, unknown>): {
+  difficulty: GameState["difficulty"];
+  rules: GameState["rules"];
+} {
+  const difficulty = readDifficulty(doc);
+  return { difficulty, rules: resolveRules(difficulty) };
+}
+
+export function parseSave(input: unknown): GameState {
+  if (!isRecord(input)) throw new SaveValidationError("save is not an object");
+  checkSaveVersion(input);
   // sequential migration chain: v13 -> ... -> v21 -> v22; v23-v26 added
   // optional fields whose absence means the old behaviour, so they need no step
   const doc = migrateToCurrent(input);
@@ -67,12 +86,7 @@ export function parseSave(input: unknown): GameState {
   // the counters that depend on nothing.
   const world = readWorld(doc);
   const bounds = { width: world.config.width, height: world.config.height };
-  // Step170 : la difficulté se lit AVANT le reste, parce que les bornes des
-  // compteurs (pression max, délai de départ) sont celles de SES règles —
-  // valider un compteur contre la difficulté `standard` refuserait une
-  // sauvegarde légitime d'une difficulté plus lente.
-  const difficulty = readDifficulty(doc);
-  const rules = resolveRules(difficulty);
+  const { difficulty, rules } = readSaveRules(doc);
   const { stock, foodSpoilCarry } = readResources(doc);
   const { buildings, buildingCells } = readBuildings(doc, bounds, world.generated, world);
   const roads = readRoads(doc, bounds, world.generated, buildingCells);

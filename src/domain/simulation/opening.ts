@@ -114,6 +114,79 @@ function seedClearing(state: GameState, x: number, y: number): void {
 
 type PlacerType = "residence" | "well" | "park";
 
+/** One free cell of the composition: in bounds, unblocked, unclaimed, bare. */
+function spotFree(
+  state: GameState,
+  taken: ReadonlySet<string>,
+  x: number,
+  y: number,
+): boolean {
+  if (x < 0 || y < 0 || x >= state.world.width || y >= state.world.height) return false;
+  const key = cellKey(x, y);
+  if (taken.has(key) || isBlocked(state.world, x, y)) return false;
+  return !state.woodDeposits[key] && !state.stoneDeposits[key] && !state.foodDeposits[key];
+}
+
+/**
+ * The day-0 settlement grows AROUND its Colony Center, not from the board's
+ * top-left corner (fixed 2026-11-22). With the whole board framed, a corner-born
+ * colony read as a two-row strip at the horizon, 24 cells from its own anchor;
+ * the first screen showed an empty field and a far colony. Cells are taken by
+ * Chebyshev ring around the anchor (row-major tie-break, so the composition
+ * stays deterministic). A workplace only takes a spot that still has a free
+ * orthogonal neighbour: its road is placed there just after, and a dense block
+ * could otherwise leave no room for it.
+ */
+function ringSpot(
+  state: GameState,
+  taken: Set<string>,
+  anchor: { x: number; y: number } | undefined,
+  withRoad: boolean,
+): { x: number; y: number } {
+  if (!anchor) throw new Error("D2 colony has no Colony Center");
+  const free = (x: number, y: number): boolean =>
+    spotFree(state, taken, x, y) &&
+    (!withRoad || NEIGHBORS.some((d) => spotFree(state, taken, x + d.x, y + d.y)));
+  const spot = spiralSpot({
+    width: state.world.width,
+    height: state.world.height,
+    anchor: { x: anchor.x, y: anchor.y },
+    isFree: free,
+  });
+  if (!spot) throw new Error("world has no room for the D2 colony");
+  taken.add(cellKey(spot.x, spot.y));
+  return spot;
+}
+
+/** One building, with its road cell when the composition asks for one. */
+function writeBuilding(
+  state: GameState,
+  taken: Set<string>,
+  type: PlacerType | "gatheringHut",
+  spot: { x: number; y: number },
+  withRoad: boolean,
+  roadCell?: { x: number; y: number },
+): void {
+  if (withRoad) {
+    const road =
+      roadCell ??
+      NEIGHBORS.map((d) => ({ x: spot.x + d.x, y: spot.y + d.y })).find((c) =>
+        spotFree(state, taken, c.x, c.y),
+      );
+    if (!road) throw new Error("world has no room for D2 roads");
+    taken.add(cellKey(road.x, road.y));
+    const roadId = "road-" + String(state.roadCounter);
+    state.roadCounter += 1;
+    state.roads[roadId] = createRoad(roadId, [cellKey(road.x, road.y)]);
+  }
+  const id = "building-" + String(state.buildingCounter);
+  state.buildingCounter += 1;
+  const building = createBuilding(id, type, spot.x, spot.y);
+  building.status = "operational";
+  building.constructionTicksLeft = 0;
+  state.buildings[id] = building;
+}
+
 /**
  * The cell bookkeeping of one composition: what is still free, where the next
  * ring spot is, and the two writes (a building with or without its road).
@@ -131,61 +204,15 @@ function createPlacer(state: GameState): {
 
   const anchor = state.buildings[COLONY_CENTER_ID];
 
-  function free(x: number, y: number): boolean {
-    if (x < 0 || y < 0 || x >= state.world.width || y >= state.world.height) return false;
-    const key = cellKey(x, y);
-    if (taken.has(key) || isBlocked(state.world, x, y)) return false;
-    return !state.woodDeposits[key] && !state.stoneDeposits[key] && !state.foodDeposits[key];
-  }
-
-  /**
-   * The day-0 settlement grows AROUND its Colony Center, not from the board's
-   * top-left corner (fixed 2026-11-22). With the whole board framed, a
-   * corner-born colony read as a two-row strip at the horizon, 24 cells from
-   * its own anchor; the first screen showed an empty field and a far colony.
-   * Cells are taken by Chebyshev ring around the anchor (row-major tie-break,
-   * so the composition stays deterministic). A workplace only takes a spot
-   * that still has a free orthogonal neighbour: its road is placed there just
-   * after, and a dense block could otherwise leave no room for it.
-   */
-  function freeSpot(withRoad: boolean): { x: number; y: number } {
-    if (!anchor) throw new Error("D2 colony has no Colony Center");
-    const spot = spiralSpot({
-      width: state.world.width,
-      height: state.world.height,
-      anchor: { x: anchor.x, y: anchor.y },
-      isFree: (x, y) => free(x, y) && (!withRoad || NEIGHBORS.some((d) => free(x + d.x, y + d.y))),
-    });
-    if (!spot) throw new Error("world has no room for the D2 colony");
-    taken.add(cellKey(spot.x, spot.y));
-    return spot;
-  }
-
-  function placeAt(
+  const free = (x: number, y: number): boolean => spotFree(state, taken, x, y);
+  const freeSpot = (withRoad: boolean): { x: number; y: number } =>
+    ringSpot(state, taken, anchor, withRoad);
+  const placeAt = (
     type: PlacerType | "gatheringHut",
     spot: { x: number; y: number },
     withRoad: boolean,
     roadCell?: { x: number; y: number },
-  ): void {
-    if (withRoad) {
-      const road =
-        roadCell ??
-        NEIGHBORS.map((d) => ({ x: spot.x + d.x, y: spot.y + d.y })).find((c) =>
-          free(c.x, c.y),
-        );
-      if (!road) throw new Error("world has no room for D2 roads");
-      taken.add(cellKey(road.x, road.y));
-      const roadId = "road-" + String(state.roadCounter);
-      state.roadCounter += 1;
-      state.roads[roadId] = createRoad(roadId, [cellKey(road.x, road.y)]);
-    }
-    const id = "building-" + String(state.buildingCounter);
-    state.buildingCounter += 1;
-    const building = createBuilding(id, type, spot.x, spot.y);
-    building.status = "operational";
-    building.constructionTicksLeft = 0;
-    state.buildings[id] = building;
-  }
+  ): void => writeBuilding(state, taken, type, spot, withRoad, roadCell);
 
   return {
     free,

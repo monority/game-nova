@@ -78,6 +78,34 @@ export interface ResourceForecast {
   reserve?: FoodReserveForecast;
 }
 
+/** The measurements one resource forecast is built from. */
+interface ForecastParts {
+  resource: SurvivalResource;
+  production: number;
+  consumption: number;
+  stock: number;
+  spoilage: number;
+  net: number;
+  ticksRemaining: number | null;
+  ticksToFull: number | null;
+  reserve?: FoodReserveForecast;
+}
+
+function resourceForecast(parts: ForecastParts): ResourceForecast {
+  return {
+    resource: parts.resource,
+    productionPerTick: parts.production,
+    consumptionPerTick: parts.consumption,
+    spoilagePerTick: parts.spoilage,
+    balancePerTick: parts.production - parts.consumption,
+    netPerTick: parts.net,
+    stock: parts.stock,
+    ticksRemaining: parts.ticksRemaining,
+    ticksToFull: parts.ticksToFull,
+    ...(parts.reserve ? { reserve: parts.reserve } : {}),
+  };
+}
+
 export function getResourceSummaries(state: GameState): Record<SurvivalResource, ResourceForecast> {
   const pop = state.population;
   const foodProduction = foodProductionPerTick(state);
@@ -88,65 +116,41 @@ export function getResourceSummaries(state: GameState): Record<SurvivalResource,
   // remains the shortage signal in getAlerts.
   const waterConsumption = pop * WATER_PER_SERVED_COLONIST_PER_TICK;
 
-  const summarize = (
-    resource: SurvivalResource,
-    production: number,
-    consumption: number,
-    stock: number,
-    spoilage: number,
-    net: number,
-    ticksRemaining: number | null,
-    ticksToFull: number | null,
-    reserve?: FoodReserveForecast,
-  ): ResourceForecast => {
-    const balance = production - consumption;
-    return {
-      resource,
-      productionPerTick: production,
-      consumptionPerTick: consumption,
-      spoilagePerTick: spoilage,
-      balancePerTick: balance,
-      netPerTick: net,
-      stock,
-      ticksRemaining,
-      ticksToFull,
-      ...(reserve ? { reserve } : {}),
-    };
-  };
-
   // Food goes through the tick's own projection (Step069): the harvest and the
   // conservation loss of the coming tick are read in the pipeline's order, so
   // the numbers shown are the numbers the tick will apply.
   const foodTick = projectFoodTick(state);
   const waterBalance = waterBalancePerTick(waterProduction, pop);
   return {
-    food: summarize(
-      "food",
-      foodProduction,
-      foodConsumption,
-      state.resources.food,
-      foodTick.spoiled,
-      foodTick.net,
-      foodTicksRemaining(state),
-      foodTicksToCap(state),
-      forecastFoodReserve(state),
-    ),
+    food: resourceForecast({
+      resource: "food",
+      production: foodProduction,
+      consumption: foodConsumption,
+      stock: state.resources.food,
+      spoilage: foodTick.spoiled,
+      net: foodTick.net,
+      ticksRemaining: foodTicksRemaining(state),
+      ticksToFull: foodTicksToCap(state),
+      reserve: forecastFoodReserve(state),
+    }),
     // Water does not degrade and 1/tick per colonist is exact, so a linear
     // stock / deficit division IS the law here — no projection needed.
-    water: summarize(
-      "water",
-      waterProduction,
-      waterConsumption,
-      state.resources.water,
-      0,
-      waterBalance,
-      waterBalance < 0 ? Math.floor(state.resources.water / -waterBalance) : null,
+    water: resourceForecast({
+      resource: "water",
+      production: waterProduction,
+      consumption: waterConsumption,
+      stock: state.resources.water,
+      spoilage: 0,
+      net: waterBalance,
+      ticksRemaining:
+        waterBalance < 0 ? Math.floor(state.resources.water / -waterBalance) : null,
       // Water has neither spoilage nor a served-amount shortfall once it is
       // rising, so stock + net × n is exact and the division is the law.
-      waterBalance > 0
-        ? Math.max(0, Math.ceil((waterCapacity(state) - state.resources.water) / waterBalance))
-        : null,
-    ),
+      ticksToFull:
+        waterBalance > 0
+          ? Math.max(0, Math.ceil((waterCapacity(state) - state.resources.water) / waterBalance))
+          : null,
+    }),
   };
 }
 

@@ -92,6 +92,37 @@ function plotMarker(): THREE.Mesh {
   return plot;
 }
 
+/**
+ * The two things a building's body can say about itself: an overlay tint (which
+ * replaces the palette on every material) and a construction ghost (40 % sank
+ * into the dark ground and read as "the building did not appear"), with the plot
+ * marked in scaffold amber — the cue that survives at any zoom, where opacity
+ * alone did not.
+ */
+function applySiteStyle(
+  meshes: THREE.Group,
+  tint: OverlayTint | undefined,
+  underConstruction: boolean,
+): void {
+  if (tint !== undefined) {
+    const tinted = OVERLAY_TINTS[tint];
+    meshes.traverse((object) => {
+      if (object instanceof THREE.Mesh) {
+        (object.material as THREE.MeshLambertMaterial).color.setHex(tinted);
+      }
+    });
+  }
+  if (!underConstruction) return;
+  meshes.traverse((object) => {
+    if (object instanceof THREE.Mesh) {
+      const material = object.material as THREE.MeshLambertMaterial;
+      material.transparent = true;
+      material.opacity = 0.55;
+    }
+  });
+  meshes.add(plotMarker());
+}
+
 export function buildBuildings(
   state: GameState,
   overlayMode: OverlayMode,
@@ -117,30 +148,7 @@ export function buildBuildings(
       building.level,
     );
     meshes.position.set((building.x + 0.5) * TILE, 0, (building.y + 0.5) * TILE);
-
-    if (tint !== undefined) {
-      // overlay tint replaces the palette on every material of the building
-      const tinted = OVERLAY_TINTS[tint];
-      meshes.traverse((object) => {
-        if (object instanceof THREE.Mesh) {
-          (object.material as THREE.MeshLambertMaterial).color.setHex(tinted);
-        }
-      });
-    }
-    if (underConstruction) {
-      // A site, not a building: the body keeps its type colour but turns into a
-      // ghost (40 % sank into the dark ground and read as "the building did not
-      // appear"), and the plot underneath is marked in scaffold amber — the cue
-      // that survives at any zoom, where opacity alone did not.
-      meshes.traverse((object) => {
-        if (object instanceof THREE.Mesh) {
-          const material = object.material as THREE.MeshLambertMaterial;
-          material.transparent = true;
-          material.opacity = 0.55;
-        }
-      });
-      meshes.add(plotMarker());
-    }
+    applySiteStyle(meshes, tint, underConstruction);
     const cause = causeWarnings.get(key);
     if (cause === "disconnected") {
       // The causes mode already draws the road sign for this one; drawing the

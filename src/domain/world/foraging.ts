@@ -46,6 +46,36 @@ export interface ForagingRequest {
   amount: number;
 }
 
+/**
+ * The plot a ground cell may carry, or null when the shape is impossible.
+ *
+ * Rule 2, both directions: no hut already stands next to this ground, and the
+ * new hut must not reach another ground. Rule 1: the path too, or the hut is
+ * never staffed (staffing needs a road).
+ */
+function plotAt(
+  x: number,
+  y: number,
+  free: (x: number, y: number) => boolean,
+  groundCells: ReadonlySet<string>,
+  hutCells: ReadonlySet<string>,
+): ForagePlot | null {
+  const around = (cx: number, cy: number): Array<{ x: number; y: number }> =>
+    orthogonalNeighbors(cx, cy);
+  if (around(x, y).some((cell) => hutCells.has(cellKey(cell.x, cell.y)))) return null;
+  const hut = around(x, y).find(
+    (cell) =>
+      free(cell.x, cell.y) &&
+      !around(cell.x, cell.y).some((near) => groundCells.has(cellKey(near.x, near.y))),
+  );
+  if (!hut) return null;
+  const road = around(hut.x, hut.y).find(
+    (cell) => free(cell.x, cell.y) && !(cell.x === x && cell.y === y),
+  );
+  if (!road) return null;
+  return { x, y, hutX: hut.x, hutY: hut.y, roadX: road.x, roadY: road.y };
+}
+
 export function planForagingGrounds(request: ForagingRequest): {
   plots: ForagePlot[];
   /** The ground seeds, ready for `addDepositSeeds`. */
@@ -67,9 +97,6 @@ export function planForagingGrounds(request: ForagingRequest): {
     return !deposits.some((map) => map[key] !== undefined);
   };
 
-  const around = (x: number, y: number): Array<{ x: number; y: number }> =>
-    orthogonalNeighbors(x, y);
-
   const limit = Math.max(world.width, world.height);
   for (let ring = 2; ring < limit && plots.length < count; ring++) {
     for (let y = anchor.y - ring; y <= anchor.y + ring && plots.length < count; y++) {
@@ -80,27 +107,15 @@ export function planForagingGrounds(request: ForagingRequest): {
         if (plots.some((plot) => Math.max(Math.abs(plot.x - x), Math.abs(plot.y - y)) < 2)) {
           continue;
         }
-        // Rule 2, both directions: no hut already stands next to this ground,
-        // and the new hut must not reach another ground.
-        if (around(x, y).some((cell) => hutCells.has(cellKey(cell.x, cell.y)))) continue;
-        const hut = around(x, y).find(
-          (cell) =>
-            free(cell.x, cell.y) &&
-            !around(cell.x, cell.y).some((near) => groundCells.has(cellKey(near.x, near.y))),
-        );
-        if (!hut) continue;
-        // Rule 1: the path too, or the hut is never staffed (staffing needs a road).
-        const road = around(hut.x, hut.y).find(
-          (cell) => free(cell.x, cell.y) && !(cell.x === x && cell.y === y),
-        );
-        if (!road) continue;
+        const plot = plotAt(x, y, free, groundCells, hutCells);
+        if (!plot) continue;
 
-        reserved.add(cellKey(x, y));
-        reserved.add(cellKey(hut.x, hut.y));
-        reserved.add(cellKey(road.x, road.y));
-        groundCells.add(cellKey(x, y));
-        hutCells.add(cellKey(hut.x, hut.y));
-        plots.push({ x, y, hutX: hut.x, hutY: hut.y, roadX: road.x, roadY: road.y });
+        reserved.add(cellKey(plot.x, plot.y));
+        reserved.add(cellKey(plot.hutX, plot.hutY));
+        reserved.add(cellKey(plot.roadX, plot.roadY));
+        groundCells.add(cellKey(plot.x, plot.y));
+        hutCells.add(cellKey(plot.hutX, plot.hutY));
+        plots.push(plot);
       }
     }
   }

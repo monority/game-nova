@@ -163,6 +163,40 @@ function bestReserveCandidate(search: ReserveSearch): ReserveCandidate {
   return atOrAbove ?? firstAtCap ?? famineFloor ?? { farms: 0, production: search.center, equilibrium: 0 };
 }
 
+/**
+ * The farm count whose equilibrium reaches the target.
+ *
+ * The doctrine rate is DELIBERATELY the base rate, not the season's (Step153).
+ * Sizing farms on the winter rate made the target jump by a farm every fifteen
+ * ticks, and the governor answered by moving workers from the wells to the
+ * fields: measured, a colony that used to reach pop 20 stalled at 18 while its
+ * granary was fuller. A plan is a stable, year-round doctrine; the WINTER is
+ * priced by `forecastLeanSeason`, which reads the season's own rate and tells
+ * the player before it arrives.
+ */
+function chooseReserveFarms(input: {
+  population: number;
+  target: number;
+  ceiling: number;
+  center: number;
+  yieldPerFarm: number;
+}): { farms: number; production: number; equilibrium: number } {
+  const rate = FOOD_SPOILAGE_RATE_PER_TICK;
+  const required = foodProductionForReserve(input.population, input.target, rate);
+  // Search far enough to see the branch above the target (the nearest
+  // achievable equilibrium may sit on either side of it).
+  const maxFarms = Math.max(1, Math.ceil((required * 2 + input.center) / input.yieldPerFarm) + 2);
+  return bestReserveCandidate({
+    population: input.population,
+    target: input.target,
+    ceiling: input.ceiling,
+    center: input.center,
+    yieldPerFarm: input.yieldPerFarm,
+    rate,
+    maxFarms,
+  });
+}
+
 export function planFoodReserve(
   state: GameState,
   ticks: number = FOOD_RESERVE_TICKS,
@@ -191,27 +225,7 @@ export function planFoodReserve(
     };
   }
 
-  // The doctrine rate is DELIBERATELY the base rate, not the season's
-  // (Step153). Sizing farms on the winter rate made the target jump by a farm
-  // every fifteen ticks, and the governor answered by moving workers from the
-  // wells to the fields: measured, a colony that used to reach pop 20 stalled
-  // at 18 while its granary was fuller. A plan is a stable, year-round
-  // doctrine; the WINTER is priced by `forecastLeanSeason`, which reads the
-  // season's own rate and tells the player before it arrives.
-  const rate = FOOD_SPOILAGE_RATE_PER_TICK;
-  const required = foodProductionForReserve(population, target, rate);
-  // Search far enough to see the branch above the target (the nearest
-  // achievable equilibrium may sit on either side of it).
-  const maxFarms = Math.max(1, Math.ceil((required * 2 + center) / yieldPerFarm) + 2);
-  const chosen = bestReserveCandidate({
-    population,
-    target,
-    ceiling,
-    center,
-    yieldPerFarm,
-    rate,
-    maxFarms,
-  });
+  const chosen = chooseReserveFarms({ population, target, ceiling, center, yieldPerFarm });
   return {
     targetTicks: ticks,
     target,

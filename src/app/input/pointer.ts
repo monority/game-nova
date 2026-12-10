@@ -1,5 +1,5 @@
 import { validatePlacement } from "@/domain/building/placement.js";
-import { BUILDING_DEFINITIONS, buildingMaterialCost } from "@/content/buildings.js";
+import { BUILDING_DEFINITIONS, buildingMaterialCost, type BuildingType } from "@/content/buildings.js";
 import { cellKey } from "@/domain/shared/cells.js";
 import { describeCell } from "../inspection.js";
 import { refusalLine } from "../refusals.js";
@@ -83,7 +83,23 @@ function onHover(ctx: InputContext, state: PointerState, event: PointerEvent): v
     ui.setStatus("");
     return;
   }
-  const type = buildType;
+  showBuildHover(ctx, ui, renderer, cell, buildType, event);
+}
+
+/**
+ * The build preview: the cursor states the price and, when the cell refuses,
+ * the reason — the click is no longer where the player learns what they will
+ * pay or why the ground is not theirs. Same validator, same price source as
+ * the palette.
+ */
+function showBuildHover(
+  ctx: InputContext,
+  ui: ReturnType<InputContext["getUi"]>,
+  renderer: ReturnType<InputContext["getRenderer"]>,
+  cell: { x: number; y: number },
+  type: BuildingType,
+  event: PointerEvent,
+): void {
   const gameState = ctx.getState();
   const validation = validatePlacement(gameState, type, cell.x, cell.y);
   renderer.setHover(cell, validation.ok);
@@ -94,9 +110,6 @@ function onHover(ctx: InputContext, state: PointerState, event: PointerEvent): v
         ? campReach(gameState, cell)
         : null;
   renderer.setReach(reach ? reach.cells : null);
-  // The cursor states the price and, when the cell refuses, the reason: the
-  // click is no longer where the player learns what they will pay or why the
-  // ground is not theirs. Same validator, same price source as the palette.
   const definition = BUILDING_DEFINITIONS[type];
   const material = buildingMaterialCost(type, gameState.age);
   const preview = placementPreviewLine(

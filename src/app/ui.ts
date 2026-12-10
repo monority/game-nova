@@ -77,37 +77,55 @@ export interface UiCallbacks {
   onAdvanceAge(): void;
 }
 
-export function createUi(container: HTMLElement, callbacks: UiCallbacks): Ui {
-  const root = document.createElement("div");
-  root.id = "ui";
-  container.appendChild(root);
-
+/**
+ * Every surface the UI is made of, built once, in the order they depend on
+ * each other: the panels first (the switch needs their elements), then the
+ * view switch (the panels' own buttons call back into it), then the three
+ * channels at the root — status, announcements, tooltip.
+ */
+function createShell(root: HTMLElement, callbacks: UiCallbacks) {
   /** Set below, once both panels exist (they call it from their own button). */
   let applyView: ((mode: ViewMode) => void) | null = null;
-  const { stats, player, controls, inspection, progression, objective } = createPanels(
-    root,
-    callbacks,
-    (mode) => applyView?.(mode),
-  );
+  const panels = createPanels(root, callbacks, (mode) => applyView?.(mode));
 
-  // --- view switch -------------------------------------------------------------
   // The player screen is the game's interface; the cockpit is the diagnostic
   // surface behind one button (Step163: the switch lives in viewSwitch.ts).
   const viewSwitch = createViewSwitch({
-    stats: stats.element,
-    player: player.element,
-    controls,
+    stats: panels.stats.element,
+    player: panels.player.element,
+    controls: panels.controls,
   });
   applyView = viewSwitch.apply;
   applyView(viewSwitch.current());
 
-  // --- status, announcements, tooltip -----------------------------------------
   // Tier2 accessibility: visually hidden polite live regions. The visual
   // status/alerts stay as-is; announcements fire on outcome changes only
   // (never per tick). Step163 moved each channel to its own module.
-  const statusLine = createStatusLine(root);
-  const announceAlerts = createAlertAnnouncer(root);
-  const showTooltip = createTooltip(root);
+  return {
+    ...panels,
+    viewSwitch,
+    statusLine: createStatusLine(root),
+    announceAlerts: createAlertAnnouncer(root),
+    showTooltip: createTooltip(root),
+  };
+}
+
+export function createUi(container: HTMLElement, callbacks: UiCallbacks): Ui {
+  const root = document.createElement("div");
+  root.id = "ui";
+  container.appendChild(root);
+  const {
+    stats,
+    player,
+    controls,
+    inspection,
+    progression,
+    objective,
+    viewSwitch,
+    statusLine,
+    announceAlerts,
+    showTooltip,
+  } = createShell(root, callbacks);
 
   return {
     root,

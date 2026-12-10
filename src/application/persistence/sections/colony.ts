@@ -21,75 +21,79 @@ import type { DepositTables, WorldParts } from "./world.js";
  * messages, leur ordre et les valeurs par défaut sont ceux d'avant la découpe.
  */
 
-export function readBuildings(
-  doc: Record<string, unknown>,
-  bounds: { width: number; height: number },
+/**
+ * Le niveau d'une maison (v24, Step104). Absent avant v24, où chaque maison
+ * était de niveau 1 — exactement ce que dit le défaut, donc la lecture conserve
+ * la valeur. Le champ n'a pas de sens sur un autre type, et une sauvegarde qui
+ * le prétend est une donnée corrompue, pas une maison à deux vies.
+ */
+function readBuildingLevel(
+  raw: Record<string, unknown>,
+  id: string,
+  type: BuildingType,
+): number {
+  const level =
+    raw.level === undefined
+      ? RESIDENCE_STARTING_LEVEL
+      : expectPositiveInt(raw.level, "building.level");
+  if (type !== "residence" && level !== RESIDENCE_STARTING_LEVEL) {
+    throw new SaveValidationError(`building ${id} is a ${type} with level ${level}`);
+  }
+  if (level > maxResidenceLevel()) {
+    throw new SaveValidationError(`building ${id} has an unknown residence level: ${level}`);
+  }
+  return level;
+}
+
+/** Un bâtiment, lu et vérifié contre la carte. */
+function readBuilding(raw: unknown, bounds: { width: number; height: number }): Building {
+  if (!isRecord(raw)) throw new SaveValidationError("building must be an object");
+  const id = expectString(raw.id, "building.id");
+  const type = expectString(raw.type, "building.type") as BuildingType;
+  if (!BUILDING_DEFINITIONS[type]) {
+    throw new SaveValidationError(`unknown building type: ${type}`);
+  }
+  const status = expectString(raw.status, "building.status") as BuildingStatus;
+  if (status !== "underConstruction" && status !== "operational") {
+    throw new SaveValidationError(`invalid building status: ${status}`);
+  }
+  const x = expectNonNegativeInt(raw.x, "building.x");
+  const y = expectNonNegativeInt(raw.y, "building.y");
+  if (!inBounds(x, y, bounds)) {
+    throw new SaveValidationError(`building ${id} is out of bounds: ${x},${y}`);
+  }
+  const constructionTicksLeft = expectNonNegativeInt(
+    raw.constructionTicksLeft,
+    "building.constructionTicksLeft",
+  );
+  if (status === "operational" && constructionTicksLeft !== 0) {
+    throw new SaveValidationError(`operational building ${id} has construction time left`);
+  }
+  if (status === "underConstruction" && constructionTicksLeft === 0) {
+    throw new SaveValidationError(`building ${id} is under construction with no time left`);
+  }
+  return {
+    id,
+    type,
+    x,
+    y,
+    status,
+    constructionTicksLeft,
+    staffed: expectBoolean(raw.staffed, "building.staffed"),
+    active: expectBoolean(raw.active, "building.active"),
+    level: readBuildingLevel(raw, id, type),
+  };
+}
+
+/**
+ * La grille bâtie : deux bâtiments ne partagent pas une cellule, et aucun
+ * n'écrase le terrain ni un gisement fini.
+ */
+function collectBuildingCells(
+  buildings: Record<string, Building>,
   generated: WorldParts["generated"],
   deposits: DepositTables,
-): { buildings: Record<string, Building>; buildingCells: Set<string> } {
-  if (!Array.isArray(doc.buildings)) {
-    throw new SaveValidationError("save.buildings must be an array");
-  }
-  const buildings: Record<string, Building> = {};
-  for (const raw of doc.buildings) {
-    if (!isRecord(raw)) throw new SaveValidationError("building must be an object");
-    const id = expectString(raw.id, "building.id");
-    const type = expectString(raw.type, "building.type") as BuildingType;
-    if (!BUILDING_DEFINITIONS[type]) {
-      throw new SaveValidationError(`unknown building type: ${type}`);
-    }
-    if (buildings[id]) throw new SaveValidationError(`duplicate building id: ${id}`);
-    const status = expectString(raw.status, "building.status") as BuildingStatus;
-    if (status !== "underConstruction" && status !== "operational") {
-      throw new SaveValidationError(`invalid building status: ${status}`);
-    }
-    const x = expectNonNegativeInt(raw.x, "building.x");
-    const y = expectNonNegativeInt(raw.y, "building.y");
-    if (!inBounds(x, y, bounds)) {
-      throw new SaveValidationError(`building ${id} is out of bounds: ${x},${y}`);
-    }
-    const constructionTicksLeft = expectNonNegativeInt(
-      raw.constructionTicksLeft,
-      "building.constructionTicksLeft",
-    );
-    if (status === "operational" && constructionTicksLeft !== 0) {
-      throw new SaveValidationError(`operational building ${id} has construction time left`);
-    }
-    if (status === "underConstruction" && constructionTicksLeft === 0) {
-      throw new SaveValidationError(`building ${id} is under construction with no time left`);
-    }
-    // v24 (Step104): the residence level. Absent in v23 and older, where every
-    // house was level 1 — that is exactly what the default says, so the load
-    // is value-preserving. The field is meaningless on other types, and a save
-    // claiming otherwise is corrupt data rather than a house with two lives.
-    const level =
-      raw.level === undefined
-        ? RESIDENCE_STARTING_LEVEL
-        : expectPositiveInt(raw.level, "building.level");
-    if (type !== "residence" && level !== RESIDENCE_STARTING_LEVEL) {
-      throw new SaveValidationError(`building ${id} is a ${type} with level ${level}`);
-    }
-    if (level > maxResidenceLevel()) {
-      throw new SaveValidationError(`building ${id} has an unknown residence level: ${level}`);
-    }
-    buildings[id] = {
-      id,
-      type,
-      x,
-      y,
-      status,
-      constructionTicksLeft,
-      staffed: expectBoolean(raw.staffed, "building.staffed"),
-      active: expectBoolean(raw.active, "building.active"),
-      level,
-    };
-  }
-  // The anchor is AT MOST one per colony, not at least one (Step167): a village
-  // saved before the player placed its Center is a legal save, and every reader
-  // of the anchor already tolerates its absence (the tick produces nothing).
-  // Requiring it here would have thrown the player's empty village away.
-  // Cell layout must be physically consistent: no two buildings share a
-  // cell, and no building overwrites terrain or a finite deposit.
+): Set<string> {
   const buildingCells = new Set<string>();
   for (const building of Object.values(buildings)) {
     const key = cellKey(building.x, building.y);
@@ -104,7 +108,31 @@ export function readBuildings(
       throw new SaveValidationError(`building ${building.id} sits on a deposit: ${key}`);
     }
   }
-  return { buildings, buildingCells };
+  return buildingCells;
+}
+
+export function readBuildings(
+  doc: Record<string, unknown>,
+  bounds: { width: number; height: number },
+  generated: WorldParts["generated"],
+  deposits: DepositTables,
+): { buildings: Record<string, Building>; buildingCells: Set<string> } {
+  if (!Array.isArray(doc.buildings)) {
+    throw new SaveValidationError("save.buildings must be an array");
+  }
+  const buildings: Record<string, Building> = {};
+  for (const raw of doc.buildings) {
+    const building = readBuilding(raw, bounds);
+    if (buildings[building.id]) {
+      throw new SaveValidationError(`duplicate building id: ${building.id}`);
+    }
+    buildings[building.id] = building;
+  }
+  // The anchor is AT MOST one per colony, not at least one (Step167): a village
+  // saved before the player placed its Center is a legal save, and every reader
+  // of the anchor already tolerates its absence (the tick produces nothing).
+  // Requiring it here would have thrown the player's empty village away.
+  return { buildings, buildingCells: collectBuildingCells(buildings, generated, deposits) };
 }
 
 /** Les routes, vérifiées contre la carte ET contre la grille bâtie. */

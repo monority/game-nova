@@ -19,14 +19,21 @@ export function seasonCopy(stats: ColonyStats): string {
 /**
  * The lean-season sub-row: what the coming winter will cost, then the posts that
  * will be working — farms, huts, or both, never an empty tail.
+ *
+ * Step173 : le feu des maisons s'ajoute en queue, et seulement quand il
+ * demande quelque chose. C'est la ligne que le joueur lit avant l'hiver — le
+ * bois n'est plus une pile morte, c'est une dépense annoncée.
  */
 export function leanSeasonCopy(stats: ColonyStats): string {
   const posts = [
     stats.workingFarms > 0 ? `${stats.workingFarms} fermes` : "",
     stats.workingGatheringHuts > 0 ? `${stats.workingGatheringHuts} huttes` : "",
   ].filter((part) => part !== "");
-  const harvest = posts.length > 0 ? ` · ${posts.join(" · ")}` : "";
+  const fire =
+    stats.heatingWoodPerTick > 0 ? `feu ${stats.heatingWoodPerTick} bois/tick` : "";
+  const tail = [...posts, fire].filter((part) => part !== "");
+  const harvest = tail.length > 0 ? ` · ${tail.join(" · ")}` : "";
   return stats.seasonLean
     ? `${stats.leanSeasonShortfall} nourriture${harvest}`
-    : `dans ${stats.leanSeasonTicksAway} ticks · ${stats.leanSeasonShortfall} nourriture`;
+    : `dans ${stats.leanSeasonTicksAway} ticks · ${stats.leanSeasonShortfall} nourriture${harvest}`;
 }

@@ -29,6 +29,69 @@ const MAX_RADIUS = 200;
 const FIT_MARGIN = 0.06;
 const FIT_ITERATIONS = 40;
 
+/** What a drag is doing, and where the pointer was on the last move. */
+interface Drag {
+  mode: "rotate" | "pan" | null;
+  lastX: number;
+  lastY: number;
+}
+
+/**
+ * The five pointer gestures of the orbit, attached once. Returns the detach
+ * thunk, so the caller owns the lifetime and no listener outlives the view.
+ */
+function attachOrbitHandlers(
+  container: HTMLElement,
+  orbit: OrbitState,
+  drag: Drag,
+): () => void {
+  const onDown = (event: PointerEvent): void => {
+    drag.mode = event.button === 2 ? "pan" : "rotate";
+    drag.lastX = event.clientX;
+    drag.lastY = event.clientY;
+  };
+  const onMove = (event: PointerEvent): void => {
+    if (!drag.mode) return;
+    const dx = event.clientX - drag.lastX;
+    const dy = event.clientY - drag.lastY;
+    drag.lastX = event.clientX;
+    drag.lastY = event.clientY;
+    if (drag.mode === "rotate") {
+      orbit.theta -= dx * 0.005;
+      orbit.phi = clamp(orbit.phi - dy * 0.005, 0.15, Math.PI / 2.05);
+      return;
+    }
+    const panScale = orbit.radius * 0.0016;
+    const sin = Math.sin(orbit.theta);
+    const cos = Math.cos(orbit.theta);
+    orbit.target.x -= (dx * cos - dy * sin) * panScale;
+    orbit.target.z -= (-dx * sin - dy * cos) * panScale;
+  };
+  const onUp = (): void => {
+    drag.mode = null;
+  };
+  const onWheel = (event: WheelEvent): void => {
+    event.preventDefault();
+    orbit.radius = clamp(orbit.radius * (1 + Math.sign(event.deltaY) * 0.1), MIN_RADIUS, MAX_RADIUS);
+  };
+  const onContextMenu = (event: MouseEvent): void => {
+    event.preventDefault();
+  };
+
+  container.addEventListener("pointerdown", onDown);
+  window.addEventListener("pointermove", onMove);
+  window.addEventListener("pointerup", onUp);
+  container.addEventListener("wheel", onWheel, { passive: false });
+  container.addEventListener("contextmenu", onContextMenu);
+  return () => {
+    container.removeEventListener("pointerdown", onDown);
+    window.removeEventListener("pointermove", onMove);
+    window.removeEventListener("pointerup", onUp);
+    container.removeEventListener("wheel", onWheel);
+    container.removeEventListener("contextmenu", onContextMenu);
+  };
+}
+
 export function createOrbitControls(
   camera: THREE.PerspectiveCamera,
   container: HTMLElement,
@@ -39,65 +102,19 @@ export function createOrbitControls(
     width: container.clientWidth,
     height: container.clientHeight,
   });
+  const drag: Drag = { mode: null, lastX: 0, lastY: 0 };
+  let detachHandlers = (): void => {};
   const orbit: OrbitState = {
     theta: Math.PI / 4,
     phi: Math.PI / 3.2,
     radius: Math.max(state.world.width, state.world.height) * 1.1,
     target,
     frame: (bottomInset = 0) => frameBoard(camera, orbit, state.world, viewport(), bottomInset),
-    detach: () => {
-      container.removeEventListener("pointerdown", onDown);
-      window.removeEventListener("pointermove", onMove);
-      window.removeEventListener("pointerup", onUp);
-      container.removeEventListener("wheel", onWheel);
-      container.removeEventListener("contextmenu", onContextMenu);
-    },
+    detach: () => detachHandlers(),
     apply: () => syncCameraToOrbit(camera, orbit),
   };
 
-  let dragging: "rotate" | "pan" | null = null;
-  let lastX = 0;
-  let lastY = 0;
-
-  function onDown(event: PointerEvent): void {
-    dragging = event.button === 2 ? "pan" : "rotate";
-    lastX = event.clientX;
-    lastY = event.clientY;
-  }
-  function onMove(event: PointerEvent): void {
-    if (!dragging) return;
-    const dx = event.clientX - lastX;
-    const dy = event.clientY - lastY;
-    lastX = event.clientX;
-    lastY = event.clientY;
-    if (dragging === "rotate") {
-      orbit.theta -= dx * 0.005;
-      orbit.phi = clamp(orbit.phi - dy * 0.005, 0.15, Math.PI / 2.05);
-    } else {
-      const panScale = orbit.radius * 0.0016;
-      const sin = Math.sin(orbit.theta);
-      const cos = Math.cos(orbit.theta);
-      orbit.target.x -= (dx * cos - dy * sin) * panScale;
-      orbit.target.z -= (-dx * sin - dy * cos) * panScale;
-    }
-  }
-  function onUp(): void {
-    dragging = null;
-  }
-  function onWheel(event: WheelEvent): void {
-    event.preventDefault();
-    orbit.radius = clamp(orbit.radius * (1 + Math.sign(event.deltaY) * 0.1), MIN_RADIUS, MAX_RADIUS);
-  }
-  function onContextMenu(event: MouseEvent): void {
-    event.preventDefault();
-  }
-
-  container.addEventListener("pointerdown", onDown);
-  window.addEventListener("pointermove", onMove);
-  window.addEventListener("pointerup", onUp);
-  container.addEventListener("wheel", onWheel, { passive: false });
-  container.addEventListener("contextmenu", onContextMenu);
-
+  detachHandlers = attachOrbitHandlers(container, orbit, drag);
   // Frame the whole board (no chrome measured yet: the UI mounts after the
   // renderer, and boot re-frames with the control bar's height).
   orbit.frame();
@@ -128,6 +145,34 @@ export function syncCameraToOrbit(
  * frustum shift (see `lift` below) puts the board on the band the chrome
  * leaves visible, where the orbit itself stays aimed at the board centre.
  */
+/**
+ * Pixel box of the board's ground quad, for the current pose: the camera is
+ * synced first, because a projection of a stale matrix is not a measurement.
+ */
+function boardBounds(
+  camera: THREE.PerspectiveCamera,
+  orbit: OrbitPose,
+  corners: readonly THREE.Vector3[],
+  viewport: { width: number; height: number },
+): { width: number; height: number; centerY: number } {
+  syncCameraToOrbit(camera, orbit);
+  camera.updateMatrixWorld();
+  let minX = Infinity;
+  let maxX = -Infinity;
+  let minY = Infinity;
+  let maxY = -Infinity;
+  for (const corner of corners) {
+    const projected = corner.clone().project(camera);
+    const x = (projected.x * 0.5 + 0.5) * viewport.width;
+    const y = (0.5 - projected.y * 0.5) * viewport.height;
+    minX = Math.min(minX, x);
+    maxX = Math.max(maxX, x);
+    minY = Math.min(minY, y);
+    maxY = Math.max(maxY, y);
+  }
+  return { width: maxX - minX, height: maxY - minY, centerY: (minY + maxY) / 2 };
+}
+
 export function frameBoard(
   camera: THREE.PerspectiveCamera,
   orbit: OrbitPose,
@@ -155,25 +200,7 @@ export function frameBoard(
     [0, world.height],
   ].map(([x, z]) => new THREE.Vector3(x, 0, z));
 
-  /** Pixel box of the board's ground quad, for the current pose. */
-  const bounds = () => {
-    syncCameraToOrbit(camera, orbit);
-    camera.updateMatrixWorld();
-    let minX = Infinity;
-    let maxX = -Infinity;
-    let minY = Infinity;
-    let maxY = -Infinity;
-    for (const corner of corners) {
-      const projected = corner.clone().project(camera);
-      const x = (projected.x * 0.5 + 0.5) * viewport.width;
-      const y = (0.5 - projected.y * 0.5) * viewport.height;
-      minX = Math.min(minX, x);
-      maxX = Math.max(maxX, x);
-      minY = Math.min(minY, y);
-      maxY = Math.max(maxY, y);
-    }
-    return { width: maxX - minX, height: maxY - minY, centerY: (minY + maxY) / 2 };
-  };
+  const bounds = () => boardBounds(camera, orbit, corners, viewport);
 
   orbit.target.set(world.width / 2, 0, world.height / 2);
   // Start well outside the board: a corner behind the camera projects to

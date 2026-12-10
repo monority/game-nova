@@ -38,6 +38,13 @@ export interface ColonyStats {
   seasonTicksLeft: number;
   /** The lean season: the harvest runs only as far as the granary pays. */
   seasonLean: boolean;
+  /**
+   * Step173 : bûches que le chauffage des maisons demande ce tick, lues sur la
+   * saison courante. Zéro quand aucune maison active n'est allumée (ou quand
+   * l'arrondi bas de la saison ne réclame rien) : la ligne du panneau reste
+   * alors muette, plutôt que d'afficher un « feu 0 » permanent.
+   */
+  heatingWoodPerTick: number;
   /** Farms that work this tick, out of those staffed (differs in the lean season). */
   workingFarms: number;
   /**

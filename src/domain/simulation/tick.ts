@@ -1,28 +1,14 @@
 import type { GameState } from "./state.js";
 import { produceFood, produceWater, consumeFood, consumeWater } from "@/domain/production/production.js";
-import { updatePopulation } from "@/domain/population/population.js";
-import { updateSatisfaction } from "@/domain/population/satisfaction.js";
-import {
-  assignJobs,
-  updateWaterReserveLatch,
-  type IndustryAllocationPolicy,
-} from "@/domain/jobs/jobs.js";
-import { collectRevenue } from "@/domain/economy/economy.js";
-import {
-  payCrowding,
-  payMaintenance,
-  payWaterEmergency,
-} from "@/domain/economy/economy.bills.js";
+import { assignJobs, type IndustryAllocationPolicy } from "@/domain/jobs/jobs.js";
 import { updateEnvironment } from "@/domain/environment/environment.js";
-import { resolveEvents } from "@/domain/events/events.js";
 import { produceStone, produceWood } from "@/domain/production/extraction.js";
 import { produceGatheredFood, regrowFoodGrounds } from "@/domain/production/gathering.js";
 import { producePlanks } from "@/domain/production/transformation.js";
-import { advanceWaterCrisis, updateWaterPressure } from "@/domain/water/water.js";
-import { maintainWorkplaces } from "@/domain/building/tools.js";
-import { payResidenceUpkeep, writeResidenceLevels } from "@/domain/building/residence.js";
 import { clampStorage } from "@/domain/storage/storage.js";
 import { applyFoodSpoilage } from "@/domain/storage/spoilage.js";
+import { burnHeatingWood } from "@/domain/building/heating.js";
+import { advanceColony, settleMoney, settleWorkplaces, type Harvest } from "./tick.phases.js";
 
 /**
  * What the LAST tick actually moved (Step067). A reading of the transition
@@ -46,6 +32,8 @@ export interface TickFlows {
    *  Read as the deposits' remaining delta across phase 3 — the flow itself,
    *  never a re-derivation from stocks. */
   woodProduced: number;
+  /** Step173 : wood taken by the houses' fires this tick, before the workshops. */
+  woodBurned: number;
   /** Wood really consumed by the workshops this tick (phase 4 delta). */
   woodConsumed: number;
   /** Planks really produced this tick (what producePlanks returned). */
@@ -65,6 +53,7 @@ export function emptyTickFlows(): TickFlows {
     foodWasted: 0,
     waterWasted: 0,
     woodProduced: 0,
+    woodBurned: 0,
     woodConsumed: 0,
     planksProduced: 0,
     toolsProduced: 0,
@@ -90,6 +79,9 @@ function totalWoodRemaining(state: GameState): number {
  *      drain their ground) / produceWater (previous tick's staffing)
  *   3. produceWood / produceStone (extraction from finite deposits), then
  *      regrowFoodGrounds (the land regrows, at half speed in the lean season)
+ *   3b. burnHeatingWood (Step173: the houses' fires, after the cut and
+ *      BEFORE the workshops — survival before industry; the wood it takes is
+ *      `flows.woodBurned`, and the share it covered goes to the gauge)
  *   4. producePlanks (Workshop transformation, 2 wood → 2 planks)
  *   5a. applyFoodSpoilage (Step067: proportional conservation loss, runs
  *       AFTER production and BEFORE consumption so colonists eat what
@@ -116,23 +108,6 @@ function totalWoodRemaining(state: GameState): number {
  *       production/commerce phases, same timing contract as staffing)
  */
 
-/** What the production/survival half of the tick measured, for the second half. */
-interface Harvest {
-  foodProduced: number;
-  foodConsumed: number;
-  foodSpoiled: number;
-  woodProduced: number;
-  woodConsumed: number;
-  planksProduced: number;
-  toolsProduced: number;
-  fedColonists: number;
-  waterServed: number;
-  waterNeed: number;
-  waterUnserved: number;
-  foodWasted: number;
-  waterWasted: number;
-}
-
 /**
  * Phases 1–6 (Step163, out of `stepSimulation`): produce, spoil, feed, drink,
  * clamp. Every number it reports is a stock delta the phases really moved, so
@@ -154,6 +129,9 @@ function runHarvest(state: GameState, flows?: TickFlows): Harvest {
   // The land's clock: growth in the growing seasons, rot in the lean one.
   regrowFoodGrounds(state);
   const woodProduced = flows ? depositsBeforeExtraction - totalWoodRemaining(state) : 0;
+  // Step173 : le feu des maisons, après la coupe et AVANT les ateliers
+  // (`heating.ts` porte la règle et ses raisons).
+  const heating = burnHeatingWood(state);
   const woodBeforeTransformation = state.resources.wood;
   const toolsBeforeTransformation = state.resources.tools;
   const planksProduced = producePlanks(state);
@@ -182,6 +160,7 @@ function runHarvest(state: GameState, flows?: TickFlows): Harvest {
     foodConsumed,
     foodSpoiled,
     woodProduced,
+    woodBurned: heating.burned,
     woodConsumed,
     planksProduced,
     toolsProduced,
@@ -200,55 +179,12 @@ export function stepSimulation(
   policy: IndustryAllocationPolicy = "conditional-wood",
 ): GameState {
   state.tick += 1;
-
-  advanceConstruction(state);
-  // Step167 P2: the houses follow the age. Written before the bills, so the
-  // top rung's material bill charges the level this tick just granted.
-  writeResidenceLevels(state);
-  // Wear bill (D7): settled before any production, so a workplace that cannot
-  // pay for its tool is already resting when the phases read it.
-  maintainWorkplaces(state);
-  // Material upkeep of the top rung (Step112): the same clock, charged AFTER the
-  // workplaces — work before comfort. Zero new state, like the bill above.
-  payResidenceUpkeep(state);
-
+  settleWorkplaces(state);
   const harvest = runHarvest(state, flows);
-
-  // Step167 P3: the satisfaction is measured on the colony that ATE and DRANK
-  // this tick, so it runs before admission — an admitted colonist eats next
-  // tick and must not dilute this tick's percentage. The disappointment can
-  // cost one colonist; the admission below then reads the smaller colony.
-  updateSatisfaction(state, harvest.fedColonists, harvest.waterServed);
-
-  // Step169 : l'admission lit la jauge que le tick vient d'écrire, plus la
-  // récolte. Un besoin non servi ne retire plus personne ici — la famine
-  // instantanée est morte, seule la jauge fait partir un colon.
-  updatePopulation(state);
-  state.waterPressure = updateWaterPressure(
-    state.waterPressure,
-    harvest.waterServed,
-    harvest.waterNeed,
-    state.rules.water,
-  );
-  // Step169 : le compteur de crise hydrique reste une MESURE (depuis combien de
-  // ticks la pression est au maximum) ; il ne retire plus de colon. La soif
-  // pèse par la jauge de satisfaction, comme les autres besoins.
-  advanceWaterCrisis(state);
-  // Step082b: the reserve latch is decided once per tick, on the gauge this
-  // tick wrote and on the colony the departures left behind — the assignment
-  // below must use this tick's latch, and the order it probes is the one that
-  // assignment would apply.
-  updateWaterReserveLatch(state);
-
+  advanceColony(state, harvest);
   updateEnvironment(state);
-
   assignJobs(state, policy);
-
-  collectRevenue(state, harvest.planksProduced);
-  payMaintenance(state);
-  payWaterEmergency(state, harvest.waterUnserved); // Step079 rule B
-  payCrowding(state); // Step072: the people cost more than the buildings
-  resolveEvents(state);
+  settleMoney(state, harvest);
 
   if (flows) {
     // Measured as stock deltas: the reported numbers are the quantities the
@@ -259,25 +195,13 @@ export function stepSimulation(
     flows.foodWasted = harvest.foodWasted;
     flows.waterWasted = harvest.waterWasted;
     flows.woodProduced = harvest.woodProduced;
+    flows.woodBurned = harvest.woodBurned;
     flows.woodConsumed = harvest.woodConsumed;
     flows.planksProduced = harvest.planksProduced;
     flows.toolsProduced = harvest.toolsProduced;
   }
 
   return state;
-}
-
-function advanceConstruction(state: GameState): void {
-  const ids = Object.keys(state.buildings).sort();
-  for (const id of ids) {
-    const building = state.buildings[id];
-    if (!building || building.status !== "underConstruction") continue;
-    building.constructionTicksLeft -= 1;
-    if (building.constructionTicksLeft <= 0) {
-      building.status = "operational";
-      building.constructionTicksLeft = 0;
-    }
-  }
 }
 
 export function stepTicks(

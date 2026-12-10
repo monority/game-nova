@@ -31,7 +31,8 @@ export const LUMBER_CAMP_REACH = 1;
 export function lumberCampReachCells(x: number, y: number): Array<{ x: number; y: number }> {
   return diamondCells(x, y, LUMBER_CAMP_REACH);
 }
-const STONE_PER_QUARRY_PER_TICK = 2;
+/** Base quarry yield, before technology (Step172: read by the player copy). */
+export const STONE_PER_QUARRY_PER_TICK = 2;
 /** Primitive unstaffed collection of the Colony Center anchor. */
 export const WOOD_PER_COLONY_CENTER_PER_TICK = 1;
 

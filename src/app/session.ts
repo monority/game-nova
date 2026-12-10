@@ -101,21 +101,12 @@ export function swapState(root: HTMLElement, session: GameSession, next: GameSta
 }
 
 /**
- * One refresh writes every surface from the same reading (Step096): the stats
- * and the alert stream share the staffing overview, the forecast and the alerts
- * share the resource summaries, so two panels cannot disagree about a post.
+ * The palette follows the age: the current age's price, what it offers, what it
+ * holds back, and the anchor hidden from BOTH lists — so it does not read as
+ * merely "locked until the next age" — once it stands (Step167).
  */
-export function refreshStats(session: GameSession): void {
-  const ui = session.ui;
-  if (!ui) return;
-  const state = session.state;
-  const staffing = getStaffingOverview(state);
-  ui.updateStats(getColonyStats(state, session.flows, staffing));
-  // The palette prints the price of the current age (stone-age timber, Age-2
-  // planks), so the age must reach it before the availability reconciliation.
+function refreshPalette(ui: Ui, state: GameSession["state"]): void {
   ui.setAge(state.age);
-  // The anchor is hidden — from BOTH lists, so it does not read as merely
-  // "locked until the next age" — once it stands (Step167).
   const palette = PALETTE_TYPES.filter(
     (t) => t !== "colonyCenter" || !hasColonyCenter(state),
   );
@@ -125,22 +116,16 @@ export function refreshStats(session: GameSession): void {
   ui.setAgeLocked(
     palette.filter((t) => (BUILDING_DEFINITIONS[t].requiredAge ?? 1) > state.age),
   );
-  const summaries = getResourceSummaries(state);
-  ui.updateForecast(Object.values(summaries));
-  ui.setAlerts(getAlerts(state, summaries, staffing));
-  ui.setStartHint(
-    session.scenario === "village" && !hasColonyCenter(state)
-      ? VILLAGE_HINT
-      : session.scenario === "empty" && state.population === 0
-        ? EMPTY_HINT
-        : null,
-  );
-  ui.setEventsConfig(state.eventsEnabled, state.eventFrequency);
+}
+
+/**
+ * The age door and the tech list, read ONCE and handed to both surfaces: the
+ * promise a player sees and the ledger the cockpit keeps can never disagree.
+ */
+function refreshDoors(ui: Ui, state: GameSession["state"]): void {
   const milestones = evaluateMilestones(state, state.age);
   const canAdvance = canAdvanceAge(state);
   const finalAge = state.age >= maxAge();
-  // Same reading for both surfaces: the promise a player sees and the ledger
-  // the cockpit keeps can never disagree about the door.
   ui.updateObjective({
     age: state.age,
     milestones,
@@ -166,4 +151,30 @@ export function refreshStats(session: GameSession): void {
       .map((t) => ({ id: t.id, displayName: t.displayName, cost: t.cost, woodCost: t.woodCost })),
     researchedTechs: [...state.researchedTechs],
   });
+}
+
+/**
+ * One refresh writes every surface from the same reading (Step096): the stats
+ * and the alert stream share the staffing overview, the forecast and the alerts
+ * share the resource summaries, so two panels cannot disagree about a post.
+ */
+export function refreshStats(session: GameSession): void {
+  const ui = session.ui;
+  if (!ui) return;
+  const state = session.state;
+  const staffing = getStaffingOverview(state);
+  ui.updateStats(getColonyStats(state, session.flows, staffing));
+  refreshPalette(ui, state);
+  const summaries = getResourceSummaries(state);
+  ui.updateForecast(Object.values(summaries));
+  ui.setAlerts(getAlerts(state, summaries, staffing));
+  ui.setStartHint(
+    session.scenario === "village" && !hasColonyCenter(state)
+      ? VILLAGE_HINT
+      : session.scenario === "empty" && state.population === 0
+        ? EMPTY_HINT
+        : null,
+  );
+  ui.setEventsConfig(state.eventsEnabled, state.eventFrequency);
+  refreshDoors(ui, state);
 }
