@@ -1,10 +1,8 @@
-import { resourceIcon, type ResourceKind } from "./icons.js";
-
 /**
- * The two player-screen widgets (Step153 split out of `playerPanel.ts`): a fact
- * with its optional detail line, and a compact material cell. Pure DOM, no game
- * reading — the panel decides what the numbers are, these decide how a fact
- * diffs against the DOM so a per-tick refresh writes only what changed.
+ * Le widget du panneau joueur (Step153, réduit au Step178) : un fait avec sa
+ * ligne de détail. Les stocks et leurs icônes vivent désormais dans le bandeau
+ * du haut ; ce fichier ne connaît plus que la comparaison avec le DOM, pour
+ * qu'un rafraîchissement par tick n'écrive que ce qui a changé.
  */
 
 /** One fact: a label, a value, and a detail line shown only when it matters. */
@@ -58,45 +56,18 @@ export function factRow(label: string): FactRow {
           "nova-player-detail",
           detail === null ? "nova-muted" : detailClass,
         ].join(" ");
-        detailElement.hidden = detail === null;
         lastDetailKey = detailKey;
+      }
+      // Step179 L6 : une ligne masquée par son bloc peut réapparaître (l'air à
+      // l'âge 2) ; la visibilité se réconcilie même quand le texte n'a pas
+      // changé, sinon le détail resterait caché sous une ligne redevenue visible.
+      if (detailElement.hidden !== (detail === null)) {
+        detailElement.hidden = detail === null;
       }
       if (title !== lastTitle) {
         element.title = title ?? "";
         lastTitle = title ?? "";
       }
-    },
-  };
-}
-
-/**
- * Compact material cell: icon and label left, value right, two cells per row.
- * The icon is the SAME one the palette prints on a price (Step177): a stock
- * and its cost are read with one glance instead of two vocabularies.
- */
-export function materialCell(
-  label: string,
-  title: string,
-  kind: ResourceKind,
-): {
-  element: HTMLDivElement;
-  set(value: string): void;
-} {
-  const element = document.createElement("div");
-  element.className = "nova-player-cell";
-  element.title = title;
-  const key = document.createElement("span");
-  key.className = "nova-player-key";
-  key.append(resourceIcon(kind), document.createTextNode(label));
-  const value = document.createElement("span");
-  element.append(key, value);
-  let last: string | null = null;
-  return {
-    element,
-    set(next: string): void {
-      if (next === last) return;
-      value.textContent = next;
-      last = next;
     },
   };
 }

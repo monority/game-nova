@@ -10,7 +10,7 @@ import {
 } from "@/domain/storage/reserve.forecast.js";
 import { foodEquilibriumStock, foodSpoilageRate } from "@/domain/storage/spoilage.js";
 import { foodCapacity } from "@/domain/storage/storage.js";
-import { stockedState, mustOk, stripToAnchor, freeCell, adjacentFree } from "./helpers.js";
+import { stockedState, mustOk, stripToAnchor, freeCell, adjacentFree, grantTech } from "./helpers.js";
 import type { WorldConfig } from "@/domain/world/world.js";
 
 /**
@@ -223,6 +223,7 @@ describe("food reserve doctrine", () => {
 
     // a warehouse (+600) opens the target, which the doctrine then holds
     state.resources.planks = 5; // the warehouse is industry-gated (Step031)
+    grantTech(state, "masonry"); // Step179 : l'entrepôt demande Maçonnerie
     const spot = freeCell(state);
     mustOk(
       applyCommand(state, {
@@ -248,6 +249,7 @@ describe("food reserve doctrine", () => {
     expect(planFoodReserve(state).farms).toBe(2);
 
     state.resources.planks = 5; // the warehouse is industry-gated (Step031)
+    grantTech(state, "masonry"); // Step179 : l'entrepôt demande Maçonnerie
     const spot = freeCell(state);
     mustOk(applyCommand(state, { kind: "placeBuilding", type: "warehouse", x: spot.x, y: spot.y }));
     stepTicks(state, 3);

@@ -99,6 +99,9 @@ function authorScaleColony(): GameState {
   state.resources.money = 1_000_000_000;
   state.resources.planks = 100_000;
   state.resources.stone = 100_000;
+  // Step179 : le banc mesure la charge d'une grande colonie, pas la
+  // recherche ; l'entrepôt demande Maçonnerie, on la donne.
+  state.researchedTechs.push("masonry");
 
   const roadCells = new Set<string>();
   // Une rue tous les trois rangs : deux rangs constructibles par rue, ce qui

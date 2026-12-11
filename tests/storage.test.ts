@@ -4,7 +4,7 @@ import { applyCommand } from "@/domain/simulation/commands.js";
 import { stepTicks } from "@/domain/simulation/tick.js";
 import { getColonyStats } from "@/application/queries/stats.js";
 import { clampStorage, foodCapacity, waterCapacity } from "@/domain/storage/storage.js";
-import { freeCell, mustOk, stripToAnchor , stockedState} from "./helpers.js";
+import { freeCell, grantTech, mustOk, stripToAnchor , stockedState} from "./helpers.js";
 
 const CONFIG = { seed: "storage-test", width: 16, height: 16 };
 
@@ -15,6 +15,7 @@ function freshState(): GameState {
 /** Funded isolated colony, then an operational warehouse (2-tick build). */
 function placeWarehouse(state: GameState): string {
   stripToAnchor(state);
+  grantTech(state, "masonry"); // Step179 : l'entrepôt demande Maçonnerie
   state.resources.money = 1000;
   state.resources.planks = 10;
   const spot = freeCell(state);
@@ -41,6 +42,7 @@ describe("storage capacity (Step031)", () => {
 
     const building = freshState();
     stripToAnchor(building);
+    grantTech(building, "masonry"); // Step179 : l'entrepôt demande Maçonnerie
     building.resources.money = 1000;
     building.resources.planks = 10;
     const spot = freeCell(building);
@@ -49,6 +51,7 @@ describe("storage capacity (Step031)", () => {
 
     const broke = freshState();
     stripToAnchor(broke);
+    grantTech(broke, "masonry"); // la porte mesurée ici est celle des planches
     broke.resources.money = 1000;
     broke.resources.planks = 0;
     const other = freeCell(broke);

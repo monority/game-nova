@@ -130,6 +130,8 @@ test.describe("accessibility (Tier2)", () => {
     await expect(page.locator("#inspection")).toBeVisible();
 
     const before = await page.evaluate(() => JSON.stringify(window.__nova!.getState()));
+    // Step179 L6: the nine toggles live behind one menu button.
+    await page.locator("button[data-action='overlay-menu']").click();
     for (const mode of ["food", "water", "pollution", "logistics"] as const) {
       const button = page.locator(`button[data-action='overlay-${mode}']`);
       await button.focus();

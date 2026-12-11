@@ -1,26 +1,24 @@
 import type { MilestoneStatus } from "@/domain/progression/progression.js";
 import { TECH_DEFINITIONS } from "@/content/techs.js";
-import { panel, sectionHeader, liveStatRow, textButton, type LiveStatRow } from "./kit.js";
-import {
-  PROGRESSION_SECTION,
-  advanceAgeLabel,
-  ageTitle,
-  milestoneValue,
-  researchedTechsLine,
-  techButtonLabel,
-} from "./copy/progression.js";
+import { panel } from "./kit.js";
+import { TECH_TAB } from "./copy/techs.js";
+import { createAgeTab, paintMilestones, type AgeTab } from "./shared/progression/ageTab.js";
+import { createTechTab, type TechTab } from "./shared/progression/techTab.js";
+import type { TechView } from "./shared/progression/types.js";
 
 /**
- * Progression panel: age header, milestone rows, research list and the
- * advance action. Tier2: the DOM shell rebuilds only when the structure
- * changes (age, milestone set, available techs, advance availability);
- * milestone values and the researched line update in place every tick.
+ * Progression panel: two tabs in ONE box (Step179).
  *
- * Step163: the shell rebuild moved out of `createProgressionPanel`, and the
- * researched line reads `TECH_DEFINITIONS[id].displayName` — the local map it
- * used to read knew five of the nine technologies, so the three Age-2 ones
- * were printed as raw ids.
+ * The box used to do three jobs — where I stand (milestones), what I buy
+ * (research), what I do next (the age door) — and at Age 3 the eight research
+ * buttons pushed the door out of the panel. The column is 240 px wide, so a
+ * fourth box was not an option: the age keeps its tab, the technologies get
+ * their own. Tier2 is preserved: the shell rebuilds only when the structure
+ * changes (age, milestone set, tech sets, door); milestone values and each
+ * price's affordability update in place every tick.
  */
+
+export type { TechView } from "./shared/progression/types.js";
 
 export interface ProgressionInfo {
   age: number;
@@ -29,7 +27,10 @@ export interface ProgressionInfo {
   canAdvance: boolean;
   /** This is the last age with content: no advance action exists (Step153). */
   finalAge: boolean;
-  availableTechs: Array<{ id: string; displayName: string; cost: number; woodCost: number }>;
+  /** Shipped technologies of the current age, not researched yet. */
+  techsNow: TechView[];
+  /** Shipped technologies of earlier ages, not researched yet. */
+  techsPast: TechView[];
   researchedTechs: string[];
 }
 
@@ -38,59 +39,71 @@ interface ProgressionPanel {
   update(info: ProgressionInfo): void;
 }
 
+type TabId = "age" | "techs";
+
 interface Shell {
-  milestoneRows: Map<string, LiveStatRow>;
-  researchedLine: HTMLDivElement;
+  ageTab: AgeTab;
+  techTab: TechTab;
 }
 
-function buildShell(
-  element: HTMLElement,
-  info: ProgressionInfo,
-  callbacks: { onResearchTech(techId: string): void; onAdvanceAge(): void },
-): Shell {
-  element.replaceChildren();
-  const milestoneRows = new Map<string, LiveStatRow>();
+interface Tabs {
+  element: HTMLDivElement;
+  badge: HTMLSpanElement;
+  paintActive(tab: TabId): void;
+}
 
-  const header = document.createElement("div");
-  header.textContent = ageTitle(info.ageName, info.age);
-  header.className = "nova-title";
-  element.appendChild(header);
+/** Un onglet : un vrai bouton, annoncé comme tel (role=tab, aria-selected). */
+function createTab(id: TabId, label: string, onClick: () => void): HTMLButtonElement {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "nova-tab";
+  button.dataset.tab = id;
+  button.setAttribute("role", "tab");
+  button.textContent = label;
+  button.addEventListener("click", onClick);
+  return button;
+}
 
-  element.appendChild(sectionHeader(PROGRESSION_SECTION.milestones));
-  for (const milestone of info.milestones) {
-    const row = liveStatRow(milestone.label);
-    milestoneRows.set(milestone.id, row);
-    element.appendChild(row.element);
-  }
+/** La barre d'onglets garde sa hauteur quand le panneau défile (sticky CSS). */
+function createTabs(onSelect: (tab: TabId) => void): Tabs {
+  const element = document.createElement("div");
+  element.className = "nova-tabs";
+  element.setAttribute("role", "tablist");
+  const ageButton = createTab("age", TECH_TAB.age, () => onSelect("age"));
+  const techButton = createTab("techs", TECH_TAB.label, () => onSelect("techs"));
+  const badge = document.createElement("span");
+  badge.className = "nova-tab-badge";
+  techButton.appendChild(badge);
+  element.append(ageButton, techButton);
+  return {
+    element,
+    badge,
+    paintActive(tab) {
+      for (const [id, button] of [
+        ["age", ageButton],
+        ["techs", techButton],
+      ] as const) {
+        const selected = id === tab;
+        if (selected) button.dataset.active = "true";
+        else delete button.dataset.active;
+        button.setAttribute("aria-selected", String(selected));
+      }
+    },
+  };
+}
 
-  element.appendChild(sectionHeader(PROGRESSION_SECTION.research, true));
-  const researchedLine = document.createElement("div");
-  researchedLine.className = "nova-sub";
-  element.appendChild(researchedLine);
-  for (const tech of info.availableTechs) {
-    // Age 1 buys knowledge with timber, not money (2026-12-04) — showing
-    // "0$" would read as a free technology instead of a wood-priced one.
-    const price = tech.woodCost > 0 ? `${tech.woodCost} wood` : `${tech.cost}$`;
-    const button = textButton(techButtonLabel(tech.displayName, price), `research-${tech.id}`, () => {
-      callbacks.onResearchTech(tech.id);
-    });
-    element.appendChild(button);
-  }
-
-  if (info.canAdvance && !info.finalAge) {
-    const advance = textButton(advanceAgeLabel(info.age + 1), "advance-age", () => {
-      callbacks.onAdvanceAge();
-    });
-    advance.classList.add("nova-btn--accent");
-    element.appendChild(advance);
-  } else if (info.finalAge) {
-    const last = document.createElement("div");
-    last.className = "nova-sub";
-    last.textContent = PROGRESSION_SECTION.finalAge;
-    element.appendChild(last);
-  }
-
-  return { milestoneRows, researchedLine };
+/** Ce que le DOM dépend de : jamais le stock (l'abordabilité se peint sur place). */
+function structureKey(info: ProgressionInfo): string {
+  return JSON.stringify({
+    age: info.age,
+    ageName: info.ageName,
+    milestoneIds: info.milestones.map((milestone) => milestone.id),
+    techsNow: info.techsNow.map((tech) => tech.id),
+    techsPast: info.techsPast.map((tech) => tech.id),
+    researched: info.researchedTechs,
+    canAdvance: info.canAdvance,
+    finalAge: info.finalAge,
+  });
 }
 
 export function createProgressionPanel(callbacks: {
@@ -98,38 +111,54 @@ export function createProgressionPanel(callbacks: {
   onAdvanceAge(): void;
 }): ProgressionPanel {
   const { element } = panel("progression");
+  const tabs = createTabs((tab) => showTab(tab));
 
-  let lastStructure = "";
+  let activeTab: TabId = "age";
   let shell: Shell | null = null;
+  let lastStructure = "";
+
+  function showTab(tab: TabId): void {
+    activeTab = tab;
+    tabs.paintActive(tab);
+    if (shell === null) return;
+    shell.ageTab.element.hidden = tab !== "age";
+    shell.techTab.element.hidden = tab !== "techs";
+  }
+
+  function paintBadge(info: ProgressionInfo): void {
+    const count = info.techsNow.filter((tech) => tech.affordable).length;
+    tabs.badge.textContent = String(count);
+    tabs.badge.hidden = count === 0;
+  }
+
+  function build(info: ProgressionInfo): Shell {
+    element.replaceChildren(tabs.element);
+    // Le panneau défile quand l'âge ajoute des jalons ; sans ça, le clic sur
+    // « Passer à l'âge » (en bas) laissait le panneau défilé (2026-12-10).
+    element.scrollTop = 0;
+    const names = info.researchedTechs.map((id) => TECH_DEFINITIONS[id]?.displayName ?? id);
+    const next: Shell = {
+      ageTab: createAgeTab(info, callbacks.onAdvanceAge),
+      techTab: createTechTab(info.techsNow, info.techsPast, names, callbacks.onResearchTech),
+    };
+    element.append(next.ageTab.element, next.techTab.element);
+    // `showTab` returns early while `shell` is still null (it is assigned by
+    // this very call), so the initial visibility is applied here.
+    tabs.paintActive(activeTab);
+    next.ageTab.element.hidden = activeTab !== "age";
+    next.techTab.element.hidden = activeTab !== "techs";
+    return next;
+  }
 
   function update(info: ProgressionInfo): void {
-    // structure = what the DOM shape depends on; values below update in place
-    const structure = JSON.stringify({
-      age: info.age,
-      ageName: info.ageName,
-      milestoneIds: info.milestones.map((m) => m.id),
-      techIds: info.availableTechs.map((t) => t.id),
-      canAdvance: info.canAdvance,
-      finalAge: info.finalAge,
-    });
+    const structure = structureKey(info);
     if (structure !== lastStructure || shell === null) {
       lastStructure = structure;
-      shell = buildShell(element, info, callbacks);
+      shell = build(info);
     }
-    for (const milestone of info.milestones) {
-      const row = shell.milestoneRows.get(milestone.id);
-      if (!row) continue;
-      row.set(
-        milestone.done
-          ? "✓"
-          : milestoneValue(Math.min(milestone.value, milestone.threshold), milestone.threshold),
-        milestone.done ? "nova-value--ok" : undefined,
-      );
-    }
-    const text = researchedTechsLine(
-      info.researchedTechs.map((id) => TECH_DEFINITIONS[id]?.displayName ?? id),
-    );
-    if (shell.researchedLine.textContent !== text) shell.researchedLine.textContent = text;
+    paintMilestones(shell.ageTab.milestoneRows, info.milestones);
+    shell.techTab.setAffordable([...info.techsNow, ...info.techsPast]);
+    paintBadge(info);
   }
 
   return { element, update };

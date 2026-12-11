@@ -2,6 +2,8 @@ import type { BuildingType } from "@/content/buildings.js";
 import type { OverlayMode } from "@/renderer/overlay.js";
 import { panel, row, textButton } from "./kit.js";
 import { createPalette } from "./shared/palette.js";
+import type { PaletteStock } from "./shared/costLabel.js";
+import type { PaletteLock } from "./shared/paletteLock.js";
 import type { ViewMode } from "./viewMode.js";
 import { createScenarioRow, type ScenarioId } from "./shared/controls/scenarios.js";
 import { createOverlayRow } from "./shared/controls/overlays.js";
@@ -29,10 +31,12 @@ interface ControlsPanel {
   activeBuildType(): BuildingType | null;
   roadMode(): boolean;
   setAvailableBuildings(types: BuildingType[]): void;
-  /** Buildings shown in the palette but locked behind a later age. */
-  setAgeLocked(types: BuildingType[]): void;
+  /** Buildings shown in the palette but locked behind an age or a technology. */
+  setLocked(locks: PaletteLock[]): void;
   /** Current age: the material price printed on each button follows it. */
   setAge(age: number): void;
+  /** Current stocks: a price the colony cannot pay turns red. */
+  setStock(stock: PaletteStock): void;
   /** Reconciles the events toggle/frequency labels with game state. */
   setEventsConfig(enabled: boolean, frequency: string): void;
   /** Clears the build selection (Step053 F8: after a successful placement).
@@ -42,6 +46,68 @@ interface ControlsPanel {
   setScenario(id: ScenarioId): void;
   /** Player view hides the simulation knobs (events toggle/frequency). */
   setViewMode(mode: ViewMode): void;
+}
+
+function dockLabel(text: string): HTMLDivElement {
+  const label = document.createElement("div");
+  label.className = "nova-dock-label";
+  label.textContent = text;
+  return label;
+}
+
+/** Un bloc nommé de la colonne d'outils : label 10 px + rangée. */
+function toolGroup(label: string, content: HTMLElement): HTMLDivElement {
+  const group = document.createElement("div");
+  group.className = "nova-tool-group";
+  group.append(dockLabel(label), content);
+  return group;
+}
+
+interface DockParts {
+  palette: HTMLElement;
+  scenarios: HTMLElement;
+  actions: HTMLElement;
+  speed: HTMLElement;
+  overlays: HTMLElement;
+  reset: HTMLElement;
+  events: HTMLElement;
+}
+
+/**
+ * La barre du bas : la palette prend la largeur qui reste, les outils une
+ * colonne fixe, et les calques ferment la rangée. La destruction est séparée
+ * du reste : un geste irréversible ne se pose pas entre « Charger » et « 2× ».
+ */
+function assembleDock(parts: DockParts): HTMLDivElement {
+  const build = document.createElement("div");
+  build.className = "nova-build";
+  build.append(dockLabel(CONTROLS_COPY.barBuild), parts.palette);
+
+  const tools = document.createElement("div");
+  tools.className = "nova-tools";
+  tools.append(
+    toolGroup(CONTROLS_COPY.barSession, parts.scenarios),
+    toolGroup(CONTROLS_COPY.barTools, parts.actions),
+    toolGroup(CONTROLS_COPY.barSpeed, parts.speed),
+  );
+
+  const main = document.createElement("div");
+  main.className = "nova-dock-main";
+  main.append(build, tools);
+
+  const overlays = document.createElement("div");
+  overlays.className = "nova-overlay-row";
+  const resetSlot = document.createElement("div");
+  resetSlot.className = "nova-reset-slot";
+  resetSlot.appendChild(parts.reset);
+  // Step179 L6 : les calques sont un menu, et l'effacement (irréversible) vit
+  // au bout de la rangée, jamais entre « Charger » et la vitesse.
+  overlays.append(parts.overlays, parts.events, resetSlot);
+
+  const dock = document.createElement("div");
+  dock.className = "nova-dock";
+  dock.append(main, overlays);
+  return dock;
 }
 
 export function createControlsPanel(callbacks: {
@@ -69,9 +135,20 @@ export function createControlsPanel(callbacks: {
     onToggled: callbacks.onEventsToggled,
     onFrequencyCycled: callbacks.onEventsFrequencyCycled,
   });
-
   const controlsRow = row("nova-row--gap nova-row--wrap");
-  controlsRow.append(palette.roadButton, saveButton, loadButton, resetButton);
+  controlsRow.append(palette.roadButton, saveButton, loadButton);
+
+  element.appendChild(
+    assembleDock({
+      palette: palette.element,
+      scenarios: scenario.row,
+      actions: controlsRow,
+      speed,
+      overlays,
+      reset: resetButton,
+      events: events.row,
+    }),
+  );
 
   // Events on/off and their frequency are a sandbox knob, not a decision the
   // player makes about the colony: the player view does not show them.
@@ -79,15 +156,14 @@ export function createControlsPanel(callbacks: {
     element.dataset.view = mode;
   }
 
-  element.append(scenario.row, controlsRow, palette.element, overlays, speed, events.row);
-
   return {
     element,
     activeBuildType: palette.activeBuildType,
     roadMode: palette.roadMode,
     setAvailableBuildings: palette.setAvailable,
-    setAgeLocked: palette.setAgeLocked,
+    setLocked: palette.setLocked,
     setAge: palette.setAge,
+    setStock: palette.setStock,
     setEventsConfig: events.setConfig,
     clearBuildSelection: palette.clearSelection,
     setScenario: scenario.setScenario,

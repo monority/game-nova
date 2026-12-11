@@ -224,6 +224,9 @@ test.describe("NOVA interaction flows", () => {
     await pause(page);
     const before = await page.evaluate(() => JSON.stringify(window.__nova!.getState()));
 
+    // Step179 L6: the nine toggles live behind one menu button.
+    await page.locator("button[data-action='overlay-menu']").click();
+
     // each click rebuilds the tinted meshes, so a renderer error surfaces here
     for (const mode of [
       "staffing",
@@ -415,6 +418,7 @@ test.describe("NOVA interaction flows", () => {
 
     // Step039: the UI keeps its overlay across a load while a fresh renderer
     // boots with "none" — the scene must not diverge from the marker
+    await page.locator("button[data-action='overlay-menu']").click();
     await page.locator("button[data-action='overlay-staffing']").click();
     await page.locator("button[data-action='save']").click();
     await page.locator("button[data-action='load']").click();

@@ -1,6 +1,6 @@
 import type { FactRow } from "../facts.js";
-import type { Money, Materials, People, Survival } from "./facts.js";
-import type { FactView, MaterialsView, PeopleView, SurvivalView } from "./view.js";
+import type { People, Survival } from "./facts.js";
+import type { FactView, PeopleView, SurvivalView } from "./view.js";
 
 /**
  * The player screen's writers (Step163): one per block, each assigning a
@@ -10,11 +10,15 @@ import type { FactView, MaterialsView, PeopleView, SurvivalView } from "./view.j
  */
 
 function applyFact(part: FactRow, view: FactView): void {
+  // Step179 L6 : une ligne masquée n'écrit rien, détail compris — un panneau
+  // qui se remplit de zéros est un panneau qu'on ne lit plus.
+  const hidden = view.hidden === true;
+  if (part.element.hidden !== hidden) part.element.hidden = hidden;
+  if (hidden) {
+    part.detailElement.hidden = true;
+    return;
+  }
   part.set(view.value, view.valueModifier, view.detail, view.detailModifier, view.title);
-}
-
-export function renderClock(clock: string, target: HTMLDivElement): void {
-  target.textContent = clock;
 }
 
 export function renderPeople(view: PeopleView, parts: People): void {
@@ -30,15 +34,4 @@ export function renderSurvival(view: SurvivalView, parts: Survival): void {
   applyFact(parts.lean, view.lean);
   applyFact(parts.water, view.water);
   applyFact(parts.air, view.air);
-}
-
-export function renderMaterials(view: MaterialsView, parts: Materials): void {
-  parts.wood.set(view.wood);
-  parts.stone.set(view.stone);
-  parts.planks.set(view.planks);
-  parts.tools.set(view.tools);
-}
-
-export function renderMoney(view: FactView, parts: Money): void {
-  applyFact(parts.money, view);
 }

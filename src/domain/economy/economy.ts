@@ -150,12 +150,21 @@ export function taxesPerTick(state: GameState): number {
  * core-placed; the V2 network storage scope revisits this).
  * `planksProducedThisTick` is the actual transformation output this tick.
  */
+/**
+ * What one connected workshop banks per tick, before the trade-closure floor:
+ * the base plus the `tradeRoutes` lever (+1 per tech). Exported so the player's
+ * tech line (`ui/copy/techs.ts`) can be checked against the law it describes
+ * instead of copying the number (Step179, lot 2).
+ */
+export function commercePerWorkshop(state: GameState): number {
+  return COMMERCE_PER_CONNECTED_WORKSHOP_PER_TICK + techLevel(state, "workshopCommerce");
+}
+
 export function commercePerTick(state: GameState, planksProducedThisTick = 0): number {
   // No money in Age 1: the plank bonus is the only commerce line that could
   // speak there, and nothing transforms planks before the workshop unlocks.
   if (!moneyExists(state)) return 0;
-  const perWorkshop =
-    COMMERCE_PER_CONNECTED_WORKSHOP_PER_TICK + techLevel(state, "workshopCommerce");
+  const perWorkshop = commercePerWorkshop(state);
   // Closed trade routes (Step047), P2 (Step049): the connection floor runs
   // at HALF (rounded up, so tech keeps its edge) instead of being fully
   // suspended — the aléa slows banking without cutting the only income

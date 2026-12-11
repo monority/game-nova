@@ -27,7 +27,7 @@ export const DISCONTENT_THRESHOLD = 50;
 export const COMFORT_POPULATION_PER_PARK = 10;
 
 /** L'âge qui ajoute le besoin d'air, puis celui du confort. */
-const AIR_NEED_AGE = 2;
+export const AIR_NEED_AGE = 2;
 const COMFORT_NEED_AGE = 3;
 
 /** Ce que le tick a réellement mesuré, et ce que le village possède. */

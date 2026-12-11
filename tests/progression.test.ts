@@ -9,7 +9,14 @@ import { hasTech } from "@/domain/progression/progression.js";
 import { satisfactionPalier } from "@/domain/population/satisfaction.js";
 import { DISCONTENT_THRESHOLD } from "@/domain/population/needs.js";
 import { SAVE_VERSION, parseSave, serialize } from "@/application/persistence/save.js";
-import { stockedState, adjacentFree, freeCell, mustOk, stripToAnchor } from "./helpers.js";
+import {
+  stockedState,
+  adjacentFree,
+  freeCell,
+  grantTech,
+  mustOk,
+  stripToAnchor,
+} from "./helpers.js";
 
 const CONFIG = { seed: "progression-test", width: 16, height: 16 };
 
@@ -102,13 +109,17 @@ const milestonesOf = (age: number) => AGE_MILESTONES[age] ?? [];
 
 describe("age doors (Step167 P4)", () => {
   it("asks 20 mouths and a held band to leave Age 1, then 50 and a better band", () => {
+    // Step179 L5: the doors also count technologies — one at Age 1 (of the two
+    // it offers at 10 wood), two at Age 2 (of the four it offers at 150 $).
     expect(milestonesOf(1).map((m) => [m.id, m.dimension, m.threshold, m.ticks])).toEqual([
       ["pop20", "population", 20, undefined],
       ["satCorrect", "satisfaction", 70, 30],
+      ["tech1", "techs", 1, undefined],
     ]);
     expect(milestonesOf(2).map((m) => [m.id, m.dimension, m.threshold, m.ticks])).toEqual([
       ["pop50", "population", 50, undefined],
       ["satProspere", "satisfaction", 85, 60],
+      ["tech2", "techs", 2, undefined],
     ]);
   });
 
@@ -137,9 +148,18 @@ describe("age doors (Step167 P4)", () => {
     state.population = 20;
     state.satisfaction = 100;
     state.satisfactionPalierTicks = 29;
+    grantTech(state, "cropRotation"); // Step179 L5: the door asks one technology
     expect(canAdvanceAge(state)).toBe(false); // one tick of band missing
     state.satisfactionPalierTicks = 30;
     expect(canAdvanceAge(state)).toBe(true);
+
+    // Step179 L5: the same village with everything held but no research stays
+    // shut — the technology row is a condition, not a caption.
+    state.researchedTechs = [];
+    expect(canAdvanceAge(state)).toBe(false);
+    grantTech(state, "masonry");
+    expect(canAdvanceAge(state)).toBe(true);
+    state.researchedTechs = ["cropRotation"];
 
     // 19 mouths, 100 %: the bar is perfect and the village is still a hamlet.
     state.population = 19;
@@ -157,10 +177,16 @@ describe("age doors (Step167 P4)", () => {
     state.population = 50;
     state.satisfaction = 85;
     state.satisfactionPalierTicks = 59;
+    grantTech(state, "cropRotation");
+    grantTech(state, "masonry"); // Step179 L5: the door asks two technologies
     expect(canAdvanceAge(state)).toBe(false);
     state.satisfactionPalierTicks = 60;
     expect(canAdvanceAge(state)).toBe(true);
     state.population = 49;
+    expect(canAdvanceAge(state)).toBe(false);
+    // One technology short: the rest of the village is exactly the same.
+    state.population = 50;
+    state.researchedTechs = ["cropRotation"];
     expect(canAdvanceAge(state)).toBe(false);
   });
 });

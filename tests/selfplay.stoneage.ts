@@ -41,10 +41,10 @@ export function farmsNeeded(state: GameState, population: number): number {
  *
  * La réserve suit l'étape : la carrière, puis la technologie que l'âge demande,
  * ensuite une maison. Le nombre de technologies venait d'un `3` écrit en dur —
- * la porte des Steps 023-153 ; depuis Step154 l'âge de pierre en demande deux
- * et la troisième (`tradeRoutes`) attend l'âge 2. Le lire sur les jalons, et
- * non sur une constante, évite qu'une porte déplacée laisse le joueur épargner
- * pour une dépense qui n'existe plus. Zéro dès que la monnaie existe
+ * la porte des Steps 023-153 ; depuis Step179 L5 l'âge de pierre en demande
+ * **une** (et l'âge 2, deux). Le lire sur les jalons, et non sur une constante,
+ * évite qu'une porte déplacée laisse le joueur épargner pour une dépense qui
+ * n'existe plus. Zéro dès que la monnaie existe
  * (`MONEY_START_AGE`) : le budget redevient celui du trésor, géré par le
  * gouverneur.
  */

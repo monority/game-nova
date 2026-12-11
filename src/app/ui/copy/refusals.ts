@@ -26,6 +26,9 @@ const REFUSAL_LINES: Record<string, string> = {
   depositBlocked: "un gisement occupe cette case",
   colonyCenterExists: "le Centre de colonie ne se reconstruit pas",
   ageLocked: "ce bâtiment demande un âge plus avancé",
+  // La palette nomme la techno manquante ; ce refus-ci est le filet du clic
+  // forcé (le curseur, lui, prévient avant).
+  techLocked: "ce bâtiment demande une technologie",
   insufficientMoney: "pas assez d'argent",
   insufficientWater: "pas assez d'eau",
   // Age 1 currency (2026-12-04): a house, a farm, a well, a road of timber.

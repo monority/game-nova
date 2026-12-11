@@ -1,10 +1,10 @@
 import type { BuildingType } from "@/content/buildings.js";
-import { BUILDING_DEFINITIONS } from "@/content/buildings.js";
 import { roadMoneyCostPerCell } from "@/content/roads.js";
 import { PALETTE_TYPES, row } from "../kit.js";
 import { BUILDING_DETAIL } from "../copy/buildings.js";
 import { CONTROLS_COPY } from "../copy/controls.js";
-import { paintPaletteButton } from "./costLabel.js";
+import { paintPaletteButton, type PaletteStock } from "./costLabel.js";
+import { lockOf, sameLocks, type PaletteLock } from "./paletteLock.js";
 
 /**
  * The build palette (Step153 split out of `controlsPanel.ts`): one button per
@@ -21,15 +21,23 @@ import { paintPaletteButton } from "./costLabel.js";
  */
 
 /**
- * Button content (name + price chips in the resource icons) is painted by
- * `./costLabel.ts`; the age's material is read there from the same
- * `buildingMaterialCost` the command charges, so a house shows timber in the
- * stone age and planks from Age 2.
+ * Button content (glyph + full name + price chips) is painted by
+ * `./costLabel.ts`, from the same `buildingMaterialCost` the command charges.
+ * La catégorie ne change pas l'ordre : elle colore le liseré de la carte, pour
+ * reconnaître un habitat d'une production sans lire un titre de section.
  */
-function lockAgeOf(type: BuildingType, locked: BuildingType[]): number | null {
-  if (!locked.includes(type)) return null;
-  return BUILDING_DEFINITIONS[type].requiredAge ?? 1;
-}
+const BUILDING_GROUP: Record<BuildingType, string> = {
+  colonyCenter: "ancrage",
+  residence: "habitat",
+  gatheringHut: "survie",
+  farm: "survie",
+  well: "survie",
+  workshop: "production",
+  lumberCamp: "production",
+  quarry: "production",
+  warehouse: "production",
+  park: "nature",
+};
 
 /** Tier2: refreshStats runs every tick — skip reconciliation when the palette
  * inputs did not change (same list, same order). */
@@ -39,8 +47,9 @@ function sameTypes(a: BuildingType[], b: BuildingType[]): boolean {
 
 interface PaletteVisibility {
   available: BuildingType[];
-  locked: BuildingType[];
+  locks: PaletteLock[];
   age: number;
+  stock: PaletteStock | null;
 }
 
 /**
@@ -61,10 +70,11 @@ function reconcilePalette(
   for (const child of element.children) {
     const button = child as HTMLButtonElement;
     const type = button.dataset.buildType as BuildingType;
-    const lockAge = lockAgeOf(type, state.locked);
-    // Tier2: costLabel repaints only when the age or the lock changed.
-    paintPaletteButton(button, type, state.age, lockAge);
-    if (lockAge !== null) {
+    const lock = lockOf(type, state.locks);
+    // Tier2: costLabel repaints only when the age, the lock or the
+    // affordability changed.
+    paintPaletteButton(button, type, state.age, lock, state.stock);
+    if (lock !== null) {
       button.dataset.locked = "true";
       button.disabled = true;
       button.hidden = false;
@@ -103,7 +113,8 @@ function createBuildButton(
 ): HTMLButtonElement {
   const button = document.createElement("button");
   button.dataset.buildType = type;
-  button.className = "nova-btn";
+  button.dataset.group = BUILDING_GROUP[type];
+  button.className = "nova-btn nova-card";
   button.title = BUILDING_DETAIL[type];
   paintPaletteButton(button, type, age, null);
   button.addEventListener("click", () => onToggle(type));
@@ -127,10 +138,12 @@ interface Palette {
   activeBuildType(): BuildingType | null;
   roadMode(): boolean;
   setAvailable(types: BuildingType[]): void;
-  /** Buildings shown in the palette but locked behind a later age. */
-  setAgeLocked(types: BuildingType[]): void;
+  /** Buildings shown in the palette but held back: by an age or a technology. */
+  setLocked(locks: PaletteLock[]): void;
   /** Current age: the material price printed on each button follows it. */
   setAge(age: number): void;
+  /** Current stocks: the cards paint an unaffordable price in red. */
+  setStock(stock: PaletteStock): void;
   /** Clears the build selection (Step053 F8: after a successful placement).
    * No-op when nothing is selected; roads mode is untouched. */
   clearSelection(): void;
@@ -148,18 +161,21 @@ function createInventory(
 ): {
   age(): number;
   setAvailable(types: BuildingType[]): void;
-  setAgeLocked(types: BuildingType[]): void;
+  setLocked(locks: PaletteLock[]): void;
   setAge(age: number): void;
+  setStock(stock: PaletteStock): void;
 } {
   let availableTypes: BuildingType[] = [...PALETTE_TYPES];
-  let ageLockedTypes: BuildingType[] = [];
+  let locks: PaletteLock[] = [];
   let currentAge = 1;
+  let currentStock: PaletteStock | null = null;
 
   const applyVisibility = (): void => {
     reconcilePalette(element, roadButton, {
       available: availableTypes,
-      locked: ageLockedTypes,
+      locks,
       age: currentAge,
+      stock: currentStock,
     });
   };
 
@@ -171,9 +187,9 @@ function createInventory(
       applyVisibility();
       refresh();
     },
-    setAgeLocked(types) {
-      if (sameTypes(ageLockedTypes, types)) return;
-      ageLockedTypes = [...types];
+    setLocked(next) {
+      if (sameLocks(locks, next)) return;
+      locks = [...next];
       applyVisibility();
       refresh();
     },
@@ -181,6 +197,19 @@ function createInventory(
       if (age === currentAge) return;
       currentAge = age;
       // The price is part of the label, so an age change re-labels the row.
+      applyVisibility();
+    },
+    setStock(stock) {
+      const same =
+        currentStock !== null &&
+        currentStock.wood === stock.wood &&
+        currentStock.planks === stock.planks &&
+        currentStock.stone === stock.stone &&
+        currentStock.money === stock.money;
+      if (same) return;
+      currentStock = stock;
+      // The paint memo decides which cards actually change (a stock moving
+      // while every price stays payable is no DOM work).
       applyVisibility();
     },
   };
@@ -252,8 +281,9 @@ export function createPalette(callbacks: {
       }
       inventory.setAvailable(types);
     },
-    setAgeLocked: inventory.setAgeLocked,
+    setLocked: inventory.setLocked,
     setAge: inventory.setAge,
+    setStock: inventory.setStock,
     clearSelection: () => {
       if (selection.type === null) return;
       selection.type = null;

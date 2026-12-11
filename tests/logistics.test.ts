@@ -15,7 +15,7 @@ import {
   logisticsEfficiencyPercent,
 } from "@/domain/logistics/logistics.js";
 import type { Building } from "@/domain/building/building.js";
-import { mustOk, stripToAnchor } from "./helpers.js";
+import { grantTech, mustOk, stripToAnchor } from "./helpers.js";
 
 /**
  * Logistics efficiency contracts (Step050, scope calibrated by the
@@ -60,6 +60,7 @@ function freshState(): GameState {
   // HUB, not its subject: the corridor measures network distance, so the age
   // is simply set to where a warehouse exists.
   state.age = 2;
+  grantTech(state, "masonry"); // Step179 : le hub n'est pas le sujet du banc
   // Subject under test is network distance, not terrain: clear the seeded
   // obstacles so the corridor geometry is exact.
   state.world.blockedCells = {};

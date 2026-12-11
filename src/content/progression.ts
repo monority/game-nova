@@ -90,6 +90,10 @@ export const AGE_MILESTONES: Record<number, MilestoneDefinition[]> = {
       threshold: 70,
       ticks: 30,
     },
+    // Step179 L5 : une technologie dans la porte. L'âge 1 en propose deux à
+    // 10 bois ; en payer UNE est un choix (culture ou pierre), pas une corvée.
+    // Mesure du banc `ai-age1` avant/après : voir docs/roadmap/Step179.
+    { id: "tech1", label: "1 technologie", dimension: "techs", threshold: 1 },
   ],
   2: [
     { id: "pop50", label: "50 habitants", dimension: "population", threshold: 50 },
@@ -100,11 +104,15 @@ export const AGE_MILESTONES: Record<number, MilestoneDefinition[]> = {
       threshold: 85,
       ticks: 60,
     },
+    // Step179 L5 : deux technologies dans la porte. L'âge 2 en propose quatre à
+    // 150 $ ; en payer deux donne un emploi à l'argent avant la porte.
+    { id: "tech2", label: "2 technologies", dimension: "techs", threshold: 2 },
   ],
   // Step035: Age-3 prosperity, thresholds from the measured sustained
   // endgame (pop24, 56 buildings, stable from t400). The set today is
   // people / granary / footprint / housing slots: no treasury (Step070 — an
-  // age cannot be bought), no techs (all five are already required by Age 2),
+  // age cannot be bought), no techs (Step179 L5 — Ages 1 and 2 already ask
+  // for one and two technologies, so a third row would measure nothing new),
   // no warehouse (plank-starved endgames cannot guarantee it), and no
   // workshop count (Step070 — the measured endgame has none to spare). The
   // housing row replaced a house count in Step104; see its own comment.

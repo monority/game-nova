@@ -19,20 +19,28 @@ test.describe("NOVA player view", () => {
     await expect(page.locator("#stats")).toBeHidden();
 
     // time
-    await expect(player.locator(".nova-player-clock")).toHaveText(
+    await expect(page.locator("#resources .nova-res-season")).toHaveText(
       /(Printemps|Été|Automne|Hiver) · \d+ ticks restants/,
     );
 
-    // people, survival, materials, money
-    for (const label of ["Population", "Ouvriers", "Nourriture", "Saison maigre", "Eau", "Air", "Argent"]) {
+    // people and survival stay on the player screen. Step179 L6: the workforce
+    // row waits for a workplace, and air for the age that counts it (Age 2).
+    for (const label of ["Population", "Nourriture", "Saison maigre", "Eau"]) {
       await expect(player.locator(".nova-row", { hasText: label }).first()).toBeVisible();
     }
-    for (const material of ["Bois", "Pierre", "Planches", "Outils"]) {
-      await expect(player.locator(".nova-player-cell", { hasText: material })).toBeVisible();
-    }
-    // the workforce wording the player already knows
-    await expect(player).toContainText(/\d+ \/ \d+ occupés/);
+    await expect(player.locator(".nova-row", { hasText: "Ouvriers" })).toBeHidden();
+    await expect(player.locator(".nova-row", { hasText: "Air" })).toBeHidden();
+    // no beds yet: the headcount, not "5 / 0"
+    const populationValue = player.locator(".nova-row", { hasText: "Population" }).first().locator("span").nth(1);
+    await expect(populationValue).toHaveText(/^\d+$/);
 
+    // stocks moved to the strip (Step178), still each with its icon and name
+    const strip = page.locator("#resources");
+    for (const material of ["Bois", "Pierre", "Planches", "Outils", "Nourriture", "Eau", "Argent"]) {
+      const cell = strip.locator(".nova-res", { hasText: material });
+      await expect(cell).toBeVisible();
+      await expect(cell.locator(".nova-icon")).toBeVisible();
+    }
     // cockpit-only instrumentation is absent from the DOM, not merely hidden
     const text = await player.innerText();
     for (const noise of [
@@ -59,6 +67,29 @@ test.describe("NOVA player view", () => {
     }));
 
     expect(box.scroll).toBeLessThanOrEqual(box.client + 1);
+  });
+
+  test("the nine layers live behind one button that names the active one", async ({ page }) => {
+    await page.goto("/?view=full");
+    await pause(page);
+
+    const menu = page.locator("button[data-action='overlay-menu']");
+    const staffing = page.locator("button[data-action='overlay-staffing']");
+    await expect(menu).toHaveText("Calques");
+    await expect(staffing).toBeHidden();
+
+    await menu.click();
+    await expect(menu).toHaveAttribute("aria-expanded", "true");
+    await expect(staffing).toBeVisible();
+    await staffing.click();
+    await expect(menu).toHaveText("Calques · Emploi");
+    await expect(menu).toHaveAttribute("data-filtered", "true");
+
+    // folding the row keeps the active layer signalled on the closed button
+    await menu.click();
+    await expect(staffing).toBeHidden();
+    await expect(menu).toHaveText("Calques · Emploi");
+    expect(await page.evaluate(() => window.__nova!.overlay())).toBe("staffing");
   });
 
   test("one button to the cockpit and back, remembered across visits", async ({ page }) => {

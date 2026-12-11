@@ -5,6 +5,7 @@ import type { OverlayMode } from "@/renderer/overlay.js";
 import type { ViewMode } from "@/app/ui/viewMode.js";
 import { createViewSwitch } from "@/app/ui/viewSwitch.js";
 import { createPanels } from "@/app/ui/shared/panels.js";
+import type { PaletteLock } from "@/app/ui/shared/paletteLock.js";
 import type { ScenarioId } from "@/app/ui/controlsPanel.js";
 import type { InspectionInfo, RemoveBuildingInfo, RemoveRoadInfo } from "@/app/ui/inspectionPanel.js";
 import type { ProgressionInfo } from "@/app/ui/progressionPanel.js";
@@ -44,8 +45,8 @@ export interface Ui {
   activeBuildType(): BuildingType | null;
   roadMode(): boolean;
   setAvailableBuildings(types: BuildingType[]): void;
-  /** Buildings that exist in the palette but are locked behind a later age. */
-  setAgeLocked(types: BuildingType[]): void;
+  /** Cards visible in the palette but held back by an age or a technology. */
+  setLocked(locks: PaletteLock[]): void;
   /** Current age: the palette's material prices follow it (Age 2 = planks). */
   setAge(age: number): void;
   /** Reconciles the events toggle/frequency labels with game state (Step047). */
@@ -115,6 +116,7 @@ export function createUi(container: HTMLElement, callbacks: UiCallbacks): Ui {
   root.id = "ui";
   container.appendChild(root);
   const {
+    resources,
     stats,
     player,
     controls,
@@ -130,8 +132,10 @@ export function createUi(container: HTMLElement, callbacks: UiCallbacks): Ui {
   return {
     root,
     updateStats(statsNow: ColonyStats) {
+      resources.update(statsNow);
       stats.updateStats(statsNow);
       player.updateStats(statsNow);
+      controls.setStock(statsNow.resources);
     },
     updateForecast(forecasts: ResourceForecast[]) {
       stats.updateForecast(forecasts);
@@ -153,7 +157,7 @@ export function createUi(container: HTMLElement, callbacks: UiCallbacks): Ui {
     activeBuildType: controls.activeBuildType,
     roadMode: controls.roadMode,
     setAvailableBuildings: controls.setAvailableBuildings,
-    setAgeLocked: controls.setAgeLocked,
+    setLocked: controls.setLocked,
     setAge: controls.setAge,
     setEventsConfig: controls.setEventsConfig,
     clearBuildSelection: controls.clearBuildSelection,

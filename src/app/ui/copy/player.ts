@@ -8,8 +8,6 @@
 export const PLAYER_SECTION = {
   people: "Habitants",
   survival: "Survie",
-  materials: "Matières",
-  money: "Argent",
 } as const;
 
 import type { SatisfactionPalier } from "@/domain/population/satisfaction.js";

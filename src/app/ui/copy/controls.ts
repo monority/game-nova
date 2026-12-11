@@ -18,6 +18,13 @@ const EVENT_FREQUENCY_LABEL: Record<string, string> = {
 };
 
 export const CONTROLS_COPY = {
+  barBuild: "Construire",
+  barTools: "Outils",
+  barSession: "Session",
+  barSpeed: "Vitesse",
+  overlayMenu: "Calques",
+  overlayMenuTitle:
+    "Ouvre les calques de la carte : emploi, causes, gisements, nourriture, eau, pollution, population, logistique.",
   save: "Sauver",
   load: "Charger",
   reset: "Effacer la colonie sauvegardée",

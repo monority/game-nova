@@ -34,9 +34,9 @@ import {
  *  - the AI now builds BEFORE the gate (first hut at t2), because the day-0
  *    board ships its foraging grounds and the governor feeds them; the gate
  *    row therefore reads the AI's economy, not an untouched opening;
- *  - the door asks for 2 technologies and 24 buildings since Step154 (it asked
- *    3 when this bench was written), so the counts are read from
- *    `AGE_MILESTONES[1]` instead of being written twice;
+ *  - the door's counts are READ from `AGE_MILESTONES[1]` instead of being
+ *    written twice; since Step179 L5 it asks one technology, and the bench's
+ *    own `AGE1_TECHS` follows that line without an edit;
  *  - the three postures no longer share the gate tick exactly (measured t33,
  *    t37, t43): the growth posture moves the 14th colonist, and the gate now
  *    asks for the age's economy. What survives is the contract's claim — every

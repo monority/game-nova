@@ -3,6 +3,7 @@ import { getColonyStats, type ColonyStats } from "@/application/queries/stats.js
 import type { ResourceForecast, SurvivalResource } from "@/application/queries/analysis.js";
 import { ENV_QUALITY_ALERT_THRESHOLD } from "@/domain/environment/environment.js";
 import { buildPlayerView } from "@/app/ui/shared/player/view.js";
+import { buildResourceBarView } from "@/app/ui/shared/hud/resourceView.js";
 import { stockedState } from "./helpers.js";
 
 /**
@@ -41,6 +42,12 @@ describe("player view — people", () => {
     const room = view({ population: 4, housingCapacity: 10 });
     expect(room.people.population.value).toBe("4 / 10");
     expect(room.people.population.detail).toBeNull();
+
+    // Step179 L6: no bed built yet — the denominator does not exist, so the
+    // row shows the headcount alone instead of "60 / 0".
+    const roofless = view({ population: 5, housingCapacity: 0 });
+    expect(roofless.people.population.value).toBe("5");
+    expect(roofless.people.population.hidden).toBeFalsy();
 
     const full = view({ population: 10, housingCapacity: 10 });
     expect(full.people.population.detail).toBe("couchages pleins — aucun nouveau colon");
@@ -101,9 +108,20 @@ describe("player view — people", () => {
   });
 
   it("keeps the row silent when every post is held", () => {
-    const parts = view({ idleWorkplaces: [], spareWorkers: 0 });
+    const parts = view({ idleWorkplaces: [], spareWorkers: 0, eligibleWorkplaces: 12 });
     expect(parts.people.workers.detail).toBeNull();
+    expect(parts.people.workers.hidden).toBe(false);
     expect(parts.people.workers.title).toMatch(/Chaque colon peut tenir un poste/);
+  });
+
+  it("hides the workforce row when the colony has no post at all", () => {
+    // Step179 L6: "0 / 0 occupés" on a fresh village said nothing; the row
+    // comes back with the first workplace.
+    const empty = view({ eligibleWorkplaces: 0, staffedWorkplaces: 0 });
+    expect(empty.people.workers.hidden).toBe(true);
+
+    const working = view({ eligibleWorkplaces: 1, staffedWorkplaces: 1 });
+    expect(working.people.workers.hidden).toBe(false);
   });
 });
 
@@ -165,6 +183,14 @@ describe("player view — survival", () => {
     expect(quiet.survival.water.detail).toBeNull();
   });
 
+  it("shows air from the age where it counts, and only from there", () => {
+    // Step179 L6: needs.ts opens air at Age 2; Age 1 keeps the row out of the
+    // panel instead of displaying a quality that weighs nothing.
+    expect(view({ age: 1 }).survival.air.hidden).toBe(true);
+    expect(view({ age: 2 }).survival.air.hidden).toBe(false);
+    expect(view({ age: 3 }).survival.air.hidden).toBe(false);
+  });
+
   it("tells apart blocked admission, worsening air and merely foul air", () => {
     const blocked = view({
       pollutionTicksToAdmissionBlock: 0,
@@ -207,32 +233,44 @@ describe("player view — survival", () => {
   });
 });
 
-describe("player view — materials and money", () => {
+/**
+ * Les stocks ont quitté le panneau joueur pour le bandeau (Step178) : les
+ * mêmes lois se lisent désormais sur `buildResourceBarView`, avec la même
+ * exigence — des nombres entiers, une trésorerie signée, une saison datée.
+ */
+describe("resource strip — materials, money and season", () => {
+  function strip(patch: Partial<ColonyStats> = {}) {
+    return buildResourceBarView({ ...base, ...patch });
+  }
+
   it("floors every material and prints it as a whole number", () => {
-    const parts = view({
+    const parts = strip({
       resources: { ...base.resources, wood: 3.9, stone: 0.4, planks: 12, tools: 2.2 },
     });
-    expect(parts.materials).toEqual({ wood: "3", stone: "0", planks: "12", tools: "2" });
+    expect(parts.wood.value).toBe("3");
+    expect(parts.stone.value).toBe("0");
+    expect(parts.planks.value).toBe("12");
+    expect(parts.tools.value).toBe("2");
   });
 
   it("signs the treasury movement and colours it by direction", () => {
-    const rising = view({ resources: { ...base.resources, money: 900.8 }, netMoneyPerTick: 4 });
+    const rising = strip({ resources: { ...base.resources, money: 900.8 }, netMoneyPerTick: 4 });
     expect(rising.money.value).toBe("900");
-    expect(rising.money.detail).toBe("+4 / tick");
-    expect(rising.money.detailModifier).toBe("nova-value--ok");
+    expect(rising.money.delta).toBe("+4 / tick");
+    expect(rising.money.deltaLevel).toBe("nova-value--ok");
     expect(rising.money.title).toContain(`Recettes ${base.revenuePerTick}/tick`);
 
-    const falling = view({ netMoneyPerTick: -3 });
-    expect(falling.money.detail).toBe("-3 / tick");
-    expect(falling.money.detailModifier).toBe("nova-value--danger");
+    const falling = strip({ netMoneyPerTick: -3 });
+    expect(falling.money.delta).toBe("-3 / tick");
+    expect(falling.money.deltaLevel).toBe("nova-value--danger");
 
-    const flat = view({ netMoneyPerTick: 0 });
-    expect(flat.money.detail).toBe("+0 / tick");
-    expect(flat.money.detailModifier).toBe("nova-muted");
+    const flat = strip({ netMoneyPerTick: 0 });
+    expect(flat.money.delta).toBe("+0 / tick");
+    expect(flat.money.deltaLevel).toBe("nova-muted");
   });
 
-  it("puts the season and its remaining ticks on the clock", () => {
-    const parts = view({ seasonLabel: "Autumn", seasonTicksLeft: 17 });
-    expect(parts.clock).toBe("Autumn · 17 ticks restants");
+  it("puts the season and its remaining ticks on the strip", () => {
+    const parts = strip({ seasonLabel: "Autumn", seasonTicksLeft: 17 });
+    expect(parts.season).toBe("Autumn · 17 ticks restants");
   });
 });

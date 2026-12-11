@@ -44,6 +44,7 @@ export function getColonyStats(
   const inputs = readInputs(state, staffing);
   return {
     tick: state.tick,
+    age: state.age,
     resources: { ...state.resources },
     ...readPeople(state, inputs),
     ...readSurvival(state, flows, inputs),

@@ -9,12 +9,19 @@ import { getResourceSummaries, getAlerts } from "@/application/queries/analysis.
 import { evaluateMilestones, canAdvanceAge, hasTech } from "@/domain/progression/progression.js";
 import { maxAge } from "@/content/progression.js";
 import { emptyOpeningHint, villageOpeningHint } from "./ui/copy/session.js";
+import { ageLockedTitle, paletteLockLabel, techLockedTitle } from "./ui/copy/buildings.js";
+import type { PaletteLock } from "./ui/shared/paletteLock.js";
 import { TECH_DEFINITIONS } from "@/content/techs.js";
-import { BUILDING_DEFINITIONS } from "@/content/buildings.js";
+import {
+  BUILDING_DEFINITIONS,
+  buildingsRequiringTech,
+  type BuildingType,
+} from "@/content/buildings.js";
 import { AGE_NAMES } from "@/content/progression.js";
 import { SHIPPED_WORLD_CONFIG } from "@/content/world.js";
 import type { ScenarioId, Ui } from "./ui.js";
 import { PALETTE_TYPES } from "./ui/kit.js";
+import type { TechView } from "./ui/shared/progression/types.js";
 
 /**
  * The running game (Step153 split out of `boot.ts`). Everything that MUTATES
@@ -101,6 +108,32 @@ export function swapState(root: HTMLElement, session: GameSession, next: GameSta
 }
 
 /**
+ * Why each held-back card is held back (Step179): the age first, then the
+ * technology. The label is what the card prints, so a tech-locked card says
+ * the technology's name instead of an age number that unlocks nothing.
+ */
+function paletteLocks(types: BuildingType[], state: GameSession["state"]): PaletteLock[] {
+  const locks: PaletteLock[] = [];
+  for (const type of types) {
+    const definition = BUILDING_DEFINITIONS[type];
+    const requiredAge = definition.requiredAge ?? 1;
+    if (requiredAge > state.age) {
+      locks.push({
+        type,
+        label: paletteLockLabel(requiredAge),
+        title: ageLockedTitle(requiredAge),
+      });
+      continue;
+    }
+    const techId = definition.requiresTech;
+    if (techId === undefined || hasTech(state, techId)) continue;
+    const name = TECH_DEFINITIONS[techId]?.displayName ?? techId;
+    locks.push({ type, label: name, title: techLockedTitle(name) });
+  }
+  return locks;
+}
+
+/**
  * The palette follows the age: the current age's price, what it offers, what it
  * holds back, and the anchor hidden from BOTH lists — so it does not read as
  * merely "locked until the next age" — once it stands (Step167).
@@ -110,12 +143,48 @@ function refreshPalette(ui: Ui, state: GameSession["state"]): void {
   const palette = PALETTE_TYPES.filter(
     (t) => t !== "colonyCenter" || !hasColonyCenter(state),
   );
+  const locks = paletteLocks(palette, state);
   ui.setAvailableBuildings(
-    palette.filter((t) => (BUILDING_DEFINITIONS[t].requiredAge ?? 1) <= state.age),
+    palette.filter((type) => !locks.some((lock) => lock.type === type)),
   );
-  ui.setAgeLocked(
-    palette.filter((t) => (BUILDING_DEFINITIONS[t].requiredAge ?? 1) > state.age),
-  );
+  ui.setLocked(locks);
+}
+
+/**
+ * One technology as the panel reads it (Step179): what it costs, whether the
+ * current stock covers it, and the effect the panel names. `affordable` never
+ * blocks the click — the command stays the judge — it colours the price.
+ */
+function techView(state: GameSession["state"], tech: (typeof TECH_DEFINITIONS)[string]): TechView {
+  return {
+    id: tech.id,
+    displayName: tech.displayName,
+    cost: tech.cost,
+    woodCost: tech.woodCost,
+    affordable: state.resources.wood >= tech.woodCost && state.resources.money >= tech.cost,
+    effect: tech.effect,
+    unlocks: buildingsRequiringTech(tech.id).map(
+      (type) => BUILDING_DEFINITIONS[type].displayName,
+    ),
+  };
+}
+
+/**
+ * The shipped catalogue, split by the age the player stands in: this age's
+ * discoveries first, the earlier ages' unread ones folded underneath. A
+ * prototype (`shipped: false`) is never offered, and a researched tech never
+ * comes back.
+ */
+function techViews(state: GameSession["state"]): { now: TechView[]; past: TechView[] } {
+  const now: TechView[] = [];
+  const past: TechView[] = [];
+  for (const tech of Object.values(TECH_DEFINITIONS)) {
+    if (tech.shipped === false || tech.age > state.age || hasTech(state, tech.id)) continue;
+    const view = techView(state, tech);
+    if (tech.age === state.age) now.push(view);
+    else past.push(view);
+  }
+  return { now, past };
 }
 
 /**
@@ -139,16 +208,15 @@ function refreshDoors(ui: Ui, state: GameSession["state"]): void {
     techs: state.researchedTechs.length,
     food: state.resources.food,
   });
+  const techs = techViews(state);
   ui.updateProgression({
     age: state.age,
     ageName: AGE_NAMES[state.age] ?? `Age ${state.age}`,
     milestones,
     canAdvance,
     finalAge,
-    availableTechs: Object.values(TECH_DEFINITIONS)
-      // D1: a prototype outside the shipped catalogue is never offered.
-      .filter((t) => t.shipped !== false && t.age <= state.age && !hasTech(state, t.id))
-      .map((t) => ({ id: t.id, displayName: t.displayName, cost: t.cost, woodCost: t.woodCost })),
+    techsNow: techs.now,
+    techsPast: techs.past,
     researchedTechs: [...state.researchedTechs],
   });
 }

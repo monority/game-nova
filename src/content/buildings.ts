@@ -64,6 +64,26 @@ interface BuildingDefinition {
   housingCapacity: number;
   /** Minimum age required to place this building (default 1). */
   requiredAge?: number;
+  /**
+   * Technology that must be researched before this building can be placed
+   * (Step179). A plain id, never an import: the catalog has no business
+   * knowing the tech file, and the placement law reads both. The palette keeps
+   * the card visible and prints the technology's name as the lock, because a
+   * card that disappears teaches nothing.
+   */
+  requiresTech?: string;
+}
+
+/**
+ * Les bâtiments qu'une technologie ouvre (Step179). Index inverse de
+ * `requiresTech`, dans le fichier qui porte le champ : le panneau Technologie
+ * affiche « Débloque : Entrepôt » depuis cette lecture, jamais depuis une
+ * liste écrite à la main qui mentirait au premier ajout.
+ */
+export function buildingsRequiringTech(techId: string): BuildingType[] {
+  return (Object.keys(BUILDING_DEFINITIONS) as BuildingType[]).filter(
+    (type) => BUILDING_DEFINITIONS[type].requiresTech === techId,
+  );
 }
 
 export const BUILDING_DEFINITIONS: Record<BuildingType, BuildingDefinition> = {
@@ -236,6 +256,15 @@ export const BUILDING_DEFINITIONS: Record<BuildingType, BuildingDefinition> = {
     // donc que dire tout haut ce que le prix disait déjà tout bas — un joueur
     // de l'âge 1 voyait un bouton qu'il ne pouvait jamais payer.
     requiredAge: 2,
+    // Step179 : la première carte qu'une technologie OUVRE. Le verrou de la
+    // carrière avait été mesuré d'abord, et il abîmait les trois lignes de
+    // référence (deux gardes d'ordre de construction à égalité exacte ne
+    // l'étaient plus) : l'entrepôt est le bon client. Il est le premier
+    // bâtiment lourd, payé en PIERRE taillée, et Maçonnerie est déjà la 2e
+    // techno de l'âge 1 — un joueur qui l'a achetée ne voit aucune différence ;
+    // un joueur qui l'a sautée lit « Maçonnerie » sur la carte au lieu d'un
+    // bouton qui refuse sans dire pourquoi.
+    requiresTech: "masonry",
     moneyCost: 0,
     // industry-gated storage (Step031): expanding past the colony base
     // requires sawn planks, so storage competes with construction — and, since

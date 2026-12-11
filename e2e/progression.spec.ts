@@ -34,16 +34,25 @@ test.describe("NOVA progression", () => {
       // ships plus — le fixture finance donc la recherche qu'il mesure.
       s.resources.wood = 100;
     });
-    // research the first Age-1 discovery: a repaint that does not tick
+    // Step179 : la recherche a son onglet, et la liste dit ce que la techno
+    // apporte. Acheter reste un repaint qui ne tick pas.
+    await page.locator("button[data-tab='techs']").click();
+    await expect(panel).toContainText("Technologies de cet âge");
+    await expect(panel).toContainText("+1 nourriture par ferme");
+    await expect(panel).toContainText("+1 pierre par carrière");
     await page.locator("button[data-action='research-cropRotation']").click();
     expect(await page.evaluate(() => window.__nova!.getState().researchedTechs.length)).toBe(1);
 
+    // back to the age tab: the milestones and the door live there
+    await page.locator("button[data-tab='age']").click();
     await expect(panel).toContainText("Âge de la Fondation (âge 1)");
     await expect(panel).toContainText("20 habitants");
     await expect(panel).toContainText("Satisfaction 70 % tenue 30 ticks");
-    // both rows read as met, which is what opens the door
-    await expect(panel.getByText("✓", { exact: true })).toHaveCount(2);
-    // the old four doors are gone: no building count, no granary, no tech count
+    // Step179 L5: the door counts one technology, and the click above paid it.
+    await expect(panel).toContainText("1 technologie");
+    // every row reads as met, which is what opens the door
+    await expect(panel.getByText("✓", { exact: true })).toHaveCount(3);
+    // the old four doors are gone: no building count, no granary
     await expect(panel).not.toContainText("24 bâtiments opérationnels");
     await expect(panel).not.toContainText("Nourriture 100");
 
@@ -74,10 +83,18 @@ test.describe("NOVA progression", () => {
       s.satisfactionPalierTicks = 60;
       s.resources.money = 1500;
     });
+    await page.locator("button[data-tab='techs']").click();
+    // Age 2's own discoveries are offered; Age 1's unread one is folded away.
+    await expect(panel).toContainText("Âges précédents (1)");
+    await expect(panel).toContainText("Routes commerciales");
     await page.locator("button[data-action='research-irrigation']").click();
+    await page.locator("button[data-tab='age']").click();
     await expect(panel).toContainText("50 habitants");
     await expect(panel).toContainText("Satisfaction 85 % tenue 60 ticks");
-    await expect(panel.getByText("✓", { exact: true })).toHaveCount(2);
+    // Step179 L5: the Age-2 door asks two technologies; the carriage brings the
+    // second one (the first was bought in Age 1).
+    await expect(panel).toContainText("2 technologies");
+    await expect(panel.getByText("✓", { exact: true })).toHaveCount(3);
 
     // --- advance to Age 3 via the panel button (UI) ---
     const advance2 = page.locator("button[data-action='advance-age']");

@@ -38,9 +38,10 @@ describe("self-play verifier", () => {
       expect(phases.some((x) => x.startsWith(p + "@")), "phase missing: " + p + " (reached: " + phases.join(", ") + ")").toBe(true);
     }
     expect(state.age).toBe(2);
-    // Step167 P4: the Age-2 door is two rows now (50 people, the 85 % band held
-    // for 60 ticks), not the four D2-board rows of Step154.
-    expect(evaluateMilestones(state, 2).length).toBe(2);
+    // Step167 P4: the Age-2 door is two rows (50 people, the 85 % band held
+    // for 60 ticks), not the four D2-board rows of Step154. Step179 L5 adds
+    // the technology row — three rows, the governor researched on the way.
+    expect(evaluateMilestones(state, 2).length).toBe(3);
     const restored = parseSave(serialize(state));
     expect(restored).toEqual(state);
     console.log("selfplay phases: " + phases.join(", "));
@@ -165,10 +166,10 @@ describe("self-play verifier", () => {
       mustOk(applyCommand(state, { kind: "researchTech", techId }));
     }
     const age2 = evaluateMilestones(state, 2);
-    // `every` is vacuously true on an empty list: pin the two Age-2 rows
-    // (50 people, the 85 % band held 60 ticks — Step167 P4) before asking if
-    // all are met.
-    expect(age2).toHaveLength(2);
+    // `every` is vacuously true on an empty list: pin the Age-2 rows
+    // (50 people, the 85 % band held 60 ticks — Step167 P4 — and the two
+    // technologies of Step179 L5) before asking if all are met.
+    expect(age2).toHaveLength(3);
     expect(age2.every((m) => m.done), "age-2 incomplete: " + JSON.stringify(age2)).toBe(true);
     mustOk(applyCommand(state, { kind: "advanceAge" }));
     expect(state.age).toBe(3);

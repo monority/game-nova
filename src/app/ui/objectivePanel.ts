@@ -36,6 +36,65 @@ function line(className: string): HTMLDivElement {
   return element;
 }
 
+interface Door {
+  element: HTMLDivElement;
+  update(info: ObjectiveInfo): void;
+}
+
+/**
+ * La jauge de la porte (Step178, lot 3) : la part des jalons tenus. Elle ne dit
+ * aucun chiffre que les lignes de l'âge ne disent déjà — elle le dit d'un coup
+ * d'œil, et vire au vert quand la porte est ouverte.
+ */
+function createDoor(): Door {
+  const element = line("nova-objective-door");
+  const fill = line("nova-objective-door-fill");
+  element.appendChild(fill);
+  let lastPercent = -1;
+  let lastHidden: boolean | null = null;
+
+  function update(info: ObjectiveInfo): void {
+    const total = info.milestones.length;
+    const done = info.milestones.filter((milestone) => milestone.done).length;
+    const percent = total === 0 ? 100 : Math.round((done / total) * 100);
+    if (percent !== lastPercent) {
+      lastPercent = percent;
+      fill.style.width = `${String(percent)}%`;
+      fill.dataset.level = percent === 100 ? "ok" : "";
+    }
+    // Le dernier âge n'a pas de porte du tout : une jauge à 100 % y mentirait.
+    const hidden = info.finalAge || total === 0;
+    if (hidden !== lastHidden) {
+      lastHidden = hidden;
+      element.hidden = hidden;
+    }
+  }
+
+  return { element, update };
+}
+
+interface Bilan {
+  element: HTMLDivElement;
+  update(info: ObjectiveInfo): void;
+}
+
+/** Le bilan de fin d'âge (Step158 lot C) : écrit seulement quand il change. */
+function createBilan(): Bilan {
+  const element = line("nova-objective-bilan");
+  element.hidden = true;
+  let last: string | null | undefined;
+
+  function update(info: ObjectiveInfo): void {
+    const text = bilanCopy(info);
+    if (text === last) return;
+    last = text;
+    element.hidden = text === null;
+    element.textContent = text ?? "";
+  }
+
+  return { element, update };
+}
+
 export function createObjectivePanel(): ObjectivePanel {
   const { element } = panel("objective");
 
@@ -44,10 +103,9 @@ export function createObjectivePanel(): ObjectivePanel {
   const promise = line("nova-objective-promise");
   const move = line("nova-objective-move");
   const gate = line("nova-objective-gate");
-  // End-of-age bilan (Step158 lot C): rendered only while the door is open.
-  const bilan = line("nova-objective-bilan");
-  bilan.hidden = true;
-  element.append(kicker, promise, move, gate, bilan);
+  const door = createDoor();
+  const bilan = createBilan();
+  element.append(kicker, promise, move, gate, door.element, bilan.element);
 
   // The promise and the first move are per-age; the gate line moves with the
   // milestones. Cached so a tick that changes nothing writes nothing.
@@ -55,7 +113,6 @@ export function createObjectivePanel(): ObjectivePanel {
   let lastMoveHidden: boolean | null = null;
   let lastGate = "";
   let lastOpen = false;
-  let lastBilan: string | null | undefined;
 
   function update(info: ObjectiveInfo): void {
     if (info.age !== lastAge) {
@@ -80,12 +137,8 @@ export function createObjectivePanel(): ObjectivePanel {
       lastOpen = info.canAdvance;
       gate.classList.toggle("nova-value--ok", info.canAdvance);
     }
-    const bilanText = bilanCopy(info);
-    if (bilanText !== lastBilan) {
-      lastBilan = bilanText;
-      bilan.hidden = bilanText === null;
-      bilan.textContent = bilanText ?? "";
-    }
+    door.update(info);
+    bilan.update(info);
   }
 
   return { element, update };

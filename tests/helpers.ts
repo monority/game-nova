@@ -3,6 +3,16 @@ import { createInitialState, type GameState } from "@/domain/simulation/state.js
 import { allRoadCells } from "@/domain/road/road.js";
 import { applyCommand } from "@/domain/simulation/commands.js";
 
+/**
+ * Step179 — a fixture that places a technology-gated building is usually
+ * measuring something else (storage, logistics, the wood gate). Granting the
+ * technology directly keeps the fixture about its subject without paying a
+ * research step it does not test.
+ */
+export function grantTech(state: { researchedTechs: string[] }, techId: string): void {
+  if (!state.researchedTechs.includes(techId)) state.researchedTechs.push(techId);
+}
+
 export function mustOk(result: { ok: boolean; reason?: string }): void {
   if (!result.ok) throw new Error(`command failed: ${result.reason ?? "?"}`);
 }

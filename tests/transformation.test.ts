@@ -180,6 +180,9 @@ describe("quarry timber gate (Step151, 2026-12-04)", () => {
   it("requires 8 wood, no plank, no stone, and never accepts money instead", () => {
     const state = freshState();
     stripToAnchor(state);
+    // Step179 : la carrière est tenue par Maçonnerie. Ce cas mesure la PORTE
+    // du bois, pas la techno : on la paie avant de régler le bois à 7.
+    mustOk(applyCommand(state, { kind: "researchTech", techId: "masonry" }));
     const spot = freeCell(state);
     state.resources.wood = 7;
     expect(
@@ -200,6 +203,7 @@ describe("quarry timber gate (Step151, 2026-12-04)", () => {
 
     const rich = freshState();
     stripToAnchor(rich);
+    mustOk(applyCommand(rich, { kind: "researchTech", techId: "masonry" }));
     rich.resources.money = 1000; // money cannot substitute for timber
     rich.resources.wood = 0;
     const other = freeCell(rich);
@@ -210,6 +214,7 @@ describe("quarry timber gate (Step151, 2026-12-04)", () => {
     // Heavy buildings cannot pay stone with money either.
     const heavy = freshState();
     stripToAnchor(heavy);
+    mustOk(applyCommand(heavy, { kind: "researchTech", techId: "masonry" }));
     heavy.resources.planks = 200;
     heavy.resources.stone = 7;
     const yard = freeCell(heavy);

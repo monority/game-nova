@@ -1078,6 +1078,13 @@ function stockAllowsPlacement(
   reserve: number,
 ): boolean {
   const def = BUILDING_DEFINITIONS[type];
+  // Une carte tenue par une techno n'est pas une carte à payer (Step179) :
+  // la loi la refuserait APRÈS que le banc a payé sa route, et le banc
+  // perdrait de l'argent à chaque tick de tentative. La recherche est une
+  // autre action, elle passe quand la techno est payable.
+  if (def.requiresTech !== undefined && !state.researchedTechs.includes(def.requiresTech)) {
+    return false;
+  }
   // Le matériau de l'ÂGE courant (bois en âge de pierre, planches à partir de
   // l'âge 2) : lire la colonne `woodCost` du catalogue facturerait un prix que
   // la commande n'applique plus.

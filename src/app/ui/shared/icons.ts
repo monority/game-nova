@@ -10,7 +10,7 @@
  * will dress any later reader (a cost chip, a stock, a tooltip).
  */
 
-export type ResourceKind = "wood" | "stone" | "planks" | "tools";
+export type ResourceKind = "wood" | "stone" | "planks" | "tools" | "food" | "water" | "money";
 
 /** One resource icon; `aria-hidden` because the number beside it is the text. */
 export function resourceIcon(kind: ResourceKind): HTMLSpanElement {

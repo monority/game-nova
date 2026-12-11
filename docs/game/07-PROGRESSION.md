@@ -152,8 +152,8 @@ All entries of an age are required; each reads a canonical fact.
 
 | Age | Milestones |
 | --- | --- |
-| 1 — Founding | population 8; 8 operational buildings; food 30; 3 technologies researched |
-| 2 — Expansion | population 15; 14 operational buildings; food 60; 5 technologies researched |
+| 1 — Founding | population 20; satisfaction 70 held 30 ticks; 1 technology |
+| 2 — Expansion | population 50; satisfaction 85 held 60 ticks; 2 technologies |
 | 3 — Prosperity | population 20; food 75; 30 operational buildings; 20 housing slots |
 
 What this table is meant to be read as:
@@ -165,9 +165,10 @@ What this table is meant to be read as:
   removed (Step065); the age is back to its four dimensions population /
   buildings / food / technology. Step070 later removed the treasury gate it
   still carried.
-- **Age 3 has no technology dimension** (Age 2 already requires 5 of the 8
-  technologies) and **no warehouse milestone** (plank-starved endgames cannot
-  guarantee one), by deliberate calibration.
+- **Age 3 has no technology dimension** (Step179 L5: Ages 1 and 2 already ask
+  for one and two technologies, so a third row would measure nothing new) and
+  **no warehouse milestone** (plank-starved endgames cannot guarantee one), by
+  deliberate calibration.
 - **The Age-3 housing row counts slots, not houses** (Step104). It asked for
   twenty residences while a house held one colonist; with the residence ladder
   a colony that upgrades has fewer houses for the same people, so the same
@@ -200,10 +201,11 @@ bonus on everything, and none introduces a resource of its own. The catalogue is
 deliberately small — see the contract (§6.5): technology is a selection with
 system effects, not a tree.
 
-Note: a code comment in `src/content/progression.ts` says "all 5 techs are
-already required by Age 2". The catalogue has 8 (6 by the end of Age 2); the
-statement holds for the milestone (5 of 8). The comment is stale and was not
-edited in this pass.
+Step179 L5 makes technologies part of the doors: Age 1 asks for one of the two
+it offers at 10 timber, Age 2 for two of the four it offers at 150 money. The
+measured Age-1 door of the reference player (`tools/testing/ai-age1.mjs`) did
+not move: it opens at t41 before and after, because the governor buys its
+first technology at t18 with wood it had banked.
 
 ## 11. Deferred factions
 

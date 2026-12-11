@@ -32,6 +32,11 @@ export interface IdleWorkplace {
 
 export interface ColonyStats {
   tick: number;
+  /**
+   * Step179 L6 : l'âge ouvre les besoins (l'air à l'âge 2, le confort à 3), et
+   * le panneau joueur ne montre une ligne que là où elle compte.
+   */
+  age: number;
   population: number;
   /** Step070: the season the clock is in, and how long it lasts. */
   seasonLabel: string;

@@ -1,20 +1,8 @@
 import type { ColonyStats } from "@/application/queries/stats.js";
 import type { Alert, ResourceForecast, SurvivalResource } from "@/application/queries/analysis.js";
 import { panel } from "./kit.js";
-import {
-  buildHeader,
-  buildMaterials,
-  buildMoney,
-  buildPeople,
-  buildSurvival,
-} from "./shared/player/facts.js";
-import {
-  renderClock,
-  renderMaterials,
-  renderMoney,
-  renderPeople,
-  renderSurvival,
-} from "./shared/player/render.js";
+import { buildCockpitLink, buildPeople, buildSurvival } from "./shared/player/facts.js";
+import { renderPeople, renderSurvival } from "./shared/player/render.js";
 import { buildPlayerView } from "./shared/player/view.js";
 import { createAlertsBlock, createHintBlock } from "./shared/alerts.js";
 
@@ -45,13 +33,11 @@ interface PlayerPanel {
 
 export function createPlayerPanel(callbacks: { onShowCockpit(): void }): PlayerPanel {
   const { element } = panel("player");
-  const header = buildHeader(element);
   const alerts = createAlertsBlock(element);
   const hint = createHintBlock(element);
   const people = buildPeople(element);
   const survival = buildSurvival(element);
-  const materials = buildMaterials(element);
-  const money = buildMoney(element, callbacks.onShowCockpit);
+  buildCockpitLink(element, callbacks.onShowCockpit);
 
   let lastStats: ColonyStats | null = null;
   let forecasts = new Map<SurvivalResource, ResourceForecast>();
@@ -61,11 +47,8 @@ export function createPlayerPanel(callbacks: { onShowCockpit(): void }): PlayerP
     if (!stats) return;
 
     const view = buildPlayerView(stats, forecasts);
-    renderClock(view.clock, header.clock);
     renderPeople(view.people, people);
     renderSurvival(view.survival, survival);
-    renderMaterials(view.materials, materials);
-    renderMoney(view.money, money);
   }
 
   function updateStats(stats: ColonyStats): void {

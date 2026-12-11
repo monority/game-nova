@@ -5,7 +5,7 @@ import { applyCommand } from "@/domain/simulation/commands.js";
 import { stepTicks } from "@/domain/simulation/tick.js";
 import { isAdjacentToRoad } from "@/domain/network/network.js";
 import type { BuildingType } from "@/content/buildings.js";
-import { freeCell, mustOk, stockedState, stripToAnchor } from "./helpers.js";
+import { freeCell, grantTech, mustOk, stockedState, stripToAnchor } from "./helpers.js";
 
 const CONFIG = { seed: "build-test", width: 16, height: 16 };
 
@@ -60,6 +60,8 @@ describe("building placement", () => {
       applyCommand(stoneAge, { kind: "placeBuilding", type: "farm", x: timberPoor.x, y: timberPoor.y }),
     ).toEqual({ ok: false, reason: "insufficientWood" });
     state.resources.wood = 200;
+    // Step179 : l'entrepôt demande Maçonnerie ; ce cas mesure ses PRIX.
+    grantTech(state, "masonry");
     state.resources.planks = 0;
     const plankPoor = freeCell(state);
     expect(applyCommand(state, { kind: "placeBuilding", type: "warehouse", x: plankPoor.x, y: plankPoor.y })).toEqual({

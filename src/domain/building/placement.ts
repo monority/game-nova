@@ -5,6 +5,7 @@ import { cellKey, parseCellKey } from "@/domain/shared/cells.js";
 import { isBlocked } from "@/domain/world/world.js";
 import { hasDepositAt } from "@/domain/world/deposits.js";
 import { allRoadCells } from "@/domain/road/road.js";
+import { hasTech } from "@/domain/progression/progression.js";
 import type { GameState } from "@/domain/simulation/state.js";
 
 /** Placement validation is a pure domain check; deduction is atomic in the command layer. */
@@ -53,6 +54,7 @@ export type PlacementValidation =
         | "depositBlocked"
         | "colonyCenterExists"
         | "ageLocked"
+        | "techLocked"
         | "insufficientMoney"
         | "insufficientWater"
         | "insufficientWood"
@@ -142,6 +144,15 @@ export function validatePlacement(
   // Age-gated buildings (requiredAge on the content entry).
   if ((definition.requiredAge ?? 1) > state.age) {
     return { ok: false, reason: "ageLocked" };
+  }
+
+  // Tech-gated buildings (requiresTech on the content entry, Step179). Checked
+  // AFTER the age: a technology of a later age must read as "age", not as
+  // "tech", or the player would be sent to a research list that cannot sell
+  // it yet. Checked BEFORE the site and the price, like every gate: the cell
+  // and the purse are not the reason.
+  if (definition.requiresTech !== undefined && !hasTech(state, definition.requiresTech)) {
+    return { ok: false, reason: "techLocked" };
   }
 
   const site = siteRefusal(state, x, y);

@@ -1,5 +1,5 @@
 import { sectionHeader } from "../../kit.js";
-import { factRow, materialCell } from "../facts.js";
+import { factRow } from "../facts.js";
 import { MIN_QUALITY_FOR_ADMISSION } from "@/domain/environment/environment.js";
 import {
   PLAYER_LABEL,
@@ -17,11 +17,6 @@ import {
  */
 
 type Fact = ReturnType<typeof factRow>;
-type Cell = ReturnType<typeof materialCell>;
-
-interface Header {
-  clock: HTMLDivElement;
-}
 
 export interface People {
   population: Fact;
@@ -36,30 +31,6 @@ export interface Survival {
   lean: Fact;
   water: Fact;
   air: Fact;
-}
-
-export interface Materials {
-  wood: Cell;
-  stone: Cell;
-  planks: Cell;
-  tools: Cell;
-}
-
-export interface Money {
-  money: Fact;
-}
-
-/**
- * The clock above the first section. The alert list and the first-move note
- * that follow it are the shared blocks in `../alerts.ts` (Step163): both
- * screens show them, so neither panel owns their behaviour.
- */
-export function buildHeader(element: HTMLElement): Header {
-  const clock = document.createElement("div");
-  clock.className = "nova-player-clock";
-  clock.title = PLAYER_TITLE.clock;
-  element.appendChild(clock);
-  return { clock };
 }
 
 export function buildPeople(element: HTMLElement): People {
@@ -99,25 +70,13 @@ export function buildSurvival(element: HTMLElement): Survival {
   return { food, lean, water, air };
 }
 
-export function buildMaterials(element: HTMLElement): Materials {
-  element.appendChild(sectionHeader(PLAYER_SECTION.materials, true));
-  const materials = document.createElement("div");
-  materials.className = "nova-player-grid";
-  const wood = materialCell(PLAYER_LABEL.wood, PLAYER_TITLE.wood, "wood");
-  const stone = materialCell(PLAYER_LABEL.stone, PLAYER_TITLE.stone, "stone");
-  const planks = materialCell(PLAYER_LABEL.planks, PLAYER_TITLE.planks, "planks");
-  const tools = materialCell(PLAYER_LABEL.tools, PLAYER_TITLE.tools, "tools");
-  materials.append(wood.element, stone.element, planks.element, tools.element);
-  element.appendChild(materials);
-  return { wood, stone, planks, tools };
-}
-
-export function buildMoney(element: HTMLElement, onShowCockpit: () => void): Money {
-  element.appendChild(sectionHeader(PLAYER_SECTION.money, true));
-  const money = factRow(PLAYER_LABEL.money);
-  money.element.title = PLAYER_TITLE.money;
-  element.append(money.element, money.detailElement);
-
+/**
+ * Le seul bouton du panneau : le cockpit complet, en bas, en retrait. Les
+ * stocks (bois, pierre, planches, outils, nourriture, eau, argent) sont partis
+ * dans le bandeau du haut (Step178) : le panneau garde les questions auxquelles
+ * un nombre ne répond pas seul — qui est là, qui travaille, qui a soif.
+ */
+export function buildCockpitLink(element: HTMLElement, onShowCockpit: () => void): void {
   const cockpitButton = document.createElement("button");
   cockpitButton.type = "button";
   cockpitButton.className = "nova-btn nova-player-toggle";
@@ -126,5 +85,4 @@ export function buildMoney(element: HTMLElement, onShowCockpit: () => void): Mon
   cockpitButton.title = PLAYER_TITLE.cockpitButton;
   cockpitButton.addEventListener("click", () => onShowCockpit());
   element.appendChild(cockpitButton);
-  return { money };
 }

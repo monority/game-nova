@@ -4,6 +4,7 @@ import { createControlsPanel } from "@/app/ui/controlsPanel.js";
 import { createInspectionPanel } from "@/app/ui/inspectionPanel.js";
 import { createProgressionPanel } from "@/app/ui/progressionPanel.js";
 import { createObjectivePanel } from "@/app/ui/objectivePanel.js";
+import { createResourceBar } from "@/app/ui/shared/hud/resourceBar.js";
 import type { ViewMode } from "@/app/ui/viewMode.js";
 import type { UiCallbacks } from "../../ui.js";
 
@@ -43,15 +44,23 @@ export function createPanels(
     onAdvanceAge: callbacks.onAdvanceAge,
   });
   const objective = createObjectivePanel();
+  const resources = createResourceBar();
+
+  // La colonne de droite empile l'inspecteur et l'âge : deux panneaux posés en
+  // absolu finissaient par se recouvrir dès que l'âge 2 ajoutait ses recherches
+  // (mesuré 2026-12-10 : les boutons de l'inspecteur passaient dessous).
+  const rightColumn = document.createElement("div");
+  rightColumn.id = "right-column";
+  rightColumn.append(inspection.element, progression.element);
 
   root.append(
+    resources.element,
     objective.element,
     stats.element,
     player.element,
     controls.element,
-    inspection.element,
-    progression.element,
+    rightColumn,
   );
-  return { stats, player, controls, inspection, progression, objective };
+  return { resources, stats, player, controls, inspection, progression, objective };
 }
 

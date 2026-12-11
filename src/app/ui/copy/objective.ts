@@ -28,9 +28,9 @@ const PROMISES: Record<number, string> = {
  * be paid in money: Age 1 has no money.
  */
 const FIRST_MOVES: Record<number, string> = {
-  1: "Premier pas : une ferme, puis repose deux huttes — la main libérée ouvre le camp de bûcherons.",
-  2: "Deux parcs par camp tiennent le bois ; l'atelier le transforme en planches.",
-  3: "Fais monter les maisons au niveau 3 (6 pierre + 2 outils) et remplis le grenier.",
+  1: "Une ferme libère une main : ouvre le camp de bûcherons.",
+  2: "Deux parcs par camp, un atelier pour les planches.",
+  3: "Maisons niveau 3 (6 pierre, 2 outils), grenier plein.",
 };
 
 export function objectiveTitleCopy(): string {

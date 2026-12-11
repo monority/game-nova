@@ -250,6 +250,10 @@ describe("Step126 regrowth-aware deposit targeting", () => {
 
   it("ignores a park around stone: no stone ever regrows", () => {
     const state = board([A, B]);
+    // Step179 : la carrière demande Maçonnerie. Le sujet de ce cas est le
+    // ciblage du gisement, pas la recherche ; on paie donc la techno d'abord,
+    // comme le ferait un joueur.
+    mustOk(applyCommand(state, { kind: "researchTech", techId: "masonry" }));
     placePark(state, 1, 15); // orthogonal to the stone seed at (0,15)
     const stoneCamp = tryBuildNearDeposit(
       state,

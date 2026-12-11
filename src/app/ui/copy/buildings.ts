@@ -141,7 +141,7 @@ export function placementPreviewLine(
  * price (icons, `shared/costLabel.ts`); this is the only word it adds.
  */
 export function paletteLockLabel(requiredAge: number): string {
-  return `âge ${String(requiredAge)}`;
+  return `Âge ${String(requiredAge)}`;
 }
 
 /** A palette entry that costs nothing (the lumber camp is the only one). */
@@ -151,6 +151,11 @@ export function paletteFreeLabel(): string {
 
 export function ageLockedTitle(requiredAge: number): string {
   return `Débloqué à l'âge ${requiredAge}`;
+}
+
+/** Le verrou d'une carte tenue par une technologie (Step179). */
+export function techLockedTitle(techName: string): string {
+  return `Débloquée par ${techName}`;
 }
 
 export function residenceLevelText(level: number, housing: number): string {
