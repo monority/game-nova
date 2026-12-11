@@ -1,5 +1,3 @@
-import type { BuildingType } from "@/content/buildings.js";
-
 /**
  * UI kit: element factories for the panel components (Step031).
  * Visuals live in src/styles/nova.css — factories only set semantic
@@ -17,22 +15,6 @@ export const SPEED_SETTINGS: SpeedSetting[] = [
       { id: "2x", ticksPerSecond: 2 },
       { id: "4x", ticksPerSecond: 4 },
       { id: "8x", ticksPerSecond: 8 },
-];
-
-/** Base palette order (palette entries carry their own age gates). The anchor
- * heads the list, and the session HIDES it once one stands: placing the Center
- * is the village's first move (Step167), not a buildable after that. */
-export const PALETTE_TYPES: BuildingType[] = [
-  "colonyCenter",
-  "residence",
-  "gatheringHut",
-  "farm",
-  "well",
-  "workshop",
-  "lumberCamp",
-  "quarry",
-  "park",
-  "warehouse",
 ];
 
 /** Themed absolutely positioned panel; position/layout rules live in CSS (#stats etc.). */

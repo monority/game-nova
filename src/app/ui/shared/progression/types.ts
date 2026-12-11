@@ -15,6 +15,11 @@ export interface TechView {
   /** Le stock couvre-t-il le prix ? Peint le prix en vert, jamais ne bloque. */
   affordable: boolean;
   effect: TechEffect;
+  /**
+   * Nom de la techno préalable quand elle MANQUE (null sinon) : le panneau dit
+   * « Requiert : … » et la ligne disparaît dès qu'elle est acquise.
+   */
+  requires: string | null;
   /** Noms des bâtiments que cette techno ouvre (vide si elle n'ouvre rien). */
   unlocks: string[];
 }

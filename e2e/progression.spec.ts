@@ -87,6 +87,11 @@ test.describe("NOVA progression", () => {
     // Age 2's own discoveries are offered; Age 1's unread one is folded away.
     await expect(panel).toContainText("Âges précédents (1)");
     await expect(panel).toContainText("Routes commerciales");
+    // 2026-12-11 : les prérequis se lisent sous l'effet. Rotation des cultures
+    // a été achetée à l'âge 1, donc Irrigation est ouverte ; Maçonnerie ne
+    // l'est pas, donc Mines profondes annonce ce qui lui manque.
+    await expect(panel).toContainText("Requiert : Maçonnerie");
+    await expect(panel).not.toContainText("Requiert : Rotation des cultures");
     await page.locator("button[data-action='research-irrigation']").click();
     await page.locator("button[data-tab='age']").click();
     await expect(panel).toContainText("50 habitants");

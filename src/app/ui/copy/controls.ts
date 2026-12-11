@@ -34,8 +34,16 @@ export const CONTROLS_COPY = {
   eventsOff: "Événements : non",
   frequency: (frequency: string) =>
     `Fréquence : ${EVENT_FREQUENCY_LABEL[frequency] ?? frequency}`,
-  roadFree: "Route (gratuite)",
-  roadPrice: (perCell: number) => `Route (${perCell}$/case)`,
+  paletteGroups: {
+    living: "Habitat & survie",
+    industry: "Production & logistique",
+  },
+  roadName: "Route",
+  roadPrice: (perCell: number) => `${String(perCell)}$`,
+  roadTitleFree:
+    "Route gratuite : relie un bâtiment au Centre — sans route, un poste ne peut pas être staffé.",
+  roadTitlePriced: (perCell: number) =>
+    `Route à ${String(perCell)}$ la case : relie un bâtiment au Centre — sans route, un poste ne peut pas être staffé.`,
 } as const;
 
 export const SCENARIO_COPY = {

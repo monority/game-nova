@@ -168,6 +168,11 @@ function applyResearchTech(state: GameState, techId: string): CommandResult {
   // keeps a harness or a stale client from buying what the player cannot see.
   if (definition.shipped === false) return { ok: false, reason: "techNotAvailable" };
   if (definition.age > state.age) return { ok: false, reason: "techRequiresLaterAge" };
+  // Le prérequis est refusé AVANT le prix : une techno qu'on ne peut pas encore
+  // tenter ne doit pas vider la bourse pour être rendue ensuite.
+  if (definition.requires !== undefined && !hasTech(state, definition.requires)) {
+    return { ok: false, reason: "techRequiresTech" };
+  }
   if (hasTech(state, techId)) return { ok: false, reason: "alreadyResearched" };
   if (state.resources.wood < definition.woodCost) {
     return { ok: false, reason: "insufficientWood" };

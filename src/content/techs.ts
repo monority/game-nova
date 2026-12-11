@@ -24,6 +24,17 @@ interface TechDefinition {
   woodCost: number;
   /** Minimum age required to research. */
   age: number;
+  /**
+   * Technologie préalable (2026-12-11). Un identifiant, pas un nom : la loi lit
+   * `hasTech`, le panneau affiche le nom du catalogue. Le prérequis rend l'ordre
+   * des recherches significatif sans ajouter une monnaie de plus.
+   *
+   * Le catalogue reste petit et les branches courtes : culture → irrigation →
+   * blé d'hiver d'un côté, maçonnerie → mines profondes de l'autre, brouette →
+   * routes pavées. Une techno d'un âge antérieur peut être achetée plus tard
+   * (son âge est un minimum, pas une fenêtre).
+   */
+  requires?: string;
   effect: TechEffect;
   /**
    * false = prototype kept in the file but OUT of the shipped catalogue: the
@@ -100,6 +111,8 @@ export const TECH_DEFINITIONS: Record<string, TechDefinition> = {
     cost: 150,
     woodCost: 0,
     age: 2,
+    // On n'irrigue pas des cultures qu'on n'a pas appris à faire tourner.
+    requires: "cropRotation",
     effect: "farmFood",
   },
   deepMining: {
@@ -108,6 +121,7 @@ export const TECH_DEFINITIONS: Record<string, TechDefinition> = {
     cost: 150,
     woodCost: 0,
     age: 2,
+    requires: "masonry",
     effect: "quarryStone",
   },
   wheelbarrow: {
@@ -133,6 +147,7 @@ export const TECH_DEFINITIONS: Record<string, TechDefinition> = {
     cost: 800,
     woodCost: 0,
     age: 3,
+    requires: "wheelbarrow",
     effect: "logisticsRadius",
   },
   winterWheat: {
@@ -141,6 +156,7 @@ export const TECH_DEFINITIONS: Record<string, TechDefinition> = {
     cost: 1200,
     woodCost: 0,
     age: 3,
+    requires: "irrigation",
     effect: "farmFood",
   },
 };

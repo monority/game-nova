@@ -1,7 +1,9 @@
 import type { BuildingType } from "@/content/buildings.js";
 import { BUILDING_DEFINITIONS } from "@/content/buildings.js";
 import { buildingMaterialCost, buildingStoneCost } from "@/content/prices.js";
+import { roadMoneyCostPerCell } from "@/content/roads.js";
 import { BUILDING_DETAIL, paletteFreeLabel } from "../copy/buildings.js";
+import { CONTROLS_COPY } from "../copy/controls.js";
 import { buildingIcon } from "./buildingIcons.js";
 import type { PaletteLock } from "./paletteLock.js";
 import { resourceIcon, type ResourceKind } from "./icons.js";
@@ -80,6 +82,43 @@ function lockChip(label: string): HTMLSpanElement {
   icon.setAttribute("aria-hidden", "true");
   chip.append(icon, document.createTextNode(label));
   return chip;
+}
+
+/**
+ * La carte « Route » (2026-12-11) : la route quitte la rangée des outils pour
+ * la palette, donc elle parle le même langage — un glyphe, un nom, un prix.
+ * Le prix est celui que `roadMoneyCostPerCell` fera payer : gratuit aux âges 1
+ * et 2, tarifé à la case ensuite. Même mémoïsation que les bâtiments.
+ */
+export function paintRoadButton(button: HTMLButtonElement, age: number): void {
+  const key = `road|${String(age)}`;
+  if (button.dataset.paint === key && button.firstElementChild !== null) return;
+  button.dataset.paint = key;
+
+  const glyph = document.createElement("span");
+  glyph.className = "nova-glyph";
+  glyph.dataset.roadIcon = "true";
+  glyph.setAttribute("aria-hidden", "true");
+
+  const body = document.createElement("span");
+  body.className = "nova-card-text";
+  const name = document.createElement("span");
+  name.className = "nova-btn-name";
+  name.textContent = CONTROLS_COPY.roadName;
+
+  const foot = document.createElement("span");
+  foot.className = "nova-card-foot";
+  const costs = document.createElement("span");
+  costs.className = "nova-costs";
+  const perCell = roadMoneyCostPerCell({ age });
+  if (perCell > 0) costs.appendChild(costChip({ kind: null, amount: perCell }));
+  else costs.appendChild(freeChip());
+  foot.appendChild(costs);
+
+  body.append(name, foot);
+  button.replaceChildren(glyph, body);
+  button.title =
+    perCell > 0 ? CONTROLS_COPY.roadTitlePriced(perCell) : CONTROLS_COPY.roadTitleFree;
 }
 
 /**

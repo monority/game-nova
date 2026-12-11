@@ -1,9 +1,8 @@
 import type { BuildingType } from "@/content/buildings.js";
-import { roadMoneyCostPerCell } from "@/content/roads.js";
-import { PALETTE_TYPES, row } from "../kit.js";
-import { BUILDING_DETAIL } from "../copy/buildings.js";
-import { CONTROLS_COPY } from "../copy/controls.js";
-import { paintPaletteButton, type PaletteStock } from "./costLabel.js";
+import { row } from "../kit.js";
+import { paintPaletteButton, paintRoadButton, type PaletteStock } from "./costLabel.js";
+import { PALETTE_GROUPS } from "./paletteOrder.js";
+import { createBuildButton, createGroupLabel, createRoadButton } from "./paletteItems.js";
 import { lockOf, sameLocks, type PaletteLock } from "./paletteLock.js";
 
 /**
@@ -20,25 +19,6 @@ import { lockOf, sameLocks, type PaletteLock } from "./paletteLock.js";
  * hidden/disabled; nova.css paints them.
  */
 
-/**
- * Button content (glyph + full name + price chips) is painted by
- * `./costLabel.ts`, from the same `buildingMaterialCost` the command charges.
- * La catégorie ne change pas l'ordre : elle colore le liseré de la carte, pour
- * reconnaître un habitat d'une production sans lire un titre de section.
- */
-const BUILDING_GROUP: Record<BuildingType, string> = {
-  colonyCenter: "ancrage",
-  residence: "habitat",
-  gatheringHut: "survie",
-  farm: "survie",
-  well: "survie",
-  workshop: "production",
-  lumberCamp: "production",
-  quarry: "production",
-  warehouse: "production",
-  park: "nature",
-};
-
 /** Tier2: refreshStats runs every tick — skip reconciliation when the palette
  * inputs did not change (same list, same order). */
 function sameTypes(a: BuildingType[], b: BuildingType[]): boolean {
@@ -53,22 +33,25 @@ interface PaletteVisibility {
 }
 
 /**
+ * L'ordre est une donnée (`./paletteOrder.ts`) : deux sections nommées, l'une
+ * pour ce qui fait vivre la colonie, l'autre pour ce qui la transforme, et la
+ * route à la fin — elle se construit comme un bâtiment. La couleur de catégorie
+ * reste sur le liseré de chaque carte (`./paletteItems.ts`).
+ *
  * One place that reconciles palette state: native hidden/disabled attributes
  * plus data-locked; CSS paints the three states. The road price follows the
  * age like every other label (Step153): Age 1 and Age 2 pave for nothing, Age 3
  * charges per cell.
  */
 function reconcilePalette(
-  element: HTMLElement,
+  buttons: HTMLButtonElement[],
   roadButton: HTMLButtonElement,
   state: PaletteVisibility,
 ): void {
-  const roadCost = roadMoneyCostPerCell({ age: state.age });
-  const roadLabel = roadCost > 0 ? CONTROLS_COPY.roadPrice(roadCost) : CONTROLS_COPY.roadFree;
-  if (roadButton.textContent !== roadLabel) roadButton.textContent = roadLabel;
+  // La route est une carte comme les autres : même glyphe, même mémoïsation.
+  paintRoadButton(roadButton, state.age);
 
-  for (const child of element.children) {
-    const button = child as HTMLButtonElement;
+  for (const button of buttons) {
     const type = button.dataset.buildType as BuildingType;
     const lock = lockOf(type, state.locks);
     // Tier2: costLabel repaints only when the age, the lock or the
@@ -79,7 +62,7 @@ function reconcilePalette(
       button.disabled = true;
       button.hidden = false;
     } else if (state.available.includes(type)) {
-      if (button.title !== BUILDING_DETAIL[type]) button.title = BUILDING_DETAIL[type];
+      // L'infobulle est posée par `paintPaletteButton` (même source que le prix).
       delete button.dataset.locked;
       button.disabled = false;
       button.hidden = false;
@@ -92,13 +75,12 @@ function reconcilePalette(
 
 /** Paint the selection: one data-selected on the chosen build, one active road. */
 function paintSelection(
-  element: HTMLElement,
+  buttons: HTMLButtonElement[],
   roadButton: HTMLButtonElement,
   selected: BuildingType | null,
   roads: boolean,
 ): void {
-  for (const child of element.children) {
-    const button = child as HTMLElement;
+  for (const button of buttons) {
     if (button.dataset.buildType === selected) button.dataset.selected = "true";
     else delete button.dataset.selected;
   }
@@ -106,34 +88,10 @@ function paintSelection(
   else delete roadButton.dataset.active;
 }
 
-function createBuildButton(
-  type: BuildingType,
-  age: number,
-  onToggle: (type: BuildingType) => void,
-): HTMLButtonElement {
-  const button = document.createElement("button");
-  button.dataset.buildType = type;
-  button.dataset.group = BUILDING_GROUP[type];
-  button.className = "nova-btn nova-card";
-  button.title = BUILDING_DETAIL[type];
-  paintPaletteButton(button, type, age, null);
-  button.addEventListener("click", () => onToggle(type));
-  return button;
-}
-
-function createRoadButton(age: number, onToggle: () => void): HTMLButtonElement {
-  const button = document.createElement("button");
-  button.dataset.road = "true";
-  button.textContent = CONTROLS_COPY.roadPrice(roadMoneyCostPerCell({ age }));
-  button.className = "nova-btn";
-  button.addEventListener("click", onToggle);
-  return button;
-}
-
 interface Palette {
-  /** The row of build buttons (one per PALETTE_TYPES entry, fixed at build). */
+  /** Les cartes de construction, groupées en sections, fixes au démarrage. */
   element: HTMLElement;
-  /** The road toggle: the controls bar places it with save/load. */
+  /** Le mode route vit dans la palette ; la barre ne le place plus. */
   roadButton: HTMLButtonElement;
   activeBuildType(): BuildingType | null;
   roadMode(): boolean;
@@ -149,13 +107,24 @@ interface Palette {
   clearSelection(): void;
 }
 
+/** Le stock n'a bougé que s'il a bougé : quatre nombres, aucune allocation. */
+function sameStock(a: PaletteStock | null, b: PaletteStock): boolean {
+  return (
+    a !== null &&
+    a.wood === b.wood &&
+    a.planks === b.planks &&
+    a.stone === b.stone &&
+    a.money === b.money
+  );
+}
+
 /**
  * What the age makes available, what it holds back, and the price label the
  * row prints. One object, one source of truth, and every real change repaints
  * through the palette's own `refresh`.
  */
 function createInventory(
-  element: HTMLElement,
+  buttons: HTMLButtonElement[],
   roadButton: HTMLButtonElement,
   refresh: () => void,
 ): {
@@ -165,13 +134,15 @@ function createInventory(
   setAge(age: number): void;
   setStock(stock: PaletteStock): void;
 } {
-  let availableTypes: BuildingType[] = [...PALETTE_TYPES];
+  let availableTypes: BuildingType[] = PALETTE_GROUPS.flatMap(
+    (group) => group.types,
+  );
   let locks: PaletteLock[] = [];
   let currentAge = 1;
   let currentStock: PaletteStock | null = null;
 
   const applyVisibility = (): void => {
-    reconcilePalette(element, roadButton, {
+    reconcilePalette(buttons, roadButton, {
       available: availableTypes,
       locks,
       age: currentAge,
@@ -200,13 +171,7 @@ function createInventory(
       applyVisibility();
     },
     setStock(stock) {
-      const same =
-        currentStock !== null &&
-        currentStock.wood === stock.wood &&
-        currentStock.planks === stock.planks &&
-        currentStock.stone === stock.stone &&
-        currentStock.money === stock.money;
-      if (same) return;
+      if (sameStock(currentStock, stock)) return;
       currentStock = stock;
       // The paint memo decides which cards actually change (a stock moving
       // while every price stays payable is no DOM work).
@@ -224,12 +189,12 @@ interface Selection {
 }
 
 function paintSelectionState(
-  element: HTMLElement,
+  buttons: HTMLButtonElement[],
   roadButton: HTMLButtonElement,
   selection: Selection,
   announce: (type: BuildingType | null) => void,
 ): void {
-  paintSelection(element, roadButton, selection.type, selection.roads);
+  paintSelection(buttons, roadButton, selection.type, selection.roads);
   // Announce only on effective change (Step053): refresh runs on every tick
   // via setAvailable — per-tick callbacks would wipe unrelated status.
   const effective = selection.type ?? (selection.roads ? undefined : null);
@@ -238,21 +203,41 @@ function paintSelectionState(
   if (effective !== undefined) announce(effective);
 }
 
+/**
+ * Deux sections nommées (2026-12-11). Le Centre garde la tête : c'est le
+ * premier geste du village, et la session le retire dès qu'il est debout.
+ */
+function fillPalette(
+  element: HTMLElement,
+  buttons: HTMLButtonElement[],
+  age: number,
+  onToggle: (type: BuildingType) => void,
+): void {
+  for (const group of PALETTE_GROUPS) {
+    element.appendChild(createGroupLabel(group));
+    for (const type of group.types) {
+      const button = createBuildButton(type, age, onToggle);
+      buttons.push(button);
+      element.appendChild(button);
+    }
+  }
+}
+
 export function createPalette(callbacks: {
   onBuildTypeSelected(type: BuildingType | null): void;
 }): Palette {
   const selection: Selection = { type: null, roads: false, announced: undefined };
   const element = row("nova-row--gap nova-palette");
+  const buttons: HTMLButtonElement[] = [];
   const refresh = (): void =>
-    paintSelectionState(element, roadButton, selection, callbacks.onBuildTypeSelected);
+    paintSelectionState(buttons, roadButton, selection, callbacks.onBuildTypeSelected);
   const roadButton = createRoadButton(1, () => {
     setRoads(!selection.roads);
     refresh();
   });
-  const inventory = createInventory(element, roadButton, refresh);
-  for (const type of PALETTE_TYPES) {
-    element.appendChild(createBuildButton(type, inventory.age(), toggleBuild));
-  }
+  const inventory = createInventory(buttons, roadButton, refresh);
+  fillPalette(element, buttons, inventory.age(), toggleBuild);
+  element.appendChild(roadButton);
 
   function toggleBuild(type: BuildingType): void {
     selection.type = selection.type === type ? null : type;

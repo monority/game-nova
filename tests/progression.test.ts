@@ -4,6 +4,7 @@ import { type GameState } from "@/domain/simulation/state.js";
 import { applyCommand } from "@/domain/simulation/commands.js";
 import { stepTicks } from "@/domain/simulation/tick.js";
 import { AGE_MILESTONES } from "@/content/progression.js";
+import { TECH_DEFINITIONS } from "@/content/techs.js";
 import { canAdvanceAge } from "@/domain/progression/progression.js";
 import { hasTech } from "@/domain/progression/progression.js";
 import { satisfactionPalier } from "@/domain/population/satisfaction.js";
@@ -69,6 +70,40 @@ describe("technology research", () => {
     state.resources.money = 200;
     mustOk(applyCommand(state, { kind: "researchTech", techId: "irrigation" }));
     expect(hasTech(state, "irrigation")).toBe(true);
+  });
+
+  // 2026-12-11 : des prérequis entre technos, sans monnaie de plus. Le refus
+  // arrive avant le prix (une techno qu'on ne peut pas tenter ne doit rien
+  // coûter), et une techno d'un âge passé reste achetable plus tard.
+  it("refuses a technology whose prerequisite is missing, before charging", () => {
+    const state = freshState();
+    state.age = 2;
+    state.resources.money = 400;
+    const money = state.resources.money;
+    expect(
+      applyCommand(state, { kind: "researchTech", techId: "irrigation" }),
+    ).toEqual({ ok: false, reason: "techRequiresTech" });
+    expect(state.resources.money).toBe(money);
+    expect(hasTech(state, "irrigation")).toBe(false);
+
+    // Rotation des cultures est une techno d'âge 1 : son âge est un minimum,
+    // pas une fenêtre, donc elle s'achète encore à l'âge 2.
+    mustOk(applyCommand(state, { kind: "researchTech", techId: "cropRotation" }));
+    mustOk(applyCommand(state, { kind: "researchTech", techId: "irrigation" }));
+    expect(hasTech(state, "irrigation")).toBe(true);
+  });
+
+  it("keeps every prerequisite in the catalogue and never in a later age", () => {
+    for (const tech of Object.values(TECH_DEFINITIONS)) {
+      if (tech.requires === undefined) continue;
+      const requires = TECH_DEFINITIONS[tech.requires];
+      if (requires === undefined) {
+        throw new Error(`${tech.id} requires an unknown ${tech.requires}`);
+      }
+      expect(requires.age, `${tech.id} requires a later age`).toBeLessThanOrEqual(
+        tech.age,
+      );
+    }
   });
 
   it("tradeRoutes adds +1 commerce per connected workshop", () => {

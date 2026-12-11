@@ -136,7 +136,7 @@ export function createControlsPanel(callbacks: {
     onFrequencyCycled: callbacks.onEventsFrequencyCycled,
   });
   const controlsRow = row("nova-row--gap nova-row--wrap");
-  controlsRow.append(palette.roadButton, saveButton, loadButton);
+  controlsRow.append(saveButton, loadButton);
 
   element.appendChild(
     assembleDock({

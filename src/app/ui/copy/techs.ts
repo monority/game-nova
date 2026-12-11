@@ -42,6 +42,15 @@ export function techEffectLine(effect: TechEffect): string {
   return `+${String(gain)} ${gain > 1 ? unit.many : unit.one}`;
 }
 
+/**
+ * « Requiert : Rotation des cultures » (2026-12-11). Affiché seulement quand le
+ * prérequis MANQUE : une fois acquis, la ligne disparaît au lieu de rester en
+ * gris sur chaque techno. Le nom vient du catalogue, jamais recopié.
+ */
+export function techRequiresLine(name: string): string {
+  return `Requiert : ${name}`;
+}
+
 export const TECH_TAB = {
   age: "Âge",
   label: "Technologies",

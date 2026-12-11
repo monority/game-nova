@@ -449,6 +449,15 @@ body {
   line-height: 1.3;
 }
 
+/* La techno préalable manquante : ambre, la couleur des choses à débloquer,
+   et une ligne seulement — le nom du prérequis, pas un paragraphe. */
+.nova-tech-requires {
+  margin-top: 1px;
+  color: var(--nova-warn);
+  font-size: 10px;
+  line-height: 1.3;
+}
+
 .nova-research[data-affordable="true"] .nova-costs {
   color: var(--nova-ok);
 }
@@ -570,7 +579,37 @@ body {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));
   align-content: start;
-  gap: 6px;
+  gap: 5px;
+}
+
+/* Deux sections nommées (2026-12-11) : « Habitat & survie » puis « Production
+   & logistique ». Le titre occupe toute la largeur de la grille ; les cartes
+   sont un peu plus basses pour que les deux sections tiennent dans la barre
+   de 204 px sans la faire grandir. */
+.nova-palette-group {
+  grid-column: 1 / -1;
+  align-self: end;
+  color: var(--nova-faint);
+  font-size: 9px;
+  line-height: 1;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.nova-palette-group:not(:first-child) {
+  margin-top: 2px;
+}
+
+.nova-build .nova-card {
+  min-height: 42px;
+  padding: 4px 8px;
+}
+
+/* Deux noms du catalogue tiennent sur deux lignes à cette largeur (« Hutte de
+   cueillette », « Camp de bûcherons ») et fixaient la hauteur de toute la
+   rangée. Un cran plus petit garde les noms entiers et rend 12 px par rangée. */
+.nova-build .nova-btn-name {
+  font-size: 10px;
 }
 
 .nova-card {
@@ -615,6 +654,10 @@ body {
 
 .nova-card[data-group="nature"] {
   --group-color: #6fbfa5;
+}
+
+.nova-card[data-group="routes"] {
+  --group-color: #a9b6c8;
 }
 
 .nova-card[data-selected="true"] {
@@ -729,6 +772,12 @@ body {
 
 .nova-card:disabled .nova-glyph {
   background-color: var(--nova-faint);
+}
+
+/* La route, dessinée comme un pan de voie : deux bords et des dashes creusées
+   dans le masque (fill-rule evenodd), pour rester lisible à 22 px. */
+.nova-glyph[data-road-icon="true"] {
+  --nova-glyph: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath fill-rule='evenodd' d='M5.8 2h8.4l-2.6 16H8.4zM9.5 4.8h1.1l-.3 2.6H9.2zM8.8 9.3h1.1l-.3 2.8H8.5zM8.1 14.2h1.1l-.3 2.4H7.8z'/%3E%3C/svg%3E");
 }
 
 .nova-glyph[data-building-icon="colonyCenter"] {
@@ -925,6 +974,21 @@ body {
 @media (max-width: 1100px) {
   :root {
     --nova-bar-height: 232px;
+  }
+
+  /* Sous 1100 px, la palette passe à trois ou quatre rangées et ne tient plus
+     dans la barre : elle défile dans sa propre zone plutôt que de recouvrir la
+     rangée des calques. */
+  .nova-build {
+    display: flex;
+    min-height: 0;
+    flex-direction: column;
+  }
+
+  .nova-build .nova-palette {
+    overflow-y: auto;
+    flex: 1 1 auto;
+    min-height: 0;
   }
 
   #resources {
@@ -1158,6 +1222,19 @@ body {
 
 #controls [data-road][data-active="true"] {
   border-color: var(--nova-accent);
+}
+
+/* La route est une carte : active, elle se peint comme une carte sélectionnée,
+   sinon le glyphe resterait gris à côté de ceux des bâtiments. */
+#controls .nova-card[data-road][data-active="true"] {
+  background: #1b2733;
+  box-shadow:
+    inset 0 0 0 1px var(--nova-accent),
+    0 0 12px rgba(143, 192, 122, 0.25);
+}
+
+#controls .nova-card[data-road][data-active="true"] .nova-glyph {
+  background-color: var(--nova-text);
 }
 
 #controls .nova-speed-btn[data-active="true"] {

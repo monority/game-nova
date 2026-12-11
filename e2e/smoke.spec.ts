@@ -81,4 +81,56 @@ test.describe("NOVA smoke", () => {
 
     expect(errors).toEqual([]);
   });
+
+  // La palette range ses cartes en deux sections nommées et la route y entre
+  // (2026-12-11). Ce que le joueur lit est aussi ce que la barre mesure : les
+  // deux rangées doivent tenir AU-DESSUS de la rangée des calques.
+  test("keeps the build menu in two named sections, road included", async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await page.goto("/?view=full");
+    const palette = page.locator("#controls .nova-palette");
+    await expect(palette).toBeVisible();
+
+    await expect(
+      palette.locator("[data-palette-group='living']"),
+    ).toHaveText("Habitat & survie");
+    await expect(
+      palette.locator("[data-palette-group='industry']"),
+    ).toHaveText("Production & logistique");
+
+    const order = await palette.locator("button").evaluateAll((buttons) =>
+      buttons.map((b) => (b as HTMLElement).dataset.buildType ?? "road"),
+    );
+    expect(order).toEqual([
+      "colonyCenter",
+      "residence",
+      "gatheringHut",
+      "farm",
+      "well",
+      "park",
+      "lumberCamp",
+      "quarry",
+      "workshop",
+      "warehouse",
+      "road",
+    ]);
+
+    const road = page.locator(".nova-palette [data-road]");
+    await expect(road).toHaveCount(1);
+    await expect(page.locator(".nova-tools [data-road]")).toHaveCount(0);
+    await expect(road).toContainText("Route");
+
+    const boxes = await page.evaluate(() => {
+      const rect = (selector: string) =>
+        document.querySelector(selector)!.getBoundingClientRect();
+      return {
+        palette: rect(".nova-palette").bottom,
+        overlays: rect(".nova-overlay-row").top,
+        scroll: document.querySelector(".nova-palette")!.scrollHeight,
+        client: document.querySelector(".nova-palette")!.clientHeight,
+      };
+    });
+    expect(boxes.palette).toBeLessThanOrEqual(boxes.overlays);
+    expect(boxes.scroll).toBeLessThanOrEqual(boxes.client + 1);
+  });
 });

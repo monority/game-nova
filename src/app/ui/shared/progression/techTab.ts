@@ -5,6 +5,7 @@ import {
   acquiredGroupLabel,
   pastGroupLabel,
   techEffectLine,
+  techRequiresLine,
   techUnlockLine,
 } from "../../copy/techs.js";
 import type { TechView } from "./types.js";
@@ -50,7 +51,10 @@ function createResearchRow(tech: TechView, onClick: () => void): { element: HTML
     cost.textContent = `${String(tech.cost)}$`;
   }
   button.replaceChildren(name, cost);
-  button.title = TECH_TAB.affordable;
+  button.title =
+    tech.requires === null
+      ? TECH_TAB.affordable
+      : [TECH_TAB.affordable, techRequiresLine(tech.requires)].join(" · ");
 
   const effect = document.createElement("div");
   effect.className = "nova-tech-effect";
@@ -62,6 +66,14 @@ function createResearchRow(tech: TechView, onClick: () => void): { element: HTML
     .join(" · ");
 
   element.append(button, effect);
+  // La techno préalable manquante (2026-12-11), sous l'effet : c'est une
+  // promesse qui n'est pas encore à portée, pas une ligne de prix.
+  if (tech.requires !== null) {
+    const requires = document.createElement("div");
+    requires.className = "nova-tech-requires";
+    requires.textContent = techRequiresLine(tech.requires);
+    element.appendChild(requires);
+  }
   return { element, row: { button } };
 }
 

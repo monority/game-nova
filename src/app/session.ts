@@ -20,7 +20,7 @@ import {
 import { AGE_NAMES } from "@/content/progression.js";
 import { SHIPPED_WORLD_CONFIG } from "@/content/world.js";
 import type { ScenarioId, Ui } from "./ui.js";
-import { PALETTE_TYPES } from "./ui/kit.js";
+import { PALETTE_TYPES } from "./ui/shared/paletteOrder.js";
 import type { TechView } from "./ui/shared/progression/types.js";
 
 /**
@@ -163,6 +163,12 @@ function techView(state: GameSession["state"], tech: (typeof TECH_DEFINITIONS)[s
     woodCost: tech.woodCost,
     affordable: state.resources.wood >= tech.woodCost && state.resources.money >= tech.cost,
     effect: tech.effect,
+    // Le prérequis n'est nommé que s'il manque : `techRequiresLine` disparaît
+    // alors au lieu de rester en gris sur la ligne.
+    requires:
+      tech.requires !== undefined && !hasTech(state, tech.requires)
+        ? (TECH_DEFINITIONS[tech.requires]?.displayName ?? tech.requires)
+        : null,
     unlocks: buildingsRequiringTech(tech.id).map(
       (type) => BUILDING_DEFINITIONS[type].displayName,
     ),

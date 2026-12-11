@@ -46,6 +46,7 @@ const REFUSAL_LINES: Record<string, string> = {
   unknownTech: "cette technologie n'existe pas",
   techNotAvailable: "cette technologie n'est pas disponible",
   techRequiresLaterAge: "cette technologie demande un âge plus avancé",
+  techRequiresTech: "une technologie préalable manque",
   alreadyResearched: "déjà recherchée",
   milestonesIncomplete: "les jalons de cet âge ne sont pas encore tenus",
   maxAgeReached: "c'est le dernier âge du jeu",

@@ -183,23 +183,34 @@ What this table is meant to be read as:
 
 Eight technologies are shipped (a ninth, `wellShafts`, is kept out of the
 catalogue by D1). Each has exactly one additive, system-wide effect, gated by
-minimum age. Effects stack within the same family.
+minimum age. Effects stack within the same family. Prices are read from
+`src/content/techs.ts`; Age 1 has no money, so it pays in timber.
 
-| Technology | Cost | Min age | Effect |
-| --- | --- | --- | --- |
-| Crop Rotation | 50 | 1 | +1 food per staffed farm per tick |
-| Masonry | 50 | 1 | +1 stone per staffed quarry per tick |
-| Trade Routes | 50 | 1 | +1 money per connected workshop per tick |
-| Irrigation | 150 | 2 | +1 food per staffed farm per tick |
-| Deep Mining | 150 | 2 | +1 stone per staffed quarry per tick |
-| Wheelbarrow | 150 | 2 | +6 cells of free logistics radius |
-| Cobbled Roads | 800 | 3 | +6 cells of free logistics radius |
-| Winter Wheat | 1200 | 3 | +1 food per staffed farm per tick |
+| Technology | Cost | Min age | Requires | Effect |
+| --- | --- | --- | --- | --- |
+| Crop Rotation | 10 wood | 1 | — | +1 food per staffed farm per tick |
+| Masonry | 10 wood | 1 | — | +1 stone per staffed quarry per tick |
+| Trade Routes | 150 $ | 2 | — | +1 money per connected workshop per tick |
+| Irrigation | 150 $ | 2 | Crop Rotation | +1 food per staffed farm per tick |
+| Deep Mining | 150 $ | 2 | Masonry | +1 stone per staffed quarry per tick |
+| Wheelbarrow | 150 $ | 2 | — | +6 cells of free logistics radius |
+| Cobbled Roads | 800 $ | 3 | Wheelbarrow | +6 cells of free logistics radius |
+| Winter Wheat | 1200 $ | 3 | Irrigation | +1 food per staffed farm per tick |
+
+**Prerequisites (2026-12-11).** `requires` is an identifier, not a name: the
+law reads `hasTech`, the panel prints the catalogue's `displayName`. The order
+is refused BEFORE the price is charged (`techRequiresTech`), so an unaffordable
+attempt costs nothing, and a technology of an earlier age stays buyable later
+(its age is a minimum, not a window). The Technologies tab prints
+« Requiert : … » only while the prerequisite is missing. No currency was added:
+the cost of a technology is still its price plus the order it imposes.
 
 The domain reads these through `techLevel()`; no technology is a flat percentage
 bonus on everything, and none introduces a resource of its own. The catalogue is
 deliberately small — see the contract (§6.5): technology is a selection with
-system effects, not a tree.
+system effects, not a tree. The prerequisites make it a short ladder (culture →
+irrigation → winter wheat, masonry → deep mines, wheelbarrow → cobbled roads),
+not a fourth currency.
 
 Step179 L5 makes technologies part of the doors: Age 1 asks for one of the two
 it offers at 10 timber, Age 2 for two of the four it offers at 150 money. The
